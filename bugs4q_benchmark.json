@@ -1,0 +1,968 @@
+[
+  {
+    "id": "bugs4q_1",
+    "source": "Bugs4Q",
+    "url": "https://github.com/Qiskit/qiskit-terra/issues/5098",
+    "bug_type": "Throw Exceptions",
+    "question": {
+      "title": "Bugs4Q Bug #1 - Throw Exceptions",
+      "description": "The following Qiskit code contains a bug (Throw Exceptions). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import QuantumCircuit\n\nqc = QuantumCircuit(3)\nqc.cx(0, 1, label='Label', ctrl_state=0)\nqc.ccx(0, 1, 2, label='Label', ctrl_state=1)"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 4,5c4,5\n< qc.cx(0, 1, label='Label', ctrl_state=0)\n< qc.ccx(0, 1, 2, label='Label', ctrl_state=1)\n---\n> qc.cx(0, 1, ctrl_state='0')\n> qc.ccx(0, 1, 2, ctrl_state='00')",
+      "code": [
+        "from qiskit import QuantumCircuit\n\nqc = QuantumCircuit(3)\nqc.cx(0, 1, ctrl_state='0')\nqc.ccx(0, 1, 2, ctrl_state='00')"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import unittest\n\n\nclass Test(unittest.TestCase):\n\n    \n    def test_b1(self):\n        try:\n            from qiskit import QuantumCircuit\n            qc = QuantumCircuit(3)\n            qc.cx(0, 1, label='Label', ctrl_state=0)\n            qc.ccx(0, 1, 2, label='Label', ctrl_state=1)\n        except TypeError as e:\n            self.assertEqual(type(e), TypeError)\n           \n        else:\n            self.fail('TypeError not raised')\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "import unittest\n\n\nclass Test(unittest.TestCase):\n\n    \n    def test_f1(self):\n        try:\n            from qiskit import QuantumCircuit\n\n            qc = QuantumCircuit(3)\n            qc.cx(0, 1, ctrl_state='0')\n            qc.ccx(0, 1, 2, ctrl_state='00')\n        except TypeError as e:\n            self.assertEqual(type(e), TypeError)\n           \n        else:\n            self.fail('TypeError not raised')\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_2",
+    "source": "Bugs4Q",
+    "url": "https://github.com/Qiskit/qiskit-machine-learning/issues/177",
+    "bug_type": "Throw Exceptions",
+    "question": {
+      "title": "Bugs4Q Bug #2 - Throw Exceptions",
+      "description": "The following Qiskit code contains a bug (Throw Exceptions). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit_machine_learning.datasets import ad_hoc_data\n\n\n\nfeature_dim=2\ntraining_dataset_size=20\ntesting_dataset_size=10\nrandom_seed=10598\nshots=10000\n\nsample_Total,training_input,test_input,class_labels = ad_hoc_data(training_size=training_dataset_size,\n                                                               test_size=testing_dataset_size,\n                                                               gap=0.3,\n                                                               n=feature_dim,\n                                                               plot_data=True)"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 11,16c9,15\n< sample_Total,training_input,test_input,class_labels = ad_hoc_data(training_size=training_dataset_size,\n<                                                                test_size=testing_dataset_size,\n<                                                                gap=0.3,\n<                                                                n=feature_dim,\n<                                                                plot_data=True)\n< \n---\n> train_features, train_labels, test_features, test_labels, adhoc_total = ad_hoc_data(\n>     training_size=training_dataset_size,\n>     test_size=testing_dataset_size,\n>     n=feature_dim,\n>     gap=0.3,\n>     plot_data=True, one_hot=False, include_sample_total=True\n> )",
+      "code": [
+        "from qiskit_machine_learning.datasets import ad_hoc_data\n\nfeature_dim=2\ntraining_dataset_size=20\ntesting_dataset_size=10\nrandom_seed=10598\nshots=10000\n\ntrain_features, train_labels, test_features, test_labels, adhoc_total = ad_hoc_data(\n    training_size=training_dataset_size,\n    test_size=testing_dataset_size,\n    n=feature_dim,\n    gap=0.3,\n    plot_data=True, one_hot=False, include_sample_total=True\n)"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "",
+      "test_fixed": ""
+    }
+  },
+  {
+    "id": "bugs4q_3",
+    "source": "Bugs4Q",
+    "url": "https://github.com/Qiskit/qiskit-experiments/issues/302",
+    "bug_type": "Throw Exceptions",
+    "question": {
+      "title": "Bugs4Q Bug #3 - Throw Exceptions",
+      "description": "The following Qiskit code contains a bug (Throw Exceptions). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import QuantumCircuit\nimport qiskit_experiments\nfrom qiskit_experiments.library import ProcessTomography\nfrom qiskit_experiments.library.tomography.basis.pauli_basis import (\n    Pauli6PreparationBasis,\n    PauliMeasurementBasis,\n    PauliPreparationBasis\n)\n\nfrom qiskit.providers.aer import AerSimulator\nfrom qiskit.test.mock import FakeParis\nfrom qiskit_experiments.framework import ExperimentData\n\nbackend = AerSimulator.from_backend(FakeParis())\n\ncirc = QuantumCircuit(1,1)\ncirc.x(0)\n\ntomo = ProcessTomography(\n    circuit=circ,\n    measurement_basis=PauliMeasurementBasis(),\n    measurement_qubits=None,\n    preparation_basis=PauliMeasurementBasis(),\n    preparation_qubits=None,\n    basis_indices=None,\n    qubits=None\n)\n\nprint(f\"There are {len(tomo.circuits())} circuits to run\")\n\n# This works\nexperiment = tomo.run(analysis=False, backend=backend).block_for_results()\n\n# This doesn't\nexperiment = tomo.run(analysis=True, backend=backend).block_for_results()"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 19c19,20\n< tomo = ProcessTomography(\n---\n> # or       tomo = ProcessTomography(circuit=circ)\n> tomo = ProcessTomography(                   \n23c24\n<     preparation_basis=PauliMeasurementBasis(),\n---\n>     preparation_basis=PauliPreparationBasis(),",
+      "code": [
+        "from qiskit import QuantumCircuit\nimport qiskit_experiments\nfrom qiskit_experiments.library import ProcessTomography\nfrom qiskit_experiments.library.tomography.basis.pauli_basis import (\n    Pauli6PreparationBasis,\n    PauliMeasurementBasis,\n    PauliPreparationBasis\n)\n\nfrom qiskit.providers.aer import AerSimulator\nfrom qiskit.test.mock import FakeParis\nfrom qiskit_experiments.framework import ExperimentData\n\nbackend = AerSimulator.from_backend(FakeParis())\n\ncirc = QuantumCircuit(1,1)\ncirc.x(0)\n\n# or       tomo = ProcessTomography(circuit=circ)\ntomo = ProcessTomography(                   \n    circuit=circ,\n    measurement_basis=PauliMeasurementBasis(),\n    measurement_qubits=None,\n    preparation_basis=PauliPreparationBasis(),\n    preparation_qubits=None,\n    basis_indices=None,\n    qubits=None\n)\n\n\nprint(f\"There are {len(tomo.circuits())} circuits to run\")\n\n# This works\nexperiment = tomo.run(analysis=False, backend=backend).block_for_results()\n\n# This doesn't\nexperiment = tomo.run(analysis=True, backend=backend).block_for_results()"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "",
+      "test_fixed": "import unittest\n\nfrom qiskit import QuantumCircuit\nimport qiskit_experiments\nfrom qiskit_experiments.library import ProcessTomography\nfrom qiskit_experiments.library.tomography.basis.pauli_basis import (\n     Pauli6PreparationBasis,\n     PauliMeasurementBasis,\n     PauliPreparationBasis\n)\n\nfrom qiskit.providers.aer import AerSimulator\nfrom qiskit.test.mock import FakeParis\nfrom qiskit_experiments.framework import ExperimentData\n\n\nclass Test(unittest.TestCase):\n\n        \n    def test_f3(self):\n        backend = AerSimulator.from_backend(FakeParis())\n\n        circ = QuantumCircuit(1,1)\n\n        circ.x(0)\n\n        # or tomo = ProcessTomography(circuit=circ)\n        tomo = ProcessTomography(                   \n            circuit=circ,\n            measurement_basis=PauliMeasurementBasis(),\n            measurement_qubits=None,\n            preparation_basis=PauliPreparationBasis(),\n            preparation_qubits=None,\n            basis_indices=None,\n            qubits=None\n            )\n\n\n        print(f\"There are {len(tomo.circuits())} circuits to run\")\n\n\n        # This works\n        experiment = tomo.run(analysis=False, backend=backend).block_for_results()\n\n        # This doesn't\n        experiment = tomo.run(analysis=True, backend=backend).block_for_results()\n\n        key='AttributeError'\n        message=\"AttributeError not raised\"\n        self.assertIn(key,tomo.circuits(),message)\n\nif __name__ == '__main__':\n    unittest.main()"
+    }
+  },
+  {
+    "id": "bugs4q_4",
+    "source": "Bugs4Q",
+    "url": "https://github.com/Qiskit/qiskit/issues/1337",
+    "bug_type": "Simulation Failed",
+    "question": {
+      "title": "Bugs4Q Bug #4 - Simulation Failed",
+      "description": "The following Qiskit code contains a bug (Simulation Failed). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import *\np = QuantumCircuit(8)\np.x(0)\nq = QuantumCircuit(8)\nq.x(0)\n\nadder = circuit.library.arithmetic.adders.cdkm_ripple_carry_adder.CDKMRippleCarryAdder(8)\nadder.compose(p, [1,2,3,4,5,6,7,8], inplace=True, front=True)\nadder.compose(q, [9,10,11,12,13,14,15,16], inplace=True, front=True)\n\nbackend = Aer.get_backend('statevector_simulator')\njob = backend.run(adder)"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 12c13,14\n< job = backend.run(adder)\n---\n> transpiled_adder = transpile(adder, backend)\n> job = backend.run(transpiled_adder)",
+      "code": [
+        "from qiskit import *\n\np = QuantumCircuit(8)\np.x(0)\nq = QuantumCircuit(8)\nq.x(0)\n\nadder = circuit.library.arithmetic.adders.cdkm_ripple_carry_adder.CDKMRippleCarryAdder(8)\nadder.compose(p, [1,2,3,4,5,6,7,8], inplace=True, front=True)\nadder.compose(q, [9,10,11,12,13,14,15,16], inplace=True, front=True)\n\nbackend = Aer.get_backend('statevector_simulator')\ntranspiled_adder = transpile(adder, backend)\njob = backend.run(transpiled_adder)"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "",
+      "test_fixed": ""
+    }
+  },
+  {
+    "id": "bugs4q_5",
+    "source": "Bugs4Q",
+    "url": "https://github.com/Qiskit/qiskit-terra/issues/1446",
+    "bug_type": "Output Wrong",
+    "question": {
+      "title": "Bugs4Q Bug #5 - Output Wrong",
+      "description": "The following Qiskit code contains a bug (Output Wrong). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import *\n#backend = Aer.get_backend('qasm_simulator_py')\n\nqasm = '''OPENQASM 2.0;\ninclude \"qelib1.inc\";\nqreg q[1];\ncreg c[1];\nmeasure q -> c;'''\nqc = QuantumCircuit()\nqc.from_qasm_str(qasm)\n\nprint( qc.qasm() )"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 2c2\n< #backend = Aer.get_backend('qasm_simulator_py')\n---\n> \n9,10c9\n< qc = QuantumCircuit()\n< qc.from_qasm_str(qasm)\n---\n> qc = QuantumCircuit.from_qasm_str(qasm)",
+      "code": [
+        "from qiskit import *\n\n\nqasm = '''OPENQASM 2.0;\ninclude \"qelib1.inc\";\nqreg q[1];\ncreg c[1];\nmeasure q -> c;'''\nqc = QuantumCircuit.from_qasm_str(qasm)\n\nprint( qc.qasm() )"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import unittest\nfrom qiskit import *\n\nclass Test(unittest.TestCase):\n    def test_b5(self):\n       \n\n        qasm = '''OPENQASM 2.0;\n        include \"qelib1.inc\";\n        qreg q[1];\n        creg c[1];\n        measure q -> c;'''\n        qc = QuantumCircuit()\n        qc.from_qasm_str(qasm)\n\n        print( qc.qasm() )\n\n        self.assertEqual(str(qc.qasm()),'OPENQASM 2.0;\\ninclude \"qelib1.inc\";\\nqreg q[1];\\ncreg c[1];\\nmeasure q[0] -> c[0];\\n')\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "import unittest\nfrom qiskit import *\n\nclass Test(unittest.TestCase):\n    def test_f5(self):\n       \n\n\n        qasm = '''OPENQASM 2.0;\n        include \"qelib1.inc\";\n        qreg q[1];\n        creg c[1];\n        measure q -> c;'''\n        qc = QuantumCircuit.from_qasm_str(qasm)\n\n        print( qc.qasm() )\n\n        self.assertEqual(str(qc.qasm()),'OPENQASM 2.0;\\ninclude \"qelib1.inc\";\\nqreg q[1];\\ncreg c[1];\\nmeasure q[0] -> c[0];\\n')\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_6",
+    "source": "Bugs4Q",
+    "url": "https://github.com/Qiskit/qiskit/issues/1337",
+    "bug_type": "Throw Exceptions",
+    "question": {
+      "title": "Bugs4Q Bug #6 - Throw Exceptions",
+      "description": "The following Qiskit code contains a bug (Throw Exceptions). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import *\nfrom qiskit.circuit.library import XGate\nqr = QuantumRegister(36, \"qr\")\ncr = ClassicalRegister(36, 'cr')\nqc = QuantumCircuit(qr, cr)\nfor i in range(8, 12):\n    qc.h(i)\ngate = XGate().control(num_ctrl_qubits=4, ctrl_state='1111')\nqc.append(gate, [8,9,10,11]+[4])\nqc.barrier()\nfor i in range(36):\n    qc.measure(i, i)\nqc.draw(output='mpl', filename='out')\nbackend_sim = Aer.get_backend('qasm_simulator')\njob_sim = execute(qc, backend_sim, shots=1024)\nresult_sim = job_sim.result()\ncounts = result_sim.get_counts(qc)\nres = []\nfor i in counts.keys():\n    res.append(i)\nprint(res)"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 1a2\n> from qiskit.providers.aer import AerSimulator\n14c15\n< backend_sim = Aer.get_backend('qasm_simulator')\n---\n> backend_sim = AerSimulator(method='matrix_product_state')",
+      "code": [
+        "from qiskit import *\nfrom qiskit.providers.aer import AerSimulator\nfrom qiskit.circuit.library import XGate\nqr = QuantumRegister(36, \"qr\")\ncr = ClassicalRegister(36, 'cr')\nqc = QuantumCircuit(qr, cr)\nfor i in range(8, 12):\n    qc.h(i)\ngate = XGate().control(num_ctrl_qubits=4, ctrl_state='1111')\nqc.append(gate, [8,9,10,11]+[4])\nqc.barrier()\nfor i in range(36):\n    qc.measure(i, i)\nqc.draw(output='mpl', filename='out')\nbackend_sim = AerSimulator(method='matrix_product_state')\njob_sim = execute(qc, backend_sim, shots=1024)\nresult_sim = job_sim.result()\ncounts = result_sim.get_counts(qc)\nres = []\nfor i in counts.keys():\n    res.append(i)\nprint(res)"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "",
+      "test_fixed": ""
+    }
+  },
+  {
+    "id": "bugs4q_7",
+    "source": "Bugs4Q",
+    "url": "https://github.com/Qiskit/qiskit-terra/issues/3799",
+    "bug_type": "Output Wrong",
+    "question": {
+      "title": "Bugs4Q Bug #7 - Output Wrong",
+      "description": "The following Qiskit code contains a bug (Output Wrong). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import QuantumRegister, QuantumCircuit\nfrom qiskit.converters import dag_to_circuit, circuit_to_dag\nfrom qiskit.circuit import ControlledGate\nfrom qiskit.dagcircuit import DAGCircuit\n\nqr = QuantumRegister(4, 'qr')\nghz_circuit = QuantumCircuit(3, name='ghz')\nghz_circuit.h(0)\nghz_circuit.cx(0, 1)\nghz_circuit.cx(1, 2)\nghz = ghz_circuit.to_gate()\ncghz = ghz.control(1)\ncircuit = QuantumCircuit(qr)\ncircuit.append(cghz, [3, 1, 0, 2])\n\nprint(circuit)\n\ndag = circuit_to_dag(circuit)\nfor node in dag.topological_op_nodes():\n    if isinstance(node.op, ControlledGate):\n        controlled_qubits = node.qargs[:node.op.num_ctrl_qubits]\n        unctl_dag = DAGCircuit()\n        for qreg in dag.qregs.values():\n            unctl_dag.add_qreg(qreg)\n\n        unctl_dag = DAGCircuit()\n        for qreg in dag.qregs.values():\n            unctl_dag.add_qreg(qreg)\n        unctl_dag.apply_operation_back(node.op.base_gate,\n                                       node.qargs[node.op.num_ctrl_qubits:],\n                                       node.op.params)\n        print(dag_to_circuit(unctl_dag))\n        dag.substitute_node_with_dag(node, unctl_dag)\n\nprint(dag_to_circuit(dag))"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 30,31c30,31\n<                                        node.qargs[node.op.num_ctrl_qubits:],\n<                                        node.op.params)\n---\n>                                qr[node.op.num_ctrl_qubits:],\n>                                node.op.params)",
+      "code": [
+        "from qiskit import QuantumRegister, QuantumCircuit\nfrom qiskit.converters import dag_to_circuit, circuit_to_dag\nfrom qiskit.circuit import ControlledGate\nfrom qiskit.dagcircuit import DAGCircuit\n\nqr = QuantumRegister(4, 'qr')\nghz_circuit = QuantumCircuit(3, name='ghz')\nghz_circuit.h(0)\nghz_circuit.cx(0, 1)\nghz_circuit.cx(1, 2)\nghz = ghz_circuit.to_gate()\ncghz = ghz.control(1)\ncircuit = QuantumCircuit(qr)\ncircuit.append(cghz, [3, 1, 0, 2])\n\nprint(circuit)\n\ndag = circuit_to_dag(circuit)\nfor node in dag.topological_op_nodes():\n    if isinstance(node.op, ControlledGate):\n        controlled_qubits = node.qargs[:node.op.num_ctrl_qubits]\n        unctl_dag = DAGCircuit()\n        for qreg in dag.qregs.values():\n            unctl_dag.add_qreg(qreg)\n\n        unctl_dag = DAGCircuit()\n        for qreg in dag.qregs.values():\n            unctl_dag.add_qreg(qreg)\n        unctl_dag.apply_operation_back(node.op.base_gate,\n                               qr[node.op.num_ctrl_qubits:],\n                               node.op.params)\n        print(dag_to_circuit(unctl_dag))\n        dag.substitute_node_with_dag(node, unctl_dag)\n\nprint(dag_to_circuit(dag))"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import unittest\nfrom qiskit import QuantumRegister, QuantumCircuit\nfrom qiskit.converters import dag_to_circuit, circuit_to_dag\nfrom qiskit.circuit import ControlledGate\nfrom qiskit.dagcircuit import DAGCircuit\n\nclass Test(unittest.TestCase):\n    def test_b7(self):\n        qr = QuantumRegister(4, 'qr')\n        ghz_circuit = QuantumCircuit(3, name='ghz')\n        ghz_circuit.h(0)\n        ghz_circuit.cx(0, 1)\n        ghz_circuit.cx(1, 2)\n        ghz = ghz_circuit.to_gate()\n        cghz = ghz.control(1)\n        circuit = QuantumCircuit(qr)\n        circuit.append(cghz, [3, 1, 0, 2])\n\n        print(circuit)\n\n        dag = circuit_to_dag(circuit)\n        for node in dag.topological_op_nodes():\n            if isinstance(node.op, ControlledGate):\n                controlled_qubits = node.qargs[:node.op.num_ctrl_qubits]\n                unctl_dag = DAGCircuit()\n                for qreg in dag.qregs.values():\n                    unctl_dag.add_qreg(qreg)\n\n                unctl_dag = DAGCircuit()\n                for qreg in dag.qregs.values():\n                    unctl_dag.add_qreg(qreg)\n                unctl_dag.apply_operation_back(node.op.base_gate,\n                                               node.qargs[node.op.num_ctrl_qubits:],\n                                               node.op.params)\n                print(dag_to_circuit(unctl_dag))\n                dag.substitute_node_with_dag(node, unctl_dag)\n\n        print(dag_to_circuit(dag))\n\n\n        \n\n        self.assertEqual(str(circuit),'      ┌──────┐\\nqr_0: ┤1     ├\\n      │      │\\nqr_1: ┤0 ghz ├\\n      │      │\\nqr_2: ┤2     ├\\n      └──┬───┘\\nqr_3: ───■────\\n              ')\n        self.assertEqual(str(dag_to_circuit(dag)),'      ┌──────┐\\nqr_0: ┤1     ├\\n      │      │\\nqr_1: ┤0 ghz ├\\n      │      │\\nqr_2: ┤2     ├\\n      └──────┘\\nqr_3: ────────\\n              ')\n        self.assertEqual(str(dag_to_circuit(unctl_dag)),'              \\nqr_0: ────────\\n      ┌──────┐\\nqr_1: ┤0     ├\\n      │      │\\nqr_2: ┤1 ghz ├\\n      │      │\\nqr_3: ┤2     ├\\n      └──────┘')\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "import unittest\nfrom qiskit import QuantumRegister, QuantumCircuit\nfrom qiskit.converters import dag_to_circuit, circuit_to_dag\nfrom qiskit.circuit import ControlledGate\nfrom qiskit.dagcircuit import DAGCircuit\n\nclass Test(unittest.TestCase):\n    def test_f7(self):\n        qr = QuantumRegister(4, 'qr')\n        ghz_circuit = QuantumCircuit(3, name='ghz')\n        ghz_circuit.h(0)\n        ghz_circuit.cx(0, 1)\n        ghz_circuit.cx(1, 2)\n        ghz = ghz_circuit.to_gate()\n        cghz = ghz.control(1)\n        circuit = QuantumCircuit(qr)\n        circuit.append(cghz, [3, 1, 0, 2])\n\n        print(circuit)\n\n        dag = circuit_to_dag(circuit)\n        for node in dag.topological_op_nodes():\n            if isinstance(node.op, ControlledGate):\n                controlled_qubits = node.qargs[:node.op.num_ctrl_qubits]\n                unctl_dag = DAGCircuit()\n                for qreg in dag.qregs.values():\n                    unctl_dag.add_qreg(qreg)\n\n                unctl_dag = DAGCircuit()\n                for qreg in dag.qregs.values():\n                    unctl_dag.add_qreg(qreg)\n                unctl_dag.apply_operation_back(node.op.base_gate,\n                                       qr[node.op.num_ctrl_qubits:],\n                                       node.op.params)\n                print(str(dag_to_circuit(unctl_dag)))\n                dag.substitute_node_with_dag(node, unctl_dag)\n\n        print(dag_to_circuit(dag))\n\n\n        \n\n        self.assertEqual(str(circuit),'      ┌──────┐\\nqr_0: ┤1     ├\\n      │      │\\nqr_1: ┤0 ghz ├\\n      │      │\\nqr_2: ┤2     ├\\n      └──┬───┘\\nqr_3: ───■────\\n              ')\n        self.assertEqual(str(dag_to_circuit(dag)),'      ┌──────┐\\nqr_0: ┤1     ├\\n      │      │\\nqr_1: ┤0 ghz ├\\n      │      │\\nqr_2: ┤2     ├\\n      └──────┘\\nqr_3: ────────\\n              ')\n        self.assertEqual(str(dag_to_circuit(unctl_dag)),'              \\nqr_0: ────────\\n      ┌──────┐\\nqr_1: ┤0     ├\\n      │      │\\nqr_2: ┤1 ghz ├\\n      │      │\\nqr_3: ┤2     ├\\n      └──────┘')\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_8",
+    "source": "Bugs4Q",
+    "url": "https://github.com/Qiskit/qiskit-terra/issues/5580",
+    "bug_type": "Output Wrong",
+    "question": {
+      "title": "Bugs4Q Bug #8 - Output Wrong",
+      "description": "The following Qiskit code contains a bug (Output Wrong). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import *\nfrom math import pi\nimport numpy as np\nfrom qiskit.visualization import plot_bloch_multivector, plot_histogram\nfrom qiskit.quantum_info.operators import Operator\n\ncirc = QuantumCircuit(3)\ncirc.crz(pi/2,2,0)\ncirc.crz(pi/4,2,1)\nU = Operator(circ)\n\nqae = QuantumRegister(2,'qae')\nreg_b = QuantumRegister(2,'b')\nqc = QuantumCircuit(qae,reg_b)\nqc.append(U,[qae[0],reg_b[0],reg_b[1]])\nuni = Operator(qc)\nprint(np.round(uni.data,1))\nqc.draw('mpl')"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 8,9c8,9\n< circ.crz(pi/2,2,0)\n< circ.crz(pi/4,2,1)\n---\n> circ.crz(pi/2,0,1)\n> circ.crz(pi/4,0,2)",
+      "code": [
+        "from qiskit import *\nfrom math import pi\nimport numpy as np\nfrom qiskit.visualization import plot_bloch_multivector, plot_histogram\nfrom qiskit.quantum_info.operators import Operator\n\ncirc = QuantumCircuit(3)\ncirc.crz(pi/2,0,1)\ncirc.crz(pi/4,0,2)\nU = Operator(circ)\n\nqae = QuantumRegister(2,'qae')\nreg_b = QuantumRegister(2,'b')\nqc = QuantumCircuit(qae,reg_b)\nqc.append(U,[qae[0],reg_b[0],reg_b[1]])\nuni = Operator(qc)\nprint(np.round(uni.data,1))\nqc.draw('mpl')"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "from qiskit import *\nfrom math import pi\nimport numpy as np\nfrom qiskit.visualization import plot_bloch_multivector, plot_histogram\nfrom qiskit.quantum_info.operators import Operator\nimport unittest\n\nclass Test(unittest.TestCase):\n    def test_b8(self):\n        circ = QuantumCircuit(3)\n        circ.crz(pi/2,2,0)\n        circ.crz(pi/4,2,1)\n        U = Operator(circ)\n\n        qae = QuantumRegister(2,'qae')\n        reg_b = QuantumRegister(2,'b')\n        qc = QuantumCircuit(qae,reg_b)\n        qc.append(U,[qae[0],reg_b[0],reg_b[1]])\n        uni = Operator(qc)\n        print(np.round(uni.data,1))\n        qc.draw('mpl')\n        self.assertEqual(str(np.round(uni.data,1)),'[[1. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0.4-0.9j 0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  1. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0.4-0.9j 0. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0. +0.j  1. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0.9+0.4j 0. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  1. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0.9+0.4j\\n  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  1. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  0. +0.j  0.9-0.4j 0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  1. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  0. +0.j  0.9-0.4j 0. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  0. +0.j  0. +0.j  1. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0.4+0.9j 0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  1. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0.4+0.9j]]')\n        self.assertEqual(str(qc),'       ┌──────────┐\\nqae_0: ┤0         ├\\n       │          │\\nqae_1: ┤          ├\\n       │  Unitary │\\n  b_0: ┤1         ├\\n       │          │\\n  b_1: ┤2         ├\\n       └──────────┘')\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "from qiskit import *\nfrom math import pi\nimport numpy as np\nfrom qiskit.visualization import plot_bloch_multivector, plot_histogram\nfrom qiskit.quantum_info.operators import Operator\nimport unittest\n\nclass Test(unittest.TestCase):\n    def test_f8(self):\n        circ = QuantumCircuit(3)\n        circ.crz(pi/2,0,1)\n        circ.crz(pi/4,0,2)\n        U = Operator(circ)\n\n        qae = QuantumRegister(2,'qae')\n        reg_b = QuantumRegister(2,'b')\n        qc = QuantumCircuit(qae,reg_b)\n        qc.append(U,[qae[0],reg_b[0],reg_b[1]])\n        uni = Operator(qc)\n        print(np.round(uni.data,1))\n        qc.draw('mpl')\n        self.assertEqual(str(np.round(uni.data,1)),'[[1. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0.4-0.9j 0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  1. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0.4-0.9j 0. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0. +0.j  1. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0.9+0.4j 0. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  1. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0.9+0.4j\\n  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  1. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  0. +0.j  0.9-0.4j 0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  1. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  0. +0.j  0.9-0.4j 0. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  0. +0.j  0. +0.j  1. +0.j  0. +0.j  0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0.4+0.9j 0. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  1. +0.j  0. +0.j ]\\n [0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j\\n  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0. +0.j  0.4+0.9j]]')\n        self.assertEqual(str(qc),'       ┌──────────┐\\nqae_0: ┤0         ├\\n       │          │\\nqae_1: ┤          ├\\n       │  Unitary │\\n  b_0: ┤1         ├\\n       │          │\\n  b_1: ┤2         ├\\n       └──────────┘')\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_9",
+    "source": "Bugs4Q",
+    "url": "https://github.com/Qiskit/qiskit-terra/issues/5249",
+    "bug_type": "Wrong Command",
+    "question": {
+      "title": "Bugs4Q Bug #9 - Wrong Command",
+      "description": "The following Qiskit code contains a bug (Wrong Command). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit.circuit import Parameter\nfrom qiskit import pulse\nfrom qiskit.test.mock.backends.almaden import *\n\nphase = Parameter('phase')\n\nwith pulse.build(FakeAlmaden()) as phase_test_sched:\n    pulse.ShiftPhase(phase, pulse.drive_channel(0))\n\nphase_test_sched.instructions # ()"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 8,9c8,9\n<     pulse.ShiftPhase(phase, pulse.drive_channel(0))\n< \n---\n>     pulse.shift_phase(phase, pulse.drive_channel(0))\n>",
+      "code": [
+        "from qiskit.circuit import Parameter\nfrom qiskit import pulse\nfrom qiskit.test.mock.backends.almaden import *\n\nphase = Parameter('phase')\n\nwith pulse.build(FakeAlmaden()) as phase_test_sched:\n    pulse.shift_phase(phase, pulse.drive_channel(0))\n    \nphase_test_sched.instructions # ()"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import unittest\nfrom qiskit.circuit import Parameter\nfrom qiskit import pulse\nfrom qiskit.test.mock.backends.almaden import *\n\nclass Test(unittest.TestCase):\n    def test_b9(self):\n        phase = Parameter('phase')\n\n        with pulse.build(FakeAlmaden()) as phase_test_sched:\n            pulse.ShiftPhase(phase, pulse.drive_channel(0))\n\n        phase_test_sched.instructions # ()\n        self.assertEqual(str(phase_test_sched.instructions),'((0, ShiftPhase(phase, DriveChannel(0))),)')\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "import unittest\nfrom qiskit.circuit import Parameter\nfrom qiskit import pulse\nfrom qiskit.test.mock.backends.almaden import *\n\nclass Test(unittest.TestCase):\n    def test_f9(self):\n        phase = Parameter('phase')\n\n        with pulse.build(FakeAlmaden()) as phase_test_sched:\n            pulse.shift_phase(phase, pulse.drive_channel(0))\n\n        phase_test_sched.instructions # ()\n        self.assertEqual(str(phase_test_sched.instructions),'((0, ShiftPhase(phase, DriveChannel(0))),)')\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_10",
+    "source": "Bugs4Q",
+    "url": "https://github.com/Qiskit/qiskit-terra/issues/4144",
+    "bug_type": "Output Wrong",
+    "question": {
+      "title": "Bugs4Q Bug #10 - Output Wrong",
+      "description": "The following Qiskit code contains a bug (Output Wrong). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import *\nqc = QuantumCircuit(1)\nqc.u1(0.24,0)\nprint(qc.decompose())"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 4c4,5\n< print(qc.decompose())\n---\n> transpile(qc, basis_gates=['u1', 'u2', 'u3', 'cx'])\n> print(qc)",
+      "code": [
+        "from qiskit import *\nqc = QuantumCircuit(1)\nqc.u1(0.24,0)\ntranspile(qc, basis_gates=['u1', 'u2', 'u3', 'cx'])\nprint(qc)"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import unittest\nfrom qiskit import *\n\nclass Test(unittest.TestCase):\n    def test_b10(self):\n\n        qc = QuantumCircuit(1)\n        qc.u1(0.24,0)\n        print(qc.decompose())\n\n        self.assertEqual(str(qc.decompose()),'     ┌──────────┐\\nq_0: ┤ U1(0.24) ├\\n     └──────────┘')\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "import unittest\nfrom qiskit import *\n\nclass Test(unittest.TestCase):\n    def test_f10(self):\n\n        qc = QuantumCircuit(1)\n        qc.u1(0.24,0)\n        transpile(qc, basis_gates=['u1', 'u2', 'u3', 'cx'])\n        print(qc)\n\n        self.assertEqual(str(qc),'     ┌──────────┐\\nq_0: ┤ U1(0.24) ├\\n     └──────────┘')\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_11",
+    "source": "Bugs4Q",
+    "url": "https://github.com/Qiskit/qiskit-terra/issues/6892",
+    "bug_type": "Output Wrong",
+    "question": {
+      "title": "Bugs4Q Bug #11 - Output Wrong",
+      "description": "The following Qiskit code contains a bug (Output Wrong). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit.circuit import QuantumCircuit, Parameter\nfrom qiskit.circuit.library import EfficientSU2\ncircuit = EfficientSU2(1)\nx = Parameter(\"x\")\ncircuit.global_phase = x\ncircuit.assign_parameters({x: 0.001}, inplace=True)\nprint(circuit.parameters)\nprint(circuit.global_phase)"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 6c6\n< circuit.assign_parameters({x: 0.001}, inplace=True)\n---\n> bound_circuit = circuit.assign_parameters({x: 0.001}, inplace=False)",
+      "code": [
+        "from qiskit.circuit import QuantumCircuit, Parameter\nfrom qiskit.circuit.library import EfficientSU2\ncircuit = EfficientSU2(1)\nx = Parameter(\"x\")\ncircuit.global_phase = x\nbound_circuit = circuit.assign_parameters({x: 0.001}, inplace=False)\nprint(circuit.parameters)\nprint(circuit.global_phase)"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import unittest\nfrom qiskit.circuit import QuantumCircuit, Parameter\nfrom qiskit.circuit.library import EfficientSU2\n\nclass Test(unittest.TestCase):\n    def test_b11(self):\n        \n        circuit = EfficientSU2(1)\n        x = Parameter(\"x\")\n        circuit.global_phase = x\n        bound_circuit = circuit.assign_parameters({x: 0.001}, inplace=True)\n        print(circuit.parameters)\n        print(circuit.global_phase)\n        \n\n        self.assertEqual(str(circuit.global_phase),'x')\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "import unittest\nfrom qiskit.circuit import QuantumCircuit, Parameter\nfrom qiskit.circuit.library import EfficientSU2\n\nclass Test(unittest.TestCase):\n    def test_f11(self):\n        \n        circuit = EfficientSU2(1)\n        x = Parameter(\"x\")\n        circuit.global_phase = x\n        bound_circuit = circuit.assign_parameters({x: 0.001}, inplace=False)\n        print(circuit.parameters)\n        print(circuit.global_phase)\n        \n\n        self.assertEqual(str(circuit.global_phase),'x')\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_12",
+    "source": "Bugs4Q",
+    "url": "https://github.com/Qiskit/qiskit-terra/issues/6571",
+    "bug_type": "Output Wrong",
+    "question": {
+      "title": "Bugs4Q Bug #12 - Output Wrong",
+      "description": "The following Qiskit code contains a bug (Output Wrong). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import *\nqr = QuantumRegister(2, name='qreg')\ncr = ClassicalRegister(2, name='creg')\nqc = QuantumCircuit(qr,cr)\nqc.h(qr)\nqc.measure_all()\n\nbkd = Aer.get_backend('qasm_simulator')\nres = execute(qc, backend = bkd).result()\nprint(res.get_counts())"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 6c6\n< qc.measure_all()\n---\n> qc.measure(qc.qubits, qc.clbits)",
+      "code": [
+        "from qiskit import *\nqr = QuantumRegister(2, name='qreg')\ncr = ClassicalRegister(2, name='creg')\nqc = QuantumCircuit(qr,cr)\nqc.h(qr)\nqc.measure(qc.qubits, qc.clbits)\n\nbkd = Aer.get_backend('qasm_simulator')\nres = execute(qc, backend = bkd).result()\nprint(res.get_counts())"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import unittest\nfrom qiskit import *\nfrom qiskit.test import QiskitTestCase\n\nclass TestAerSimulation(QiskitTestCase,unittest.TestCase):\n    def test_b12(self):\n        \n        qr = QuantumRegister(2, name='qreg')\n        cr = ClassicalRegister(2, name='creg')\n        qc = QuantumCircuit(qr,cr)\n        qc.h(qr)\n        qc.measure_all()\n\n        bkd = Aer.get_backend('qasm_simulator')\n        res = execute(qc, backend = bkd).result()\n        print(res.get_counts())\n        \n        self.assertDictAlmostEqual({'00':250 ,'01': 250,'10': 250,'11': 250},\n                                   res.get_counts(),\n                                   delta=500)\n        \n        self.assertIn('10 00', str(res.get_counts()))\n        self.assertIn('00 00', str(res.get_counts()))\n        self.assertIn('11 00', str(res.get_counts()))\n        self.assertIn('01 00', str(res.get_counts()))\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "import unittest\nfrom qiskit import *\nfrom qiskit.test import QiskitTestCase\n\nclass TestAerSimulation(QiskitTestCase,unittest.TestCase):\n    def test_f12(self):\n        \n        qr = QuantumRegister(2, name='qreg')\n        cr = ClassicalRegister(2, name='creg')\n        qc = QuantumCircuit(qr,cr)\n        qc.h(qr)\n        qc.measure(qc.qubits, qc.clbits)\n\n        bkd = Aer.get_backend('qasm_simulator')\n        res = execute(qc, backend = bkd).result()\n        print(res.get_counts())\n        \n        self.assertDictAlmostEqual({'00':250 ,'01': 250,'10': 250,'11': 250},\n                                   res.get_counts(),\n                                   delta=500)\n        \n        \n        self.assertIn('10 00', str(res.get_counts()))\n        self.assertIn('00 00', str(res.get_counts()))\n        self.assertIn('11 00', str(res.get_counts()))\n        self.assertIn('01 00', str(res.get_counts()))\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_13",
+    "source": "Bugs4Q",
+    "url": "https://github.com/Qiskit/qiskit-terra/issues/6540",
+    "bug_type": "Throw Exceptions",
+    "question": {
+      "title": "Bugs4Q Bug #13 - Throw Exceptions",
+      "description": "The following Qiskit code contains a bug (Throw Exceptions). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import QuantumCircuit\nqc = QuantumCircuit(3)\n\nouter_level = QuantumCircuit(2, name='outer')\ninner_level = QuantumCircuit(2, name='inner')\ninner_level.x(0)\nouter_level.append(inner_level, [0,1])\n\nqc.append(outer_level.control(), [0,1,2])"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 7c7\n< outer_level.append(inner_level, [0,1])\n---\n> outer_level.append(inner_level.to_gate(), [0,1])",
+      "code": [
+        "from qiskit import QuantumCircuit\nqc = QuantumCircuit(3)\n\nouter_level = QuantumCircuit(2, name='outer')\ninner_level = QuantumCircuit(2, name='inner')\ninner_level.x(0)\nouter_level.append(inner_level.to_gate(), [0,1])\n\nqc.append(outer_level.control(), [0,1,2])"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import unittest\nfrom qiskit import QuantumCircuit\n\nclass Test(unittest.TestCase):\n\n        \n    def test_b13(self):\n        try:\n            qc = QuantumCircuit(3)\n\n            outer_level = QuantumCircuit(2, name='outer')\n            inner_level = QuantumCircuit(2, name='inner')\n            inner_level.x(0)\n            outer_level.append(inner_level, [0,1])\n\n            qc.append(outer_level.control(), [0,1,2])\n        except Exception as e:\n            #self.assertEqual(type(e), TypeError)\n            print('Reason:', e)\n        else:\n            self.fail('Error not raised')\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "import unittest\nfrom qiskit import QuantumCircuit\n\nclass Test(unittest.TestCase):\n\n        \n    def test_f13(self):\n        try:\n            qc = QuantumCircuit(3)\n\n            outer_level = QuantumCircuit(2, name='outer')\n            inner_level = QuantumCircuit(2, name='inner')\n            inner_level.x(0)\n            outer_level.append(inner_level.to_gate(), [0,1])\n\n            qc.append(outer_level.control(), [0,1,2])\n        except Exception as e:\n            #self.assertEqual(type(e), TypeError)\n            print('Reason:', e)\n        else:\n            self.fail('There is no error raised')\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_14",
+    "source": "Bugs4Q",
+    "url": "https://github.com/Qiskit/qiskit-terra/issues/6255",
+    "bug_type": "Output Wrong",
+    "question": {
+      "title": "Bugs4Q Bug #14 - Output Wrong",
+      "description": "The following Qiskit code contains a bug (Output Wrong). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import Aer, QuantumCircuit\n\nfrom qiskit.opflow import CircuitSampler, StateFn, Z, Y, I\nfrom qiskit.utils import QuantumInstance\n\nstate = QuantumCircuit(2)\n\nstate.h(1)\nstate.sdg(1)\nstate.cz(0, 1)\nstate.h(1)\nprint(state)\n\nobs = (Z ^ I) - 1j * (Y ^ I)\n\nexp_val = ~StateFn(obs) @ StateFn(state)\n\nprint(exp_val)\n\nprint('Eval ', exp_val.eval())  # = 0+1j\nprint('Qasm ', CircuitSampler(QuantumInstance(Aer.get_backend('qasm_simulator'),\n                               shots=100000)).convert(exp_val).eval())  # = 0 (up to shot noise)"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 5c5\n< \n---\n> from qiskit.opflow.expectations import PauliExpectation\n16a16\n> exp_val = PauliExpectation().convert(exp_val).reduce()\n21,22c21\n< print('Qasm ', CircuitSampler(QuantumInstance(Aer.get_backend('qasm_simulator'),\n<                                shots=100000)).convert(exp_val).eval())  # = 0 (up to shot noise)\n---\n> print('Qasm ', CircuitSampler(QuantumInstance(Aer.get_backend('qasm_simulator'), shots=100000)).convert(PauliExpectation().convert(exp_val).reduce()).eval())",
+      "code": [
+        "from qiskit import Aer, QuantumCircuit\n\nfrom qiskit.opflow import CircuitSampler, StateFn, Z, Y, I\nfrom qiskit.utils import QuantumInstance\nfrom qiskit.opflow.expectations import PauliExpectation\nstate = QuantumCircuit(2)\n\nstate.h(1)\nstate.sdg(1)\nstate.cz(0, 1)\nstate.h(1)\nprint(state)\n\nobs = (Z ^ I) - 1j * (Y ^ I)\nexp_val = ~StateFn(obs) @ StateFn(state)\nexp_val = PauliExpectation().convert(exp_val).reduce()\n\nprint(exp_val)\n\nprint('Eval ', exp_val.eval())  # = 0+1j\nprint('Qasm ', CircuitSampler(QuantumInstance(Aer.get_backend('qasm_simulator'), shots=100000)).convert(PauliExpectation().convert(exp_val).reduce()).eval())"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import unittest\nfrom qiskit import Aer, QuantumCircuit\n\nfrom qiskit.opflow import CircuitSampler, StateFn, Z, Y, I\nfrom qiskit.utils import QuantumInstance\nfrom qiskit.opflow.expectations import PauliExpectation\n\nclass Test(unittest.TestCase):\n    def test_f14(self):\n        \n        state = QuantumCircuit(2)\n\n        state.h(1)\n        state.sdg(1)\n        state.cz(0, 1)\n        state.h(1)\n        print(state)\n        \n        obs = (Z ^ I) - 1j * (Y ^ I)\n        exp_val = ~StateFn(obs) @ StateFn(state)\n        \n\n        print(exp_val)\n\n        print('Eval ', exp_val.eval())  # = 0+1j\n        print('Qasm ', CircuitSampler(QuantumInstance(Aer.get_backend('qasm_simulator'),\n                                       shots=100000)).convert(exp_val).eval())  # = 0 (up to shot noise)\n        \n\n        self.assertEqual(str(exp_val.eval()),'(-2.22e-16+0.9999999999999991j)')\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "import unittest\nfrom qiskit import Aer, QuantumCircuit\n\nfrom qiskit.opflow import CircuitSampler, StateFn, Z, Y, I\nfrom qiskit.utils import QuantumInstance\nfrom qiskit.opflow.expectations import PauliExpectation\n\nclass Test(unittest.TestCase):\n    def test_b14(self):\n        \n        state = QuantumCircuit(2)\n\n        state.h(1)\n        state.sdg(1)\n        state.cz(0, 1)\n        state.h(1)\n        print(state)\n        \n        obs = (Z ^ I) - 1j * (Y ^ I)\n        exp_val = ~StateFn(obs) @ StateFn(state)\n        exp_val = PauliExpectation().convert(exp_val).reduce()\n\n        print(exp_val)\n\n        print('Eval ', exp_val.eval())  # = 0+1j\n        print('Qasm ', CircuitSampler(QuantumInstance(Aer.get_backend('qasm_simulator'),\n                                       shots=100000)).convert(exp_val).eval())  # = 0 (up to shot noise)\n        \n\n        self.assertEqual(str(exp_val.eval()),'(-2.22e-16+0.9999999999999991j)')\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_15",
+    "source": "Bugs4Q",
+    "url": "https://github.com/Qiskit/qiskit-terra/issues/7032",
+    "bug_type": "Throw Exceptions",
+    "question": {
+      "title": "Bugs4Q Bug #15 - Throw Exceptions",
+      "description": "The following Qiskit code contains a bug (Throw Exceptions). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit.circuit import Parameter\nfrom qiskit.circuit.library import RealAmplitudes\nfrom qiskit.opflow import CircuitStateFn\nfrom qiskit.opflow.gradients import Gradient\n\nansatz = RealAmplitudes(num_qubits=1, reps=1)\nfor method in ['param_shift', 'fin_diff', 'lin_comb']:\n    grad = Gradient(method).convert(CircuitStateFn(ansatz))\n    print(f\"{method} is ok\")"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 6c6\n< ansatz = RealAmplitudes(num_qubits=1, reps=1)\n---\n> ansatz = RealAmplitudes(num_qubits=1, reps=1).decompose()",
+      "code": [
+        "from qiskit.circuit import Parameter\nfrom qiskit.circuit.library import RealAmplitudes\nfrom qiskit.opflow import CircuitStateFn\nfrom qiskit.opflow.gradients import Gradient\n\nansatz = RealAmplitudes(num_qubits=1, reps=1).decompose()\nfor method in ['param_shift', 'fin_diff', 'lin_comb']:\n    grad = Gradient(method).convert(CircuitStateFn(ansatz))\n    print(f\"{method} is ok\")"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import unittest\nfrom qiskit.circuit import Parameter\nfrom qiskit.circuit.library import RealAmplitudes\nfrom qiskit.opflow import CircuitStateFn\nfrom qiskit.opflow.gradients import Gradient\n\nclass Test(unittest.TestCase):\n\n    \n    def test_b15(self):\n        try:\n            ansatz = RealAmplitudes(num_qubits=1, reps=1)\n            for method in ['param_shift', 'fin_diff', 'lin_comb']:\n                grad = Gradient(method).convert(CircuitStateFn(ansatz))\n                print(f\"{method} is ok\")\n        except TypeError as e:\n            self.assertEqual(type(e), TypeError)\n           \n        else:\n            self.fail('TypeError not raised')\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "import unittest\nfrom qiskit.circuit import Parameter\nfrom qiskit.circuit.library import RealAmplitudes\nfrom qiskit.opflow import CircuitStateFn\nfrom qiskit.opflow.gradients import Gradient\n\nclass Test(unittest.TestCase):\n\n    \n    def test_f15(self):\n        try:\n            ansatz = RealAmplitudes(num_qubits=1, reps=1).decompose()\n            for method in ['param_shift', 'fin_diff', 'lin_comb']:\n                grad = Gradient(method).convert(CircuitStateFn(ansatz))\n                print(f\"{method} is ok\")\n        except TypeError as e:\n            self.assertEqual(type(e), TypeError)\n           \n        else:\n            self.fail('TypeError not raised')\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_16",
+    "source": "Bugs4Q",
+    "url": "https://github.com/Qiskit/qiskit-aer/issues/135",
+    "bug_type": "Output Wrong",
+    "question": {
+      "title": "Bugs4Q Bug #16 - Output Wrong",
+      "description": "The following Qiskit code contains a bug (Output Wrong). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import *\n\nqr = QuantumRegister(5,'qr')\ncr = ClassicalRegister(5, 'cr')\nghz = QuantumCircuit(qr, cr)\n\nghz.h(qr[0])\nghz.cx(qr[0],qr[1])\nghz.cx(qr[1],qr[2])\nghz.cx(qr[2],qr[3])\nghz.cx(qr[3],qr[4])\nghz.barrier(qr)\nghz.measure(qr,cr)\nghz.draw()\n\nsim_backend = BasicAer.get_backend('statevector_simulator')\nsim_result = execute(ghz, sim_backend).result()\nprint(sim_result.get_statevector(0))"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 13d12\n< ghz.measure(qr,cr)",
+      "code": [
+        "from qiskit import *\n\nqr = QuantumRegister(5,'qr')\ncr = ClassicalRegister(5, 'cr')\nghz = QuantumCircuit(qr, cr)\n\nghz.h(qr[0])\nghz.cx(qr[0],qr[1])\nghz.cx(qr[1],qr[2])\nghz.cx(qr[2],qr[3])\nghz.cx(qr[3],qr[4])\nghz.barrier(qr)\nghz.draw()\n\nsim_backend = BasicAer.get_backend('statevector_simulator')\nsim_result = execute(ghz, sim_backend).result()\nprint(sim_result.get_statevector(0))"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import unittest\nfrom qiskit import *\n\nclass Test(unittest.TestCase):\n    def test_b16(self):\n        \n        qr = QuantumRegister(5,'qr')\n        cr = ClassicalRegister(5, 'cr')\n        ghz = QuantumCircuit(qr, cr)\n\n        ghz.h(qr[0])\n        ghz.cx(qr[0],qr[1])\n        ghz.cx(qr[1],qr[2])\n        ghz.cx(qr[2],qr[3])\n        ghz.cx(qr[3],qr[4])\n        ghz.barrier(qr)\n        ghz.measure(qr,cr)\n        ghz.draw()\n\n        sim_backend = BasicAer.get_backend('statevector_simulator')\n        sim_result = execute(ghz, sim_backend).result()\n        print(sim_result.get_statevector(0))\n        \n\n        self.assertEqual(str(sim_result.get_statevector(0)),'[0.70710678+0.j 0.        +0.j 0.        +0.j 0.        +0.j\\n 0.        +0.j 0.        +0.j 0.        +0.j 0.        +0.j\\n 0.        +0.j 0.        +0.j 0.        +0.j 0.        +0.j\\n 0.        +0.j 0.        +0.j 0.        +0.j 0.        +0.j\\n 0.        +0.j 0.        +0.j 0.        +0.j 0.        +0.j\\n 0.        +0.j 0.        +0.j 0.        +0.j 0.        +0.j\\n 0.        +0.j 0.        +0.j 0.        +0.j 0.        +0.j\\n 0.        +0.j 0.        +0.j 0.        +0.j 0.70710678+0.j]')\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "import unittest\nfrom qiskit import *\n\nclass Test(unittest.TestCase):\n    def test_f16(self):\n        \n        qr = QuantumRegister(5,'qr')\n        cr = ClassicalRegister(5, 'cr')\n        ghz = QuantumCircuit(qr, cr)\n\n        ghz.h(qr[0])\n        ghz.cx(qr[0],qr[1])\n        ghz.cx(qr[1],qr[2])\n        ghz.cx(qr[2],qr[3])\n        ghz.cx(qr[3],qr[4])\n        ghz.barrier(qr)\n        ghz.draw()\n\n        sim_backend = BasicAer.get_backend('statevector_simulator')\n        sim_result = execute(ghz, sim_backend).result()\n        print(sim_result.get_statevector(0))\n        \n\n        self.assertEqual(str(sim_result.get_statevector(0)),'[0.70710678+0.j 0.        +0.j 0.        +0.j 0.        +0.j\\n 0.        +0.j 0.        +0.j 0.        +0.j 0.        +0.j\\n 0.        +0.j 0.        +0.j 0.        +0.j 0.        +0.j\\n 0.        +0.j 0.        +0.j 0.        +0.j 0.        +0.j\\n 0.        +0.j 0.        +0.j 0.        +0.j 0.        +0.j\\n 0.        +0.j 0.        +0.j 0.        +0.j 0.        +0.j\\n 0.        +0.j 0.        +0.j 0.        +0.j 0.        +0.j\\n 0.        +0.j 0.        +0.j 0.        +0.j 0.70710678+0.j]')\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_17",
+    "source": "Bugs4Q",
+    "url": "https://github.com/Qiskit/qiskit-aer/issues/664",
+    "bug_type": "output Wtong",
+    "question": {
+      "title": "Bugs4Q Bug #17 - output Wtong",
+      "description": "The following Qiskit code contains a bug (output Wtong). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import *\nfrom qiskit.providers.aer import *\nn = 3\nq = QuantumRegister(n)\nc = ClassicalRegister(n)\nqc = QuantumCircuit(q, c, name=\"circuit\")\nqc.x(0)\nqc.measure([1, 0, 2], [1, 0, 2])\nBACKEND_OPTS_SV = {\"method\": \"statevector\"}\nres_SV = execute([qc], QasmSimulator(), backend_options=BACKEND_OPTS_SV, shots=1).result()\nprint(\"counts = \" + str(res_SV.get_counts()))"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 8c9\n< qc.measure([1, 0, 2], [1, 0, 2])\n---\n> qc.measure([1, 0, 2], [0, 1, 2])",
+      "code": [
+        "from qiskit import *\nfrom qiskit.providers.aer import *\n\nn = 3\nq = QuantumRegister(n)\nc = ClassicalRegister(n)\nqc = QuantumCircuit(q, c, name=\"circuit\")\nqc.x(0)\nqc.measure([1, 0, 2], [0, 1, 2])\nBACKEND_OPTS_SV = {\"method\": \"statevector\"}\nres_SV = execute([qc], QasmSimulator(), backend_options=BACKEND_OPTS_SV, shots=1).result()\nprint(\"counts = \" + str(res_SV.get_counts()))"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import unittest\nfrom qiskit import *\nfrom qiskit.providers.aer import *\n\nclass Test(unittest.TestCase):\n    def test_b17(self):\n        \n        n = 3\n        q = QuantumRegister(n)\n        c = ClassicalRegister(n)\n        qc = QuantumCircuit(q, c, name=\"circuit\")\n        qc.x(0)\n        qc.measure([1, 0, 2], [1, 0, 2])\n        BACKEND_OPTS_SV = {\"method\": \"statevector\"}\n        res_SV = execute([qc], QasmSimulator(), backend_options=BACKEND_OPTS_SV, shots=1).result()\n        print(\"counts = \" + str(res_SV.get_counts()))\n        \n\n        self.assertEqual(str(res_SV.get_counts()),\"{'010': 1}\")\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "import unittest\nfrom qiskit import *\nfrom qiskit.providers.aer import *\n\nclass Test(unittest.TestCase):\n    def test_f17(self):\n        \n        n = 3\n        q = QuantumRegister(n)\n        c = ClassicalRegister(n)\n        qc = QuantumCircuit(q, c, name=\"circuit\")\n        qc.x(0)\n        qc.measure([1, 0, 2], [0, 1, 2])\n        BACKEND_OPTS_SV = {\"method\": \"statevector\"}\n        res_SV = execute([qc], QasmSimulator(), backend_options=BACKEND_OPTS_SV, shots=1).result()\n        print(\"counts = \" + str(res_SV.get_counts()))\n        \n\n        self.assertEqual(str(res_SV.get_counts()),\"{'010': 1}\")\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_18",
+    "source": "Bugs4Q",
+    "url": "https://github.com/Qiskit/qiskit/issues/1119",
+    "bug_type": "Throw Exceptions",
+    "question": {
+      "title": "Bugs4Q Bug #18 - Throw Exceptions",
+      "description": "The following Qiskit code contains a bug (Throw Exceptions). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import *\n\nif __name__ == \"__main__\":\n    backend = Aer.get_backend('statevector_simulator')\n    qc = QuantumCircuit(2, 2)\n    qc = QuantumCircuit(2, 2)\n    qc.h(0)\n    qc.cx(0, 1)\n    qc.measure([0,1], [0,1])\n    result = execute(qc, backend, 100).result()\n    print(result.get_counts(qc))"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 1,4d0\n< import unittest\n< from qiskit import *\n< \n< class Test(unittest.TestCase):\n6,22c2\n<     \n<     def test_b18(self):\n<         try:\n<             if __name__ == \"__main__\":\n<                 backend = Aer.get_backend('statevector_simulator')\n<                 qc = QuantumCircuit(2, 2)\n<                 qc = QuantumCircuit(2, 2)\n<                 qc.h(0)\n<                 qc.cx(0, 1)\n<                 qc.measure([0,1], [0,1])\n<                 result = execute(qc, backend, 100).result()\n<                 print(result.get_counts(qc))\n<         except TypeError as e:\n<             self.assertEqual(type(e), TypeError)\n<            \n<         else:\n<             self.fail('TypeError not raised')\n---\n> from qiskit import *\n24,25c4,12\n< if __name__ == '__main__':\n<     unittest.main()\n---\n> if __name__ == \"__main__\":\n>     backend = Aer.get_backend('statevector_simulator')\n>     qc = QuantumCircuit(2, 2)\n>     qc = QuantumCircuit(2, 2)\n>     qc.h(0)\n>     qc.cx(0, 1)\n>     qc.measure([0,1], [0,1])\n>     result = execute(qc, backend, 100).result()\n>     print(result.get_counts(qc))",
+      "code": [
+        "from qiskit import *\n\nif __name__ == \"__main__\":\n    backend = Aer.get_backend('statevector_simulator')\n    qc = QuantumCircuit(2, 2)\n    qc = QuantumCircuit(2, 2)\n    qc.h(0)\n    qc.cx(0, 1)\n    qc.measure([0,1], [0,1])\n    result = execute(qc, backend, shots=100).result()\n    print(result.get_counts(qc))"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import unittest\nfrom qiskit import *\n\nclass Test(unittest.TestCase):\n\n    \n    def test_b18(self):\n        try:\n            if __name__ == \"__main__\":\n                backend = Aer.get_backend('statevector_simulator')\n                qc = QuantumCircuit(2, 2)\n                qc = QuantumCircuit(2, 2)\n                qc.h(0)\n                qc.cx(0, 1)\n                qc.measure([0,1], [0,1])\n                result = execute(qc, backend, 100).result()\n                print(result.get_counts(qc))\n        except TypeError as e:\n            self.assertEqual(type(e), TypeError)\n           \n        else:\n            self.fail('TypeError not raised')\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "import unittest\nfrom qiskit import *\n\nclass Test(unittest.TestCase):\n\n    \n    def test_f18(self):\n        try:\n            if __name__ == \"__main__\":\n                backend = Aer.get_backend('statevector_simulator')\n                qc = QuantumCircuit(2, 2)\n                qc = QuantumCircuit(2, 2)\n                qc.h(0)\n                qc.cx(0, 1)\n                qc.measure([0,1], [0,1])\n                result = execute(qc, backend, shots =100).result()\n                print(result.get_counts(qc))\n        except TypeError as e:\n            self.assertEqual(type(e), TypeError)\n           \n        else:\n            self.fail('TypeError not raised')\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_19",
+    "source": "Bugs4Q",
+    "url": "https://github.com/Qiskit/qiskit/issues/1003",
+    "bug_type": "Throw Exceptions",
+    "question": {
+      "title": "Bugs4Q Bug #19 - Throw Exceptions",
+      "description": "The following Qiskit code contains a bug (Throw Exceptions). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import *\nfrom qiskit.extensions import HGate, CXGate\nimport qiskit.quantum_info as qi\nqc = QuantumCircuit(2)\nqc.h(0)\nqc.cx(0,1)\n\nqc.draw('mpl')\n\n# no issues with the below line\nqi.Operator.from_label('HI')\n\n# error at this line\nqi.Operator.from_label('CX')"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 11,14c10,11\n< qi.Operator.from_label('HI')\n< \n< # error at this line\n< qi.Operator.from_label('CX')\n---\n> qi.Operator.from_label('H') \n> qi.Operator.from_label('X')",
+      "code": [
+        "from qiskit import *\nfrom qiskit.extensions import HGate, CXGate\nimport qiskit.quantum_info as qi\nqc = QuantumCircuit(2)\nqc.h(0)\nqc.cx(0,1)\n\nqc.draw('mpl')\n# no issues with the below line\nqi.Operator.from_label('H') \nqi.Operator.from_label('X')"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import unittest\nfrom qiskit.extensions import HGate, CXGate\nimport qiskit.quantum_info as qi\nfrom qiskit import *\n\nclass Test(unittest.TestCase):\n\n        \n    def test_b19(self):\n        try:\n            qc = QuantumCircuit(2)\n            qc.h(0)\n            qc.cx(0,1)\n\n            qc.draw('mpl')\n\n            # no issues with the below line\n            qi.Operator.from_label('HI')\n\n            # error at this line\n            qi.Operator.from_label('CX')\n        except Exception as e:\n            #self.assertEqual(type(e), TypeError)\n            print('Reason:', e)\n        else:\n            self.fail('There is no error raised')\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "import unittest\nfrom qiskit.extensions import HGate, CXGate\nimport qiskit.quantum_info as qi\nfrom qiskit import *\n\nclass Test(unittest.TestCase):\n\n        \n    def test_f19(self):\n        try:\n            qc = QuantumCircuit(2)\n            qc.h(0)\n            qc.cx(0,1)\n\n            qc.draw('mpl')\n            # no issues with the below line\n            qi.Operator.from_label('H') \n            qi.Operator.from_label('X')\n        except Exception as e:\n            #self.assertEqual(type(e), TypeError)\n            print('Reason:', e)\n        else:\n            self.fail('There is no error raised')\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_20",
+    "source": "Bugs4Q",
+    "url": "https://github.com/Qiskit/qiskit/issues/193",
+    "bug_type": "Throw Exceptions",
+    "question": {
+      "title": "Bugs4Q Bug #20 - Throw Exceptions",
+      "description": "The following Qiskit code contains a bug (Throw Exceptions). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "import qiskit as qk\nfrom qiskit import Aer\nmy_backend = Aer.get_backend(\"qasm_simulator\")\nqr = qk.QuantumRegister(2)\ncr = qk.ClassicalRegister(2)\nqc = qk.QuantumCircuit(qr,cr)\nprint(qc.h(qr[0]))\nmeasure_Z = qk.QuantumCircuit(qr,cr)\nprint(measure_Z.measure(qr,cr))\nmeasure_X = qk.QuantumCircuit(qr,cr)\ntest_Z = qc + measure_Z\ntest_X = qc + measure_X\njob_1 = qk.execute([test_Z,test_X],backend='my_backend',shots=1000)\nresult_1 = job_1.result()\nresult_1.get_counts(test_Z)"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 13c13\n< job_1 = qk.execute([test_Z,test_X],backend='my_backend',shots=1000)\n---\n> job_1 = qk.execute([test_Z,test_X],backend=my_backend,shots=1000)",
+      "code": [
+        "import qiskit as qk\nfrom qiskit import Aer\nmy_backend = Aer.get_backend(\"qasm_simulator\")\nqr = qk.QuantumRegister(2)\ncr = qk.ClassicalRegister(2)\nqc = qk.QuantumCircuit(qr,cr)\nprint(qc.h(qr[0]))\nmeasure_Z = qk.QuantumCircuit(qr,cr)\nprint(measure_Z.measure(qr,cr))\nmeasure_X = qk.QuantumCircuit(qr,cr)\ntest_Z = qc + measure_Z\ntest_X = qc + measure_X\njob_1 = qk.execute([test_Z,test_X],backend=my_backend,shots=1000)\nresult_1 = job_1.result()\nresult_1.get_counts(test_Z)"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import unittest\nimport qiskit as qk\nfrom qiskit import Aer\n\nclass Test(unittest.TestCase):\n\n    \n    def test_b20(self):\n        try:\n            my_backend = Aer.get_backend(\"qasm_simulator\")\n            qr = qk.QuantumRegister(2)\n            cr = qk.ClassicalRegister(2)\n            qc = qk.QuantumCircuit(qr,cr)\n            print(qc.h(qr[0]))\n            measure_Z = qk.QuantumCircuit(qr,cr)\n            print(measure_Z.measure(qr,cr))\n            measure_X = qk.QuantumCircuit(qr,cr)\n            test_Z = qc + measure_Z\n            test_X = qc + measure_X\n            job_1 = qk.execute([test_Z,test_X],backend='my_backend',shots=1000)\n            result_1 = job_1.result()\n            result_1.get_counts(test_Z)\n        except AttributeError as e:\n            self.assertEqual(type(e), AttributeError)\n           \n        else:\n            self.fail('AttributeError not raised')\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "import unittest\nimport qiskit as qk\nfrom qiskit import Aer\n\nclass Test(unittest.TestCase):\n\n    \n    def test_f20(self):\n        try:\n            my_backend = Aer.get_backend(\"qasm_simulator\")\n            qr = qk.QuantumRegister(2)\n            cr = qk.ClassicalRegister(2)\n            qc = qk.QuantumCircuit(qr,cr)\n            print(qc.h(qr[0]))\n            measure_Z = qk.QuantumCircuit(qr,cr)\n            print(measure_Z.measure(qr,cr))\n            measure_X = qk.QuantumCircuit(qr,cr)\n            test_Z = qc + measure_Z\n            test_X = qc + measure_X\n            job_1 = qk.execute([test_Z,test_X],backend=my_backend,shots=1000)\n            result_1 = job_1.result()\n            result_1.get_counts(test_Z)\n        except AttributeError as e:\n            self.assertEqual(type(e), AttributeError)\n           \n        else:\n            self.fail('AttributeError not raised')\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_21",
+    "source": "Bugs4Q",
+    "url": "https://stackoverflow.com/questions/60918011/implement-quantum-teleportation-in-qiskit",
+    "bug_type": "Output Wrong",
+    "question": {
+      "title": "Bugs4Q Bug #21 - Output Wrong",
+      "description": "The following Qiskit code contains a bug (Output Wrong). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import *\n\nqc = QuantumCircuit(3, 3)\n\nqc.x(0) #q -> 1\nqc.barrier()\n\nqc.h(1)\nqc.cx(1, 2)\nqc.barrier()\n# Next, apply the teleportation protocol.\nqc.cx(0, 1)\nqc.h(0)\nqc.barrier()\n# We measure these qubits and use the classical results to perform an operation\nqc.measure(0, 0)\nqc.measure(1, 1)\nqc.cx(1, 2)\nqc.cz(0, 2)\n#qc.barrier()\nbackend = Aer.get_backend('qasm_simulator')\njob = execute(qc, backend, shots=1, memory=True).result()\nresult = job.get_memory()[0]\nqc.measure(2, 2)\nprint(job.get_memory()[0]) #q = 0\nqc.draw()"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 1c1,11\n< from qiskit import *\n---\n> # This code is part of Qiskit.\n> #\n> # (C) Copyright IBM 2017.\n> #\n> # This code is licensed under the Apache License, Version 2.0. You may\n> # obtain a copy of this license in the LICENSE.txt file in the root directory\n> # of this source tree or at http://www.apache.org/licenses/LICENSE-2.0.\n> #\n> # Any modifications or derivative works of this code must retain this\n> # copyright notice, and modified files need to carry a notice indicating\n> # that they have been altered from the originals.\n3c13,14\n< qc = QuantumCircuit(3, 3)\n---\n> \"\"\"\n> Quantum teleportation example.\n5,6c16,18\n< qc.x(0) #q -> 1\n< qc.barrier()\n---\n> Note: if you have only cloned the Qiskit repository but not\n> used `pip install`, the examples only work from the root directory.\n> \"\"\"\n8,26c20,79\n< qc.h(1)\n< qc.cx(1, 2)\n< qc.barrier()\n< # Next, apply the teleportation protocol.\n< qc.cx(0, 1)\n< qc.h(0)\n< qc.barrier()\n< # We measure these qubits and use the classical results to perform an operation\n< qc.measure(0, 0)\n< qc.measure(1, 1)\n< qc.cx(1, 2)\n< qc.cz(0, 2)\n< #qc.barrier()\n< backend = Aer.get_backend('qasm_simulator')\n< job = execute(qc, backend, shots=1, memory=True).result()\n< result = job.get_memory()[0]\n< qc.measure(2, 2)\n< print(job.get_memory()[0]) #q = 0\n< qc.draw()\n---\n> from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit\n> from qiskit import BasicAer\n> from qiskit import execute\n> \n> ###############################################################\n> # Set the backend name and coupling map.\n> ###############################################################\n> coupling_map = [[0, 1], [0, 2], [1, 2], [3, 2], [3, 4], [4, 2]]\n> backend = BasicAer.get_backend(\"qasm_simulator\")\n> \n> ###############################################################\n> # Make a quantum program for quantum teleportation.\n> ###############################################################\n> q = QuantumRegister(3, \"q\")\n> c0 = ClassicalRegister(1, \"c0\")\n> c1 = ClassicalRegister(1, \"c1\")\n> c2 = ClassicalRegister(1, \"c2\")\n> qc = QuantumCircuit(q, c0, c1, c2, name=\"teleport\")\n> \n> # Prepare an initial state\n> qc.u(0.3, 0.2, 0.1, q[0])\n> \n> # Prepare a Bell pair\n> qc.h(q[1])\n> qc.cx(q[1], q[2])\n> \n> # Barrier following state preparation\n> qc.barrier(q)\n> \n> # Measure in the Bell basis\n> qc.cx(q[0], q[1])\n> qc.h(q[0])\n> qc.measure(q[0], c0[0])\n> qc.measure(q[1], c1[0])\n> \n> # Apply a correction\n> qc.barrier(q)\n> qc.z(q[2]).c_if(c0, 1)\n> qc.x(q[2]).c_if(c1, 1)\n> qc.measure(q[2], c2[0])\n> \n> ###############################################################\n> # Execute.\n> # Experiment does not support feedback, so we use the simulator\n> ###############################################################\n> \n> # First version: not mapped\n> initial_layout = {q[0]: 0, q[1]: 1, q[2]: 2}\n> job = execute(qc, backend=backend, coupling_map=None, shots=1024, initial_layout=initial_layout)\n> \n> result = job.result()\n> print(result.get_counts(qc))\n> \n> # Second version: mapped to 2x8 array coupling graph\n> job = execute(\n>     qc, backend=backend, coupling_map=coupling_map, shots=1024, initial_layout=initial_layout\n> )\n> result = job.result()\n> print(result.get_counts(qc))\n> # Both versions should give the same distribution",
+      "code": [
+        "# This code is part of Qiskit.\n#\n# (C) Copyright IBM 2017.\n#\n# This code is licensed under the Apache License, Version 2.0. You may\n# obtain a copy of this license in the LICENSE.txt file in the root directory\n# of this source tree or at http://www.apache.org/licenses/LICENSE-2.0.\n#\n# Any modifications or derivative works of this code must retain this\n# copyright notice, and modified files need to carry a notice indicating\n# that they have been altered from the originals.\n\n\"\"\"\nQuantum teleportation example.\n\nNote: if you have only cloned the Qiskit repository but not\nused `pip install`, the examples only work from the root directory.\n\"\"\"\n\nfrom qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit\nfrom qiskit import BasicAer\nfrom qiskit import execute\n\n###############################################################\n# Set the backend name and coupling map.\n###############################################################\ncoupling_map = [[0, 1], [0, 2], [1, 2], [3, 2], [3, 4], [4, 2]]\nbackend = BasicAer.get_backend(\"qasm_simulator\")\n\n###############################################################\n# Make a quantum program for quantum teleportation.\n###############################################################\nq = QuantumRegister(3, \"q\")\nc0 = ClassicalRegister(1, \"c0\")\nc1 = ClassicalRegister(1, \"c1\")\nc2 = ClassicalRegister(1, \"c2\")\nqc = QuantumCircuit(q, c0, c1, c2, name=\"teleport\")\n\n# Prepare an initial state\nqc.u(0.3, 0.2, 0.1, q[0])\n\n# Prepare a Bell pair\nqc.h(q[1])\nqc.cx(q[1], q[2])\n\n# Barrier following state preparation\nqc.barrier(q)\n\n# Measure in the Bell basis\nqc.cx(q[0], q[1])\nqc.h(q[0])\nqc.measure(q[0], c0[0])\nqc.measure(q[1], c1[0])\n\n# Apply a correction\nqc.barrier(q)\nqc.z(q[2]).c_if(c0, 1)\nqc.x(q[2]).c_if(c1, 1)\nqc.measure(q[2], c2[0])\n\n###############################################################\n# Execute.\n# Experiment does not support feedback, so we use the simulator\n###############################################################\n\n# First version: not mapped\ninitial_layout = {q[0]: 0, q[1]: 1, q[2]: 2}\njob = execute(qc, backend=backend, coupling_map=None, shots=1024, initial_layout=initial_layout)\n\nresult = job.result()\nprint(result.get_counts(qc))\n\n# Second version: mapped to 2x8 array coupling graph\njob = execute(\n    qc, backend=backend, coupling_map=coupling_map, shots=1024, initial_layout=initial_layout\n)\nresult = job.result()\nprint(result.get_counts(qc))\n# Both versions should give the same distribution"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "",
+      "test_fixed": ""
+    }
+  },
+  {
+    "id": "bugs4q_22",
+    "source": "Bugs4Q",
+    "url": "https://stackoverflow.com/questions/69598995/qiskits-draw-only-shows-the-circuits-name-and-not-the-architecture",
+    "bug_type": "Unfamiliar with API",
+    "question": {
+      "title": "Bugs4Q Bug #22 - Unfamiliar with API",
+      "description": "The following Qiskit code contains a bug (Unfamiliar with API). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit.circuit.library import ZZFeatureMap\nzz = ZZFeatureMap(2, entanglement=\"full\", reps=2)\nzz.draw(\"mpl\")"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 3c3\n< zz.draw(\"mpl\")\n---\n> zz.decompose().draw(\"mpl\")",
+      "code": [
+        "from qiskit.circuit.library import ZZFeatureMap\nzz = ZZFeatureMap(2, entanglement=\"full\", reps=2)\nzz.decompose().draw(\"mpl\")"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "",
+      "test_fixed": ""
+    }
+  },
+  {
+    "id": "bugs4q_23",
+    "source": "Bugs4Q",
+    "url": "https://stackoverflow.com/questions/69245836/getting-figure-x-when-drawing-quantum-circuit-with-qiskit-mpl-output-mo",
+    "bug_type": "Figure problem",
+    "question": {
+      "title": "Bugs4Q Bug #23 - Figure problem",
+      "description": "The following Qiskit code contains a bug (Figure problem). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import *\n\nqr = QuantumRegister(2)\ncr = ClassicalRegister(2)\n\nQc = QuantumCircuit(qr,cr)\n\nprint ('This is the initial state')\nprint(Qc.draw(output = 'mpl'))\nprint ('')"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 9,10c9\n< print(Qc.draw(output = 'mpl'))\n< print ('')\n---\n> Qc.draw('mpl').show()",
+      "code": [
+        "from qiskit import *\n\nqr = QuantumRegister(2)\ncr = ClassicalRegister(2)\n\nQc = QuantumCircuit(qr,cr)\n\nprint ('This is the initial state')\nQc.draw('mpl').show()"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "",
+      "test_fixed": ""
+    }
+  },
+  {
+    "id": "bugs4q_24",
+    "source": "Bugs4Q",
+    "url": "https://stackoverflow.com/questions/64707625/visualizing-circuits-in-qiskit-with-matplotlib",
+    "bug_type": "Name conflict/TypeError",
+    "question": {
+      "title": "Bugs4Q Bug #24 - Name conflict/TypeError",
+      "description": "The following Qiskit code contains a bug (Name conflict/TypeError). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "import qiskit\nfrom qiskit import *\nfrom qiskit import IBMQ\nqr = QuantumRegister(2)\ncr = ClassicalRegister(2)\ncircuit = QuantumCircuit(qr, cr)\n#%matplotlib inline\ncircuit.draw(output='mpl')\ncircuit.h(qr(0))"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 6c6\n< circuit = QuantumCircuit(qr, cr)\n---\n> qc = QuantumCircuit(qr, cr)\n8,9c8,10\n< circuit.draw(output='mpl')\n< circuit.h(qr(0))\n---\n> qc.draw(output='mpl')\n> qc.h(0)\n> qc.draw(output='mpl')",
+      "code": [
+        "import qiskit\nfrom qiskit import *\nfrom qiskit import IBMQ\nqr = QuantumRegister(2)\ncr = ClassicalRegister(2)\nqc = QuantumCircuit(qr, cr)\n#%matplotlib inline\nqc.draw(output='mpl')\nqc.h(0)\nqc.draw(output='mpl')"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import unittest\nimport qiskit\nfrom qiskit import *\nfrom qiskit import IBMQ\n\nclass Test(unittest.TestCase):\n\tdef test_b24(self):\n\t\tqr = QuantumRegister(2)\n\t\tcr = ClassicalRegister(2)\n\t\tcircuit = QuantumCircuit(qr, cr)\n\t\t#%matplotlib inline\n\t\tcircuit.draw(output='mpl')\n\t\t\n\t\twith self.assertRaises(TypeError):\n\t\t\tcircuit.h(qr(0))\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "import unittest\nimport qiskit\nfrom qiskit import *\nfrom qiskit import IBMQ\n\nclass Test(unittest.TestCase):\n\tdef test_f24(self):\n\t\tqr = QuantumRegister(2)\n\t\tcr = ClassicalRegister(2)\n\t\tqc = QuantumCircuit(qr, cr)\n\t\t#%matplotlib inline\n\t\tqc.draw(output='mpl')\n\t\ttry:\n\t\t\tqc.h(0)\n\t\texcept TypeError:\n\t\t\tself.fail(\"TypeError\")\n\t\t\n\t\tqc.draw(output='mpl')\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_25",
+    "source": "Bugs4Q",
+    "url": "https://stackoverflow.com/questions/63283443/my-qiskit-codes-output-differ-from-the-lecturer-ryan-o-donnell",
+    "bug_type": "Label convention is reversed(|011>&|110>)",
+    "question": {
+      "title": "Bugs4Q Bug #25 - Label convention is reversed(|011>&|110>)",
+      "description": "The following Qiskit code contains a bug (Label convention is reversed(|011>&|110>)). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import QuantumCircuit, assemble\nfrom qiskit import Aer, execute\nfrom qiskit.tools.visualization import plot_histogram\nbit = 3\nbit_lst = list(range(bit))\ncircuit = QuantumCircuit(bit, bit)\ncircuit.reset(0)\ncircuit.reset(1)\ncircuit.reset(2)\ncircuit.x(0)\ncircuit.x(1)    \ncircuit.ccx(0,1,2)\ncircuit.barrier()\ncircuit.measure(bit_lst,bit_lst)\ncircuit.draw(output='mpl')\nbackend = Aer.get_backend('statevector_simulator')\nstatevector=backend.run(assemble(circuit)).result().get_statevector()\nprint(statevector)\nbackend = Aer.get_backend('qasm_simulator')\ncounts1=backend.run(assemble(circuit)).result().get_counts()\nprint(counts1)\n\n\nwith open('result.txt', 'a') as f:\n    print(f'011 - {statevector} - {counts1}', file=f)\n\nplot_histogram([counts1], legend=['Simulator'])"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 1,28c1,27\n< \n< from qiskit import QuantumCircuit, assemble\n< from qiskit import Aer, execute\n< from qiskit.tools.visualization import plot_histogram\n< bit = 3\n< bit_lst = list(range(bit))\n< circuit = QuantumCircuit(bit, bit)\n< circuit.reset(0)\n< circuit.reset(1)\n< circuit.reset(2)\n< circuit.x(0)\n< circuit.x(1)    \n< circuit.ccx(0,1,2)\n< circuit.barrier()\n< circuit.measure(bit_lst,bit_lst)\n< circuit.draw(output='mpl')\n< backend = Aer.get_backend('statevector_simulator')\n< statevector=backend.run(assemble(circuit)).result().get_statevector()\n< print(statevector)\n< backend = Aer.get_backend('qasm_simulator')\n< counts1=backend.run(assemble(circuit)).result().get_counts()\n< print(counts1)\n< \n< \n< with open('result.txt', 'a') as f:\n<     print(f'011 - {statevector} - {counts1}', file=f)\n< \n< plot_histogram([counts1], legend=['Simulator'])\n---\n> \n> from qiskit import QuantumCircuit, assemble\n> from qiskit import Aer, execute\n> from qiskit.tools.visualization import plot_histogram\n> bit = 3\n> bit_lst = list(range(bit))\n> circuit = QuantumCircuit(bit, bit)\n> circuit.reset(0)\n> circuit.reset(1)\n> circuit.reset(2)\n> circuit.x(0)\n> circuit.x(1)    \n> circuit.ccx(2,1,0)\n> circuit.barrier()\n> circuit.measure(bit_lst,bit_lst)\n> circuit.draw(output='mpl')\n> backend = Aer.get_backend('statevector_simulator')\n> statevector=backend.run(assemble(circuit)).result().get_statevector()\n> print(statevector)\n> backend = Aer.get_backend('qasm_simulator')\n> counts1=backend.run(assemble(circuit)).result().get_counts()\n> print(counts1)\n> \n> with open('result.txt', 'a') as f:\n>     print(f'011 - {statevector} - {counts1}', file=f)\n> \n> plot_histogram([counts1], legend=['Simulator'])",
+      "code": [
+        "from qiskit import QuantumCircuit, assemble\nfrom qiskit import Aer, execute\nfrom qiskit.tools.visualization import plot_histogram\nbit = 3\nbit_lst = list(range(bit))\ncircuit = QuantumCircuit(bit, bit)\ncircuit.reset(0)\ncircuit.reset(1)\ncircuit.reset(2)\ncircuit.x(0)\ncircuit.x(1)    \ncircuit.ccx(2,1,0)\ncircuit.barrier()\ncircuit.measure(bit_lst,bit_lst)\ncircuit.draw(output='mpl')\nbackend = Aer.get_backend('statevector_simulator')\nstatevector=backend.run(assemble(circuit)).result().get_statevector()\nprint(statevector)\nbackend = Aer.get_backend('qasm_simulator')\ncounts1=backend.run(assemble(circuit)).result().get_counts()\nprint(counts1)\n\nwith open('result.txt', 'a') as f:\n    print(f'011 - {statevector} - {counts1}', file=f)\n\nplot_histogram([counts1], legend=['Simulator'])"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import unittest\nfrom qiskit import QuantumCircuit, assemble\nfrom qiskit import Aer, execute\nfrom qiskit.tools.visualization import plot_histogram\nclass Test(unittest.TestCase):\n\tdef test_b25(self):\n\t\t\n\t\tbit = 3\n\t\tbit_lst = list(range(bit))\n\t\tcircuit = QuantumCircuit(bit, bit)\n\t\tcircuit.reset(0)\n\t\tcircuit.reset(1)\n\t\tcircuit.reset(2)\n\t\tcircuit.x(0)\n\t\tcircuit.x(1)    \n\t\tcircuit.ccx(0,1,2)\n\t\tcircuit.barrier()\n\t\tcircuit.measure(bit_lst,bit_lst)\n\t\tcircuit.draw(output='mpl')\n\t\tbackend = Aer.get_backend('statevector_simulator')\n\t\tstatevector=backend.run(assemble(circuit)).result().get_statevector()\n\t\tprint(statevector)\n\t\tbackend = Aer.get_backend('qasm_simulator')\n\t\tcounts1=backend.run(assemble(circuit)).result().get_counts()\n\t\tprint(counts1)\n\t\tself.assertDictEqual({'111': 1024}, counts1)\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "import unittest\nfrom qiskit import QuantumCircuit, assemble\nfrom qiskit import Aer, execute\nfrom qiskit.tools.visualization import plot_histogram\n\nclass Test(unittest.TestCase):\n\tdef test_f25(self):\n\t\t\n\t\tbit = 3\n\t\tbit_lst = list(range(bit))\n\t\tcircuit = QuantumCircuit(bit, bit)\n\t\tcircuit.reset(0)\n\t\tcircuit.reset(1)\n\t\tcircuit.reset(2)\n\t\tcircuit.x(0)\n\t\tcircuit.x(1)    \n\t\tcircuit.ccx(2,1,0)\n\t\tcircuit.barrier()\n\t\tcircuit.measure(bit_lst,bit_lst)\n\t\tcircuit.draw(output='mpl')\n\t\tbackend = Aer.get_backend('statevector_simulator')\n\t\tstatevector=backend.run(assemble(circuit)).result().get_statevector()\n\t\tprint(statevector)\n\t\tbackend = Aer.get_backend('qasm_simulator')\n\t\tcounts1=backend.run(assemble(circuit)).result().get_counts()\n\t\tprint(counts1)\n\t\tself.assertDictEqual({'011': 1024}, counts1)\n\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_26",
+    "source": "Bugs4Q",
+    "url": "https://stackoverflow.com/questions/62661255/2-entangle-qubit-gives-all-states-with-25",
+    "bug_type": "Wrong operation with GATE",
+    "question": {
+      "title": "Bugs4Q Bug #26 - Wrong operation with GATE",
+      "description": "The following Qiskit code contains a bug (Wrong operation with GATE). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import *\nfrom qiskit.providers.aer import QasmSimulator\n\ncircuit = QuantumCircuit(2)\ncircuit.h(0)\ncircuit.h(1)\ncircuit.cx(0,1)\ncircuit.measure_all()\n\nbackend=QasmSimulator()\njob_sim=backend.run(transpile(circuit,backend),shots=1024)\nresult_sim=job_sim.result()\n\ncounts=result_sim.get_counts(circuit)\nprint(counts)\nprint(circuit)"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 6c6\n< circuit.h(1)\n---\n> circuit.x(1)",
+      "code": [
+        "from qiskit import *\nfrom qiskit.providers.aer import QasmSimulator\n\ncircuit = QuantumCircuit(2)\ncircuit.h(0)\ncircuit.x(1)\ncircuit.cx(0,1)\ncircuit.measure_all()\n\nbackend=QasmSimulator()\njob_sim=backend.run(transpile(circuit,backend),shots=1024)\nresult_sim=job_sim.result()\n\ncounts=result_sim.get_counts(circuit)\nprint(counts)\nprint(circuit)"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import unittest\nfrom qiskit.test import QiskitTestCase\nfrom qiskit import *\nfrom qiskit.providers.aer import QasmSimulator\n\nclass Test(QiskitTestCase,unittest.TestCase):\n\tdef test_b26(self):\n\t\t\n\n\t\tcircuit = QuantumCircuit(2)\n\t\tcircuit.h(0)\n\t\tcircuit.h(1)\n\t\tcircuit.cx(0,1)\n\t\tcircuit.measure_all()\n\n\t\tbackend=QasmSimulator()\n\t\tjob_sim=backend.run(transpile(circuit,backend),shots=1024)\n\t\tresult_sim=job_sim.result()\n\n\t\tcounts=result_sim.get_counts(circuit)\n\t\tprint(counts)\n\t\tprint(circuit)\n\t\tself.assertDictAlmostEqual({'00':250 ,'01': 250,'10': 250,'11': 250},\n                                   counts,\n                                   delta=500)\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "import unittest\nfrom qiskit.test import QiskitTestCase\nfrom qiskit import *\nfrom qiskit.providers.aer import QasmSimulator\n\nclass Test(QiskitTestCase,unittest.TestCase):\n\tdef test_f26(self):\n\t\tcircuit = QuantumCircuit(2)\n\t\tcircuit.h(0)\n\t\tcircuit.x(1)\n\t\tcircuit.cx(0,1)\n\t\tcircuit.measure_all()\n\n\t\tbackend=QasmSimulator()\n\t\tjob_sim=backend.run(transpile(circuit,backend),shots=1024)\n\t\tresult_sim=job_sim.result()\n\n\t\tcounts=result_sim.get_counts(circuit)\n\t\tprint(counts)\n\t\tprint(circuit)\n\t\tself.assertDictAlmostEqual({'10': 500, '01': 500},\n                                   counts,\n                                   delta=500)\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_27",
+    "source": "Bugs4Q",
+    "url": "https://stackoverflow.com/questions/63342432/python-quantum-fourier-transform",
+    "bug_type": "QFT operation*",
+    "question": {
+      "title": "Bugs4Q Bug #27 - QFT operation*",
+      "description": "The following Qiskit code contains a bug (QFT operation*). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from math import  pi,pow\nfrom qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, BasicAer, execute\n\ndef IQFT(circuit, qin, n):\n    for i in range (int(n/2)):\n        circuit.swap(qin[i], qin[n -1 -i])\n    for i in range (n):\n        circuit.h(qin[i])\n        for j in range (i +1, n, 1):\n            circuit.cu1(-pi/ pow(2, j-i), qin[j], qin[i])\n\nn = 3\nqin = QuantumRegister(n)\ncr = ClassicalRegister(n)\ncircuit = QuantumCircuit(qin, cr, name=\"Inverse_Quantum_Fourier_Transform\")\n\ncircuit.h(qin)\ncircuit.z(qin[2])\ncircuit.s(qin[1])\ncircuit.z(qin[0])\ncircuit.t(qin[0])\n\nIQFT(circuit, qin, n)\ncircuit.measure (qin, cr)\n\n\nbackend = BasicAer.get_backend(\"qasm_simulator\")\nresult = execute(circuit, backend, shots = 500).result()\ncounts = result.get_counts(circuit)\nprint(counts)"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 1,30c1,48\n< from math import  pi,pow\n< from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, BasicAer, execute\n< \n< def IQFT(circuit, qin, n):\n<     for i in range (int(n/2)):\n<         circuit.swap(qin[i], qin[n -1 -i])\n<     for i in range (n):\n<         circuit.h(qin[i])\n<         for j in range (i +1, n, 1):\n<             circuit.cu1(-pi/ pow(2, j-i), qin[j], qin[i])\n< \n< n = 3\n< qin = QuantumRegister(n)\n< cr = ClassicalRegister(n)\n< circuit = QuantumCircuit(qin, cr, name=\"Inverse_Quantum_Fourier_Transform\")\n< \n< circuit.h(qin)\n< circuit.z(qin[2])\n< circuit.s(qin[1])\n< circuit.z(qin[0])\n< circuit.t(qin[0])\n< \n< IQFT(circuit, qin, n)\n< circuit.measure (qin, cr)\n< \n< \n< backend = BasicAer.get_backend(\"qasm_simulator\")\n< result = execute(circuit, backend, shots = 500).result()\n< counts = result.get_counts(circuit)\n< print(counts)\n\\ No newline at end of file\n---\n> \n> from math import  pi,pow\n> from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, BasicAer, execute\n> \n> def QFT(n, inverse=False):\n>     \"\"\"This function returns a circuit implementing the (inverse) QFT.\"\"\"\n> \n>     circuit = QuantumCircuit(n, name='IQFT' if inverse else 'QFT')\n>    \n>     # here's your old code, building the inverse QFT\n>     for i in range(int(n/2)):\n>         # note that I removed the qin register, since registers are not \n>         # really needed and you can just use the qubit indices \n>         circuit.swap(i, n - 1 - i)\n>     for i in range(n):\n>         circuit.h(i)\n>         for j in range(i + 1, n, 1):\n>             circuit.cu1(-pi / pow(2, j - i), j, i)\n>  \n>     # now we invert it to get the regular QFT\n>     if inverse:\n>         circuit = circuit.inverse()\n>     \n>     return circuit\n> \n> n = 3\n> qin = QuantumRegister(n)\n> cr = ClassicalRegister(n)\n> circuit = QuantumCircuit(qin, cr)\n> \n> circuit.h(qin)\n> circuit.z(qin[2])\n> circuit.s(qin[1])\n> circuit.z(qin[0])\n> circuit.t(qin[0])\n> \n> # get the IQFT and add it to your circuit with ``compose``\n> # if you want the regular QFT, just set inverse=False\n> iqft = QFT(n, inverse=True)   \n> circuit.compose(iqft, inplace=True) \n> \n> circuit.measure (qin, cr)\n> \n> \n> backend = BasicAer.get_backend(\"qasm_simulator\")\n> result = execute(circuit, backend, shots = 500).result()\n> counts = result.get_counts(circuit)\n> print(counts)",
+      "code": [
+        "from math import  pi,pow\nfrom qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, BasicAer, execute\n\ndef QFT(n, inverse=False):\n    \"\"\"This function returns a circuit implementing the (inverse) QFT.\"\"\"\n\n    circuit = QuantumCircuit(n, name='IQFT' if inverse else 'QFT')\n   \n    # here's your old code, building the inverse QFT\n    for i in range(int(n/2)):\n        # note that I removed the qin register, since registers are not \n        # really needed and you can just use the qubit indices \n        circuit.swap(i, n - 1 - i)\n    for i in range(n):\n        circuit.h(i)\n        for j in range(i + 1, n, 1):\n            circuit.cu1(-pi / pow(2, j - i), j, i)\n \n    # now we invert it to get the regular QFT\n    if inverse:\n        circuit = circuit.inverse()\n    \n    return circuit\n\nn = 3\nqin = QuantumRegister(n)\ncr = ClassicalRegister(n)\ncircuit = QuantumCircuit(qin, cr)\n\ncircuit.h(qin)\ncircuit.z(qin[2])\ncircuit.s(qin[1])\ncircuit.z(qin[0])\ncircuit.t(qin[0])\n\n# get the IQFT and add it to your circuit with ``compose``\n# if you want the regular QFT, just set inverse=False\niqft = QFT(n, inverse=True)   \ncircuit.compose(iqft, inplace=True) \n\ncircuit.measure (qin, cr)\n\n\nbackend = BasicAer.get_backend(\"qasm_simulator\")\nresult = execute(circuit, backend, shots = 500).result()\ncounts = result.get_counts(circuit)\nprint(counts)"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import unittest\nfrom math import  pi,pow\nfrom qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, BasicAer, execute\n\nclass Test(unittest.TestCase):\n\tdef test_b27(self):\n\t\tdef IQFT(circuit, qin, n):\n\t\t    for i in range (int(n/2)):\n\t\t        circuit.swap(qin[i], qin[n -1 -i])\n\t\t    for i in range (n):\n\t\t        circuit.h(qin[i])\n\t\t        for j in range (i +1, n, 1):\n\t\t            circuit.cu1(-pi/ pow(2, j-i), qin[j], qin[i])\n\n\t\tn = 3\n\t\tqin = QuantumRegister(n)\n\t\tcr = ClassicalRegister(n)\n\t\tcircuit = QuantumCircuit(qin, cr, name=\"Inverse_Quantum_Fourier_Transform\")\n\n\t\tcircuit.h(qin)\n\t\tcircuit.z(qin[2])\n\t\tcircuit.s(qin[1])\n\t\tcircuit.z(qin[0])\n\t\tcircuit.t(qin[0])\n\n\t\tIQFT(circuit, qin, n)\n\t\tcircuit.measure (qin, cr)\n\n\n\t\tbackend = BasicAer.get_backend(\"qasm_simulator\")\n\t\tresult = execute(circuit, backend, shots = 500).result()\n\t\tcounts = result.get_counts(circuit)\n\t\tprint(counts)\n\t\tself.assertDictEqual({'101': 500}, counts)\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "import unittest\nfrom math import  pi,pow\nfrom qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, BasicAer, execute\n\nclass Test(unittest.TestCase):\n\tdef test_f27(self):\n\t\tdef QFT(n, inverse=False):\n\t\t    \"\"\"This function returns a circuit implementing the (inverse) QFT.\"\"\"\n\n\t\t    circuit = QuantumCircuit(n, name='IQFT' if inverse else 'QFT')\n\t\t   \n\t\t    # here's your old code, building the inverse QFT\n\t\t    for i in range(int(n/2)):\n\t\t        # note that I removed the qin register, since registers are not \n\t\t        # really needed and you can just use the qubit indices \n\t\t        circuit.swap(i, n - 1 - i)\n\t\t    for i in range(n):\n\t\t        circuit.h(i)\n\t\t        for j in range(i + 1, n, 1):\n\t\t            circuit.cu1(-pi / pow(2, j - i), j, i)\n\t\t \n\t\t    # now we invert it to get the regular QFT\n\t\t    if inverse:\n\t\t        circuit = circuit.inverse()\n\t\t    \n\t\t    return circuit\n\n\t\tn = 3\n\t\tqin = QuantumRegister(n)\n\t\tcr = ClassicalRegister(n)\n\t\tcircuit = QuantumCircuit(qin, cr)\n\n\t\tcircuit.h(qin)\n\t\tcircuit.z(qin[2])\n\t\tcircuit.s(qin[1])\n\t\tcircuit.z(qin[0])\n\t\tcircuit.t(qin[0])\n\n\t\t# get the IQFT and add it to your circuit with ``compose``\n\t\t# if you want the regular QFT, just set inverse=False\n\t\tiqft = QFT(n, inverse=True)   \n\t\tcircuit.compose(iqft, inplace=True) \n\n\t\tcircuit.measure (qin, cr)\n\n\n\t\tbackend = BasicAer.get_backend(\"qasm_simulator\")\n\t\tresult = execute(circuit, backend, shots = 500).result()\n\t\tcounts = result.get_counts(circuit)\n\t\tprint(counts)\n\t\tself.assertDictEqual({'011': 500}, counts)\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_28",
+    "source": "Bugs4Q",
+    "url": "https://quantumcomputing.stackexchange.com/questions/15966/was-the-quantum-circuit-attribute-iden-renamed",
+    "bug_type": "Throw Exceptions",
+    "question": {
+      "title": "Bugs4Q Bug #28 - Throw Exceptions",
+      "description": "The following Qiskit code contains a bug (Throw Exceptions). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import *\n\ncircuit = QuantumCircuit(1)\ncircuit.iden(0)\nprint(circuit)"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 4c4\n< circuit.iden(0)\n---\n> circuit.id(0)",
+      "code": [
+        "from qiskit import *\n\ncircuit = QuantumCircuit(1)\ncircuit.id(0)\nprint(circuit)"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import unittest\nfrom qiskit import *\n\nclass Test(unittest.TestCase):\n    def test_b28(self):\n        try:\n            circuit = QuantumCircuit(1)\n            circuit.iden(0)\n            print(circuit)\n        except AttributeError:\n            print('AttributeError raised')\n            pass\n        else:\n            self.fail('AttributeError not raised')\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "import unittest\nfrom qiskit import *\n\nclass Test(unittest.TestCase):\n    def test_f28(self):\n        try:\n            circuit = QuantumCircuit(1)\n            circuit.id(0)\n            print(circuit)\n        except AttributeError:\n            print('AttributeError raised')\n            pass\n        else:\n            self.fail('AttributeError not raised')\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_29",
+    "source": "Bugs4Q",
+    "url": "https://quantumcomputing.stackexchange.com/questions/9246/quantum-phase-estimation-implementation",
+    "bug_type": "Output Wrong",
+    "question": {
+      "title": "Bugs4Q Bug #29 - Output Wrong",
+      "description": "The following Qiskit code contains a bug (Output Wrong). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import *\nimport math\ndef qft_dagger(circ, q, n):\n    \"\"\"n-qubit inverse QFT on q in circ.\"\"\"\n    for i in range(n-1,-1,-1):\n        for m in range(n-i,1,-1):\n            circ.cu1(-2*math.pi/2**m, q[i+m-1], q[i])\n        circ.h(q[i])\n        circ.barrier()\ndef n_hadamard(circ, q, n):\n    \"apply n qubits hadamard in circ on q\"\n    for i in range(n):\n        circ.h(q[i])\ndef build_state_vector(circ, inp, s):\n    \"build state vector in circ from inp a binary string\"\n    for i, e in enumerate(inp):\n        if e == '1':\n            circ.x(s[i])\nnancilla = 3\ntheta = 0.78\nq = QuantumRegister(nancilla, 'q')\ns = QuantumRegister(1, 's')\nc = ClassicalRegister(nancilla, 'c')\n\nqpe = QuantumCircuit(q, s, c)\n\nbuild_state_vector(qpe, '1', s)\n\n# Applying hadammard on ancilla\nn_hadamard(qpe, q, nancilla)\n\nfor i in range(nancilla):\n    #Applying U^(2^(n-j)) on qubit j \n    qpe.cu1(2*math.pi*theta*2**(nancilla-i-1), q[i], s[0])\n\n# Applying inverse QFT\nqft_dagger(qpe, q, nancilla)\n\nfor i in range(nancilla):\n    qpe.measure(q[i],c[i])\n\nbackend = BasicAer.get_backend('qasm_simulator')\nshots = 2**17\nresults = execute(qpe, backend, shots=1000).result()\nanswer = results.get_counts()   \nprint(answer)"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 2a3\n> import numpy as np\n5,7c6,10\n<     for i in range(n-1,-1,-1):\n<         for m in range(n-i,1,-1):\n<             circ.cu1(-2*math.pi/2**m, q[i+m-1], q[i])\n---\n>     # SWAP gates\n>     for i in range(n//2):\n>         circ.swap(q[i], q[n - i - 1])\n> \n>     for i in reversed(range(n)):\n8a12,13\n>         for m in reversed(range(i)):\n>             circ.cu1(-2*np.pi/2**(i - m + 1), q[i], q[m])",
+      "code": [
+        "from qiskit import *\nimport math\nimport numpy as np\ndef qft_dagger(circ, q, n):\n    \"\"\"n-qubit inverse QFT on q in circ.\"\"\"\n    # SWAP gates\n    for i in range(n//2):\n        circ.swap(q[i], q[n - i - 1])\n\n    for i in reversed(range(n)):\n        circ.h(q[i])\n        for m in reversed(range(i)):\n            circ.cu1(-2*np.pi/2**(i - m + 1), q[i], q[m])\n        circ.barrier()\ndef n_hadamard(circ, q, n):\n    \"apply n qubits hadamard in circ on q\"\n    for i in range(n):\n        circ.h(q[i])\ndef build_state_vector(circ, inp, s):\n    \"build state vector in circ from inp a binary string\"\n    for i, e in enumerate(inp):\n        if e == '1':\n            circ.x(s[i])\nnancilla = 3\ntheta = 0.78\nq = QuantumRegister(nancilla, 'q')\ns = QuantumRegister(1, 's')\nc = ClassicalRegister(nancilla, 'c')\n\nqpe = QuantumCircuit(q, s, c)\n\nbuild_state_vector(qpe, '1', s)\n\n# Applying hadammard on ancilla\nn_hadamard(qpe, q, nancilla)\n\nfor i in range(nancilla):\n    #Applying U^(2^(n-j)) on qubit j \n    qpe.cu1(2*math.pi*theta*2**(nancilla-i-1), q[i], s[0])\n\n# Applying inverse QFT\nqft_dagger(qpe, q, nancilla)\n\nfor i in range(nancilla):\n    qpe.measure(q[i],c[i])\n\nbackend = BasicAer.get_backend('qasm_simulator')\nshots = 2**17\nresults = execute(qpe, backend, shots=1000).result()\nanswer = results.get_counts()   \nprint(answer)"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "from qiskit import *\nimport math\nimport numpy as np\nfrom qiskit.test import QiskitTestCase\nimport unittest\n\ndef qft_dagger(circ, q, n):\n    \"\"\"n-qubit inverse QFT on q in circ.\"\"\"\n    for i in range(n-1,-1,-1):\n        for m in range(n-i,1,-1):\n            circ.cu1(-2*math.pi/2**m, q[i+m-1], q[i])\n        circ.h(q[i])\n        circ.barrier()\ndef n_hadamard(circ, q, n):\n    \"apply n qubits hadamard in circ on q\"\n    for i in range(n):\n        circ.h(q[i])\ndef build_state_vector(circ, inp, s):\n    \"build state vector in circ from inp a binary string\"\n    for i, e in enumerate(inp):\n        if e == '1':\n            circ.x(s[i])\n\nclass TestAerSimulation(QiskitTestCase, unittest.TestCase):\n    def test_b29(self):\n        nancilla = 3\n        theta = 0.78\n        q = QuantumRegister(nancilla, 'q')\n        s = QuantumRegister(1, 's')\n        c = ClassicalRegister(nancilla, 'c')\n\n        qpe = QuantumCircuit(q, s, c)\n\n        build_state_vector(qpe, '1', s)\n\n        # Applying hadammard on ancilla\n        n_hadamard(qpe, q, nancilla)\n\n        for i in range(nancilla):\n            # Applying U^(2^(n-j)) on qubit j\n            qpe.cu1(2 * math.pi * theta * 2 ** (nancilla - i - 1), q[i], s[0])\n\n        # Applying inverse QFT\n        qft_dagger(qpe, q, nancilla)\n\n        for i in range(nancilla):\n            qpe.measure(q[i], c[i])\n\n        backend = BasicAer.get_backend('qasm_simulator')\n        shots = 2 ** 17\n        results = execute(qpe, backend, shots=1000).result()\n        answer = results.get_counts()\n        print(answer)\n        self.assertAlmostEqual(answer['011'], 750, delta = 250)\n\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "from qiskit import *\nimport math\nimport numpy as np\nfrom qiskit.test import QiskitTestCase\nimport unittest\n\ndef qft_dagger(circ, q, n):\n    \"\"\"n-qubit inverse QFT on q in circ.\"\"\"\n    # SWAP gates\n    for i in range(n//2):\n        circ.swap(q[i], q[n - i - 1])\n\n    for i in reversed(range(n)):\n        circ.h(q[i])\n        for m in reversed(range(i)):\n            circ.cu1(-2*np.pi/2**(i - m + 1), q[i], q[m])\n        circ.barrier()\ndef n_hadamard(circ, q, n):\n    \"apply n qubits hadamard in circ on q\"\n    for i in range(n):\n        circ.h(q[i])\ndef build_state_vector(circ, inp, s):\n    \"build state vector in circ from inp a binary string\"\n    for i, e in enumerate(inp):\n        if e == '1':\n            circ.x(s[i])\n\nclass TestAerSimulation(QiskitTestCase, unittest.TestCase):\n    def test_f29(self):\n        nancilla = 3\n        theta = 0.78\n        q = QuantumRegister(nancilla, 'q')\n        s = QuantumRegister(1, 's')\n        c = ClassicalRegister(nancilla, 'c')\n\n        qpe = QuantumCircuit(q, s, c)\n\n        build_state_vector(qpe, '1', s)\n\n        # Applying hadammard on ancilla\n        n_hadamard(qpe, q, nancilla)\n\n        for i in range(nancilla):\n            # Applying U^(2^(n-j)) on qubit j\n            qpe.cu1(2 * math.pi * theta * 2 ** (nancilla - i - 1), q[i], s[0])\n\n        # Applying inverse QFT\n        qft_dagger(qpe, q, nancilla)\n\n        for i in range(nancilla):\n            qpe.measure(q[i], c[i])\n\n        backend = BasicAer.get_backend('qasm_simulator')\n        shots = 2 ** 17\n        results = execute(qpe, backend, shots=1000).result()\n        answer = results.get_counts()\n        print(answer)\n        self.assertAlmostEqual(answer['011'], 750, delta = 250)\n\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_30",
+    "source": "Bugs4Q",
+    "url": "https://quantumcomputing.stackexchange.com/questions/5959/grovers-algorithm-returns-skewed-probability-distribution",
+    "bug_type": "Output Wrong",
+    "question": {
+      "title": "Bugs4Q Bug #30 - Output Wrong",
+      "description": "The following Qiskit code contains a bug (Output Wrong). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, Aer, execute\n\n# Initialize circuit\nm_qubit = QuantumRegister(1)\nsearch_register = QuantumRegister(4)\nresult_register = ClassicalRegister(4)\nancillaries = QuantumRegister(3)\ncircuit = QuantumCircuit(search_register, result_register, m_qubit, ancillaries)\n\n# Put M qubit into 1-superposition\ncircuit.x(m_qubit)\ncircuit.h(m_qubit)\n\n# Put search qubits into superposition\ncircuit.h(search_register)\n\nfor _ in range(2):\n\n    # Encode S1 * !S2 * S3\n    circuit.x( search_register[2] )\n    circuit.ccx( search_register[1], search_register[2], ancillaries[0] )\n    circuit.ccx( search_register[3], ancillaries[0], ancillaries[1] )\n    circuit.x( search_register[2] )\n\n    # Encode S0 * S1\n    circuit.ccx( search_register[0], search_register[1], ancillaries[2] )\n\n    # Encode oracle ((S0 * S1) + (S1 * !S2 * S3))\n    circuit.x(ancillaries)\n    circuit.ccx( ancillaries[1], ancillaries[2], m_qubit[0] )\n    circuit.x(ancillaries)\n    circuit.x(m_qubit)\n\n    # Reset ancillaries to be used later\n    circuit.reset(ancillaries)\n\n    # Do rotation about the average\n    circuit.h(search_register)\n    circuit.x(search_register)\n    circuit.ccx( search_register[0], search_register[1], ancillaries[0] )\n    circuit.ccx( search_register[2], ancillaries[0], ancillaries[1] )\n    circuit.ccx( search_register[3], ancillaries[1], m_qubit[0] )\n    circuit.x(search_register)\n    circuit.x(m_qubit)\n    circuit.h(search_register)\n\n    # Reset ancillaries for use later\n    circuit.reset(ancillaries)\n\ncircuit.measure(search_register, result_register)\n\n# Run the circuit with a given number of shots\nbackend_sim = Aer.get_backend('qasm_simulator')\njob_sim = execute(circuit, backend_sim, shots = 1024)\nresult_sim = job_sim.result()\n\n# get_counts returns a dictionary with the bit-strings as keys\n# and the number of times the string resulted as the value\nprint(result_sim.get_counts(circuit))"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 23d22\n<     circuit.x( search_register[2] )\n25c24\n<     # Encode S0 * S1\n---\n> # Encode S0 * S1\n28c27\n<     # Encode oracle ((S0 * S1) + (S1 * !S2 * S3))\n---\n> # Encode oracle ((S0 * S1) + (S1 * !S2 * S3))\n31d29\n<     circuit.x(ancillaries)\n34,35c32,37\n<     # Reset ancillaries to be used later\n<     circuit.reset(ancillaries)\n---\n> # Return ancillaries to 0s so they can be used later\n>     circuit.x(ancillaries)\n>     circuit.ccx( search_register[0], search_register[1], ancillaries[2] )\n>     circuit.ccx( search_register[3], ancillaries[0], ancillaries[1] )\n>     circuit.ccx( search_register[1], search_register[2], ancillaries[0] )\n>     circuit.x( search_register[2] )\n37c39\n<     # Do rotation about the average\n---\n> # Do rotation about the average\n44a47,50\n> \n> # Return ancillaries to 0s for use later\n>     circuit.ccx( search_register[2], ancillaries[0], ancillaries[1] )\n>     circuit.ccx( search_register[0], search_register[1], ancillaries[0] )\n47c53\n<     # Reset ancillaries for use later\n---\n> # Reset ancillaries for use later",
+      "code": [
+        "from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, Aer, execute\n\n# Initialize circuit\nm_qubit = QuantumRegister(1)\nsearch_register = QuantumRegister(4)\nresult_register = ClassicalRegister(4)\nancillaries = QuantumRegister(3)\ncircuit = QuantumCircuit(search_register, result_register, m_qubit, ancillaries)\n\n# Put M qubit into 1-superposition\ncircuit.x(m_qubit)\ncircuit.h(m_qubit)\n\n# Put search qubits into superposition\ncircuit.h(search_register)\n\nfor _ in range(2):\n\n    # Encode S1 * !S2 * S3\n    circuit.x( search_register[2] )\n    circuit.ccx( search_register[1], search_register[2], ancillaries[0] )\n    circuit.ccx( search_register[3], ancillaries[0], ancillaries[1] )\n\n# Encode S0 * S1\n    circuit.ccx( search_register[0], search_register[1], ancillaries[2] )\n\n# Encode oracle ((S0 * S1) + (S1 * !S2 * S3))\n    circuit.x(ancillaries)\n    circuit.ccx( ancillaries[1], ancillaries[2], m_qubit[0] )\n    circuit.x(m_qubit)\n\n# Return ancillaries to 0s so they can be used later\n    circuit.x(ancillaries)\n    circuit.ccx( search_register[0], search_register[1], ancillaries[2] )\n    circuit.ccx( search_register[3], ancillaries[0], ancillaries[1] )\n    circuit.ccx( search_register[1], search_register[2], ancillaries[0] )\n    circuit.x( search_register[2] )\n\n# Do rotation about the average\n    circuit.h(search_register)\n    circuit.x(search_register)\n    circuit.ccx( search_register[0], search_register[1], ancillaries[0] )\n    circuit.ccx( search_register[2], ancillaries[0], ancillaries[1] )\n    circuit.ccx( search_register[3], ancillaries[1], m_qubit[0] )\n    circuit.x(search_register)\n    circuit.x(m_qubit)\n\n# Return ancillaries to 0s for use later\n    circuit.ccx( search_register[2], ancillaries[0], ancillaries[1] )\n    circuit.ccx( search_register[0], search_register[1], ancillaries[0] )\n    circuit.h(search_register)\n\n# Reset ancillaries for use later\n    circuit.reset(ancillaries)\n\ncircuit.measure(search_register, result_register)\n\n# Run the circuit with a given number of shots\nbackend_sim = Aer.get_backend('qasm_simulator')\njob_sim = execute(circuit, backend_sim, shots = 1024)\nresult_sim = job_sim.result()\n\n# get_counts returns a dictionary with the bit-strings as keys\n# and the number of times the string resulted as the value\nprint(result_sim.get_counts(circuit))"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, Aer, execute\nimport unittest\nfrom qiskit.test import *\n\n\nclass TestAerSimulation(QiskitTestCase,unittest.TestCase):\n    def test_f30(self):\n        # Initialize circuit\n        m_qubit = QuantumRegister(1)\n        search_register = QuantumRegister(4)\n        result_register = ClassicalRegister(4)\n        ancillaries = QuantumRegister(3)\n        circuit = QuantumCircuit(search_register, result_register, m_qubit, ancillaries)\n\n        # Put M qubit into 1-superposition\n        circuit.x(m_qubit)\n        circuit.h(m_qubit)\n\n        # Put search qubits into superposition\n        circuit.h(search_register)\n\n        for _ in range(2):\n\n            # Encode S1 * !S2 * S3\n            circuit.x( search_register[2] )\n            circuit.ccx( search_register[1], search_register[2], ancillaries[0] )\n            circuit.ccx( search_register[3], ancillaries[0], ancillaries[1] )\n            circuit.x( search_register[2] )\n\n            # Encode S0 * S1\n            circuit.ccx( search_register[0], search_register[1], ancillaries[2] )\n\n            # Encode oracle ((S0 * S1) + (S1 * !S2 * S3))\n            circuit.x(ancillaries)\n            circuit.ccx( ancillaries[1], ancillaries[2], m_qubit[0] )\n            circuit.x(ancillaries)\n            circuit.x(m_qubit)\n\n            # Reset ancillaries to be used later\n            circuit.reset(ancillaries)\n\n            # Do rotation about the average\n            circuit.h(search_register)\n            circuit.x(search_register)\n            circuit.ccx( search_register[0], search_register[1], ancillaries[0] )\n            circuit.ccx( search_register[2], ancillaries[0], ancillaries[1] )\n            circuit.ccx( search_register[3], ancillaries[1], m_qubit[0] )\n            circuit.x(search_register)\n            circuit.x(m_qubit)\n            circuit.h(search_register)\n\n            # Reset ancillaries for use later\n            circuit.reset(ancillaries)\n        \n        circuit.measure(search_register, result_register)\n\n        # Run the circuit with a given number of shots\n        backend_sim = Aer.get_backend('qasm_simulator')\n        job_sim = execute(circuit, backend_sim, shots = 1024)\n        result_sim = job_sim.result()\n\n        # get_counts returns a dictionary with the bit-strings as keys\n        # and the number of times the string resulted as the value\n        print(result_sim.get_counts(circuit))\n        self.assertDictAlmostEqual({'0000':63, '0001':44, '0010':60, '0011':71, '0100':78, '0101':36, '0110':70, '0111':108, '1000':61, '1001':50, '1010':54, '1011':48, '1100':73, '1101':61, '1110':51, '1111':78},\n                              result_sim.get_counts(),\n                              delta=30)\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, Aer, execute\nimport unittest\nfrom qiskit.test import *\n\n\nclass TestAerSimulation(QiskitTestCase,unittest.TestCase):\n    def test_f30(self):\n        # Initialize circuit\n        m_qubit = QuantumRegister(1)\n        search_register = QuantumRegister(4)\n        result_register = ClassicalRegister(4)\n        ancillaries = QuantumRegister(3)\n        circuit = QuantumCircuit(search_register, result_register, m_qubit, ancillaries)\n\n        # Put M qubit into 1-superposition\n        circuit.x(m_qubit)\n        circuit.h(m_qubit)\n\n        # Put search qubits into superposition\n        circuit.h(search_register)\n\n        for _ in range(2):\n\n            # Encode S1 * !S2 * S3\n            circuit.x( search_register[2] )\n            circuit.ccx( search_register[1], search_register[2], ancillaries[0] )\n            circuit.ccx( search_register[3], ancillaries[0], ancillaries[1] )\n\n        # Encode S0 * S1\n            circuit.ccx( search_register[0], search_register[1], ancillaries[2] )\n\n        # Encode oracle ((S0 * S1) + (S1 * !S2 * S3))\n            circuit.x(ancillaries)\n            circuit.ccx( ancillaries[1], ancillaries[2], m_qubit[0] )\n            circuit.x(m_qubit)\n\n        # Return ancillaries to 0s so they can be used later\n            circuit.x(ancillaries)\n            circuit.ccx( search_register[0], search_register[1], ancillaries[2] )\n            circuit.ccx( search_register[3], ancillaries[0], ancillaries[1] )\n            circuit.ccx( search_register[1], search_register[2], ancillaries[0] )\n            circuit.x( search_register[2] )\n\n        # Do rotation about the average\n            circuit.h(search_register)\n            circuit.x(search_register)\n            circuit.ccx( search_register[0], search_register[1], ancillaries[0] )\n            circuit.ccx( search_register[2], ancillaries[0], ancillaries[1] )\n            circuit.ccx( search_register[3], ancillaries[1], m_qubit[0] )\n            circuit.x(search_register)\n            circuit.x(m_qubit)\n\n        # Return ancillaries to 0s for use later\n            circuit.ccx( search_register[2], ancillaries[0], ancillaries[1] )\n            circuit.ccx( search_register[0], search_register[1], ancillaries[0] )\n            circuit.h(search_register)\n\n        # Reset ancillaries for use later\n            circuit.reset(ancillaries)\n\n        circuit.measure(search_register, result_register)\n\n        # Run the circuit with a given number of shots\n        backend_sim = Aer.get_backend('qasm_simulator')\n        job_sim = execute(circuit, backend_sim, shots = 1024)\n        result_sim = job_sim.result()\n\n        # get_counts returns a dictionary with the bit-strings as keys\n        # and the number of times the string resulted as the value\n        print(result_sim.get_counts(circuit))\n        self.assertDictAlmostEqual({'0000':63, '0001':44, '0010':60, '0011':71, '0100':78, '0101':36, '0110':70, '0111':108, '1000':61, '1001':50, '1010':54, '1011':48, '1100':73, '1101':61, '1110':51, '1111':78},\n                              result_sim.get_counts(),\n                              delta=30)\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_31",
+    "source": "Bugs4Q",
+    "url": "https://quantumcomputing.stackexchange.com/questions/8893/why-is-the-order-reversed-on-measurement",
+    "bug_type": "Output Wrong",
+    "question": {
+      "title": "Bugs4Q Bug #31 - Output Wrong",
+      "description": "The following Qiskit code contains a bug (Output Wrong). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import(\n  QuantumCircuit,\n  execute,\n  Aer)\nfrom qiskit.visualization import plot_histogram\n\n# Use Aer's qasm_simulator\nsimulator = Aer.get_backend('qasm_simulator')\n\n# Create a Quantum Circuit acting on the q register\ncircuit = QuantumCircuit(3, 3)\n\n# Add a X gate on qubit 0\ncircuit.x(0)\n\n# Add a CX (CNOT) gate on control qubit 0 and target qubit 1\ncircuit.cx(0, 1)\n\ncircuit.barrier()\n# Map the quantum measurement to the classical bits\ncircuit.measure([0,1,2], [0,1,2])\n\n# Execute the circuit on the qasm simulator\njob = execute(circuit, simulator, shots=1000)\n\n# Grab results from the job\nresult = job.result()\n\n# Returns counts\ncounts = result.get_counts(circuit)\nprint(\"\\nTotal count:\",counts)\n\n# Draw the circuit\ncircuit.draw()"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 21c21\n< circuit.measure([0,1,2], [0,1,2])\n---\n> circuit.measure([0,1,2], [2,1,0])",
+      "code": [
+        "from qiskit import(\n  QuantumCircuit,\n  execute,\n  Aer)\nfrom qiskit.visualization import plot_histogram\n\n# Use Aer's qasm_simulator\nsimulator = Aer.get_backend('qasm_simulator')\n\n# Create a Quantum Circuit acting on the q register\ncircuit = QuantumCircuit(3, 3)\n\n# Add a X gate on qubit 0\ncircuit.x(0)\n\n# Add a CX (CNOT) gate on control qubit 0 and target qubit 1\ncircuit.cx(0, 1)\n\ncircuit.barrier()\n# Map the quantum measurement to the classical bits\ncircuit.measure([0,1,2], [2,1,0])\n\n# Execute the circuit on the qasm simulator\njob = execute(circuit, simulator, shots=1000)\n\n# Grab results from the job\nresult = job.result()\n\n# Returns counts\ncounts = result.get_counts(circuit)\nprint(\"\\nTotal count:\",counts)\n\n# Draw the circuit\ncircuit.draw()"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "from qiskit import(\n  QuantumCircuit,\n  execute,\n  Aer)\nfrom qiskit.visualization import plot_histogram\nimport unittest\n\nclass Test(unittest.TestCase):\n    def test_b31(self):\n        # Use Aer's qasm_simulator\n        simulator = Aer.get_backend('qasm_simulator')\n\n        # Create a Quantum Circuit acting on the q register\n        circuit = QuantumCircuit(3, 3)\n\n        # Add a X gate on qubit 0\n        circuit.x(0)\n\n        # Add a CX (CNOT) gate on control qubit 0 and target qubit 1\n        circuit.cx(0, 1)\n\n        circuit.barrier()\n        # Map the quantum measurement to the classical bits\n        circuit.measure([0, 1, 2], [0, 1, 2])\n\n        # Execute the circuit on the qasm simulator\n        job = execute(circuit, simulator, shots=1000)\n\n        # Grab results from the job\n        result = job.result()\n\n        # Returns counts\n        counts = result.get_counts(circuit)\n        print(\"\\nTotal count:\", counts)\n\n        # Draw the circuit\n        circuit.draw()\n        self.assertEqual(counts['110'],1000)\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "from qiskit import(\n  QuantumCircuit,\n  execute,\n  Aer)\nfrom qiskit.visualization import plot_histogram\nimport unittest\n\nclass Test(unittest.TestCase):\n    def test_f31(self):\n        # Use Aer's qasm_simulator\n        simulator = Aer.get_backend('qasm_simulator')\n\n        # Create a Quantum Circuit acting on the q register\n        circuit = QuantumCircuit(3, 3)\n\n        # Add a X gate on qubit 0\n        circuit.x(0)\n\n        # Add a CX (CNOT) gate on control qubit 0 and target qubit 1\n        circuit.cx(0, 1)\n\n        circuit.barrier()\n        # Map the quantum measurement to the classical bits\n        circuit.measure([0,1,2], [2,1,0])\n\n        # Execute the circuit on the qasm simulator\n        job = execute(circuit, simulator, shots=1000)\n\n        # Grab results from the job\n        result = job.result()\n\n        # Returns counts\n        counts = result.get_counts(circuit)\n        print(\"\\nTotal count:\",counts)\n\n        # Draw the circuit\n        circuit.draw()\n        self.assertEqual(counts['110'],1000)\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_32",
+    "source": "Bugs4Q",
+    "url": "https://quantumcomputing.stackexchange.com/questions/9209/how-to-use-parallel-executions-of-circuits",
+    "bug_type": "Output Wrong",
+    "question": {
+      "title": "Bugs4Q Bug #32 - Output Wrong",
+      "description": "The following Qiskit code contains a bug (Output Wrong). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import QuantumCircuit\nfrom qiskit.circuit.quantumregister import QuantumRegister\nfrom qiskit.circuit.classicalregister import ClassicalRegister\nfrom qiskit import Aer, execute\nfrom qiskit.providers.aer.backends import QasmSimulator\n\ndef apply_measurement(circ):\n    c = ClassicalRegister(len(circ.qubits), 'c')\n    meas = QuantumCircuit(circ.qregs[0], c)\n    meas.barrier(circ.qubits)\n    meas.measure(circ.qubits,c)\n    qc = circ+meas\n    return qc\n\nqr = QuantumRegister(4)\ncirc = QuantumCircuit(qr)\nfor i in range(4):\n    for j in range(i+1,4):\n        circ.cx(i,j)\n\nqc = apply_measurement(circ)\ncircuits = [qc for i in range(3)]\nnum_shots = int(1e6)\n\nbackend = Aer.get_backend('qasm_simulator')\nbackend_options = {'method': 'automatic','max_parallel_threads':1,'max_parallel_experiments':1,'max_parallel_shots':1}\nnoiseless_qasm_result = execute(circuits, backend, shots=num_shots, backend_options=backend_options).result()\nprint(noiseless_qasm_result)\n\nbackend = Aer.get_backend('qasm_simulator')\nbackend_options = {'method': 'automatic','max_parallel_threads':1,'max_parallel_experiments':3,'max_parallel_shots':1}\nnoiseless_qasm_result = execute(circuits, backend, shots=num_shots, backend_options=backend_options).result()\nprint(noiseless_qasm_result)"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 26c26\n< backend_options = {'method': 'automatic','max_parallel_threads':1,'max_parallel_experiments':1,'max_parallel_shots':1}\n---\n> backend_options = {'method': 'automatic','max_parallel_threads':2,'max_parallel_experiments':1,'max_parallel_shots':1}\n31c31\n< backend_options = {'method': 'automatic','max_parallel_threads':1,'max_parallel_experiments':3,'max_parallel_shots':1}\n---\n> backend_options = {'method': 'automatic','max_parallel_threads':2,'max_parallel_experiments':3,'max_parallel_shots':1}",
+      "code": [
+        "from qiskit import QuantumCircuit\nfrom qiskit.circuit.quantumregister import QuantumRegister\nfrom qiskit.circuit.classicalregister import ClassicalRegister\nfrom qiskit import Aer, execute\nfrom qiskit.providers.aer.backends import QasmSimulator\n\ndef apply_measurement(circ):\n    c = ClassicalRegister(len(circ.qubits), 'c')\n    meas = QuantumCircuit(circ.qregs[0], c)\n    meas.barrier(circ.qubits)\n    meas.measure(circ.qubits,c)\n    qc = circ+meas\n    return qc\n\nqr = QuantumRegister(4)\ncirc = QuantumCircuit(qr)\nfor i in range(4):\n    for j in range(i+1,4):\n        circ.cx(i,j)\n\nqc = apply_measurement(circ)\ncircuits = [qc for i in range(3)]\nnum_shots = int(1e6)\n\nbackend = Aer.get_backend('qasm_simulator')\nbackend_options = {'method': 'automatic','max_parallel_threads':2,'max_parallel_experiments':1,'max_parallel_shots':1}\nnoiseless_qasm_result = execute(circuits, backend, shots=num_shots, backend_options=backend_options).result()\nprint(noiseless_qasm_result)\n\nbackend = Aer.get_backend('qasm_simulator')\nbackend_options = {'method': 'automatic','max_parallel_threads':2,'max_parallel_experiments':3,'max_parallel_shots':1}\nnoiseless_qasm_result = execute(circuits, backend, shots=num_shots, backend_options=backend_options).result()\nprint(noiseless_qasm_result)"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "",
+      "test_fixed": ""
+    }
+  },
+  {
+    "id": "bugs4q_33",
+    "source": "Bugs4Q",
+    "url": "https://quantumcomputing.stackexchange.com/questions/4260/how-to-create-a-condition-on-only-one-classical-bit-when-we-have-a-total-of-2-cl",
+    "bug_type": "Throw Exceptions",
+    "question": {
+      "title": "Bugs4Q Bug #33 - Throw Exceptions",
+      "description": "The following Qiskit code contains a bug (Throw Exceptions). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import *\n#definitions\nq = QuantumRegister(1)\nc = ClassicalRegister(2)\nqc = QuantumCircuit(q,c)\n\n# building the circuit\nqc.h(q)\nqc.measure(q[0],c[0])\nqc.x(q[0]).c[0]_if(c[0], 0)\nqc.measure(q[0],c[1])\ncircuit_drawer(qc)"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 1a2\n> from qiskit.visualization import circuit_drawer\n2a4\n> c = [ ClassicalRegister(1) for _ in range(2) ]\n4,11c6,12\n< c = ClassicalRegister(2)\n< qc = QuantumCircuit(q,c)\n< \n< # building the circuit\n< qc.h(q)\n< qc.measure(q[0],c[0])\n< qc.x(q[0]).c[0]_if(c[0], 0)\n< qc.measure(q[0],c[1])\n---\n> qc = QuantumCircuit(q)\n> for register in c:\n>     qc.add_register( register )\n>     qc.h(q)\n> qc.measure(q,c[0])\n> qc.x(q[0]).c_if(c[0], 0)\n> qc.measure(q,c[1])",
+      "code": [
+        "from qiskit import *\nfrom qiskit.visualization import circuit_drawer\n#definitions\nc = [ ClassicalRegister(1) for _ in range(2) ]\nq = QuantumRegister(1)\nqc = QuantumCircuit(q)\nfor register in c:\n    qc.add_register( register )\n    qc.h(q)\nqc.measure(q,c[0])\nqc.x(q[0]).c_if(c[0], 0)\nqc.measure(q,c[1])\ncircuit_drawer(qc)"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "",
+      "test_fixed": ""
+    }
+  },
+  {
+    "id": "bugs4q_34",
+    "source": "Bugs4Q",
+    "url": "https://quantumcomputing.stackexchange.com/questions/15925/q-sphere-representation-of-bell-states",
+    "bug_type": "Output Wrong",
+    "question": {
+      "title": "Bugs4Q Bug #34 - Output Wrong",
+      "description": "The following Qiskit code contains a bug (Output Wrong). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import *\nfrom qiskit.visualization import *\nfrom qiskit.quantum_info import *\n\nsv = Statevector.from_label('01')\nmycircuit = QuantumCircuit(2)\nmycircuit.h(0)\nmycircuit.cx(0,1)\nnew_sv = sv.evolve(mycircuit)\nplot_state_qsphere(new_sv.data)"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 5c5\n< sv = Statevector.from_label('01')\n---\n> sv = Statevector.from_label('10')",
+      "code": [
+        "from qiskit import *\nfrom qiskit.visualization import *\nfrom qiskit.quantum_info import *\n\nsv = Statevector.from_label('10')\nmycircuit = QuantumCircuit(2)\nmycircuit.h(0)\nmycircuit.cx(0,1)\nnew_sv = sv.evolve(mycircuit)\nplot_state_qsphere(new_sv.data)"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "",
+      "test_fixed": ""
+    }
+  },
+  {
+    "id": "bugs4q_35",
+    "source": "Bugs4Q",
+    "url": "https://quantumcomputing.stackexchange.com/questions/12076/real-device-error-mitigation-with-qiskit",
+    "bug_type": "Throw Exceptions",
+    "question": {
+      "title": "Bugs4Q Bug #35 - Throw Exceptions",
+      "description": "The following Qiskit code contains a bug (Throw Exceptions). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "import qiskit as qk\nfrom qiskit.ignis.mitigation import *\nqreg = qk.QuantumRegister(7)\nlayout = {qreg[0]: 12, \n          qreg[1]: 11,\n          qreg[2]: 13, \n          qreg[3]: 17, \n          qreg[4]: 14, \n          qreg[5]: 12, \n          qreg[6]: 6}\n\n\n    ########## error mitigation ##########\n\nmeas_calibs, state_labels = complete_meas_cal(\n    qubit_list=[0, 1, 2], qr=qreg, circlabel='mcal') \nprint(meas_calibs[0])\n\n    # This line below is causing error if I add \"initial_layout\" in both qk.compiler.transpile and qk.execute\nqk.compiler.transpile(meas_calibs, initial_layout=layout)"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 4c4\n< layout = {qreg[0]: 12, \n---\n> layout = {qreg[0]: 10,",
+      "code": [
+        "import qiskit as qk\nfrom qiskit.ignis.mitigation import *\nqreg = qk.QuantumRegister(7)\nlayout = {qreg[0]: 10, \n          qreg[1]: 11,\n          qreg[2]: 13, \n          qreg[3]: 17, \n          qreg[4]: 14, \n          qreg[5]: 12, \n          qreg[6]: 6}\n\n\n    ########## error mitigation ##########\n\nmeas_calibs, state_labels = complete_meas_cal(\n    qubit_list=[0, 1, 2], qr=qreg, circlabel='mcal') \nprint(meas_calibs[0])\n\n    # This line below is causing error if I add \"initial_layout\" in both qk.compiler.transpile and qk.execute\nqk.compiler.transpile(meas_calibs, initial_layout=layout)"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import qiskit as qk\nimport unittest\nfrom qiskit.ignis.mitigation import *\n\nclass Test(unittest.TestCase):\n    def test_b35(self):\n        try:\n            qreg = qk.QuantumRegister(7)\n            layout =   {qreg[0]: 12,\n                        qreg[1]: 11,\n                        qreg[2]: 13,\n                        qreg[3]: 17,\n                        qreg[4]: 14,\n                        qreg[5]: 12,\n                        qreg[6]: 6}\n\n\n                ########## error mitigation ##########\n\n            meas_calibs, state_labels = complete_meas_cal(\n                qubit_list=[0, 1, 2], qr=qreg, circlabel='mcal')\n            print(meas_calibs[0])\n\n                # This line below is causing error if I add \"initial_layout\" in both qk.compiler.transpile and qk.execute\n            qk.compiler.transpile(meas_calibs, initial_layout=layout)\n        except Exception as e:\n            print('Reason:', e)\n        else:\n            self.fail('Error not raised')\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "import qiskit as qk\nimport unittest\nfrom qiskit.ignis.mitigation import *\n\nclass Test(unittest.TestCase):\n    def test_f35(self):\n        try:\n            qreg = qk.QuantumRegister(7)\n            layout =   {qreg[0]: 10,\n                        qreg[1]: 11,\n                        qreg[2]: 13,\n                        qreg[3]: 17,\n                        qreg[4]: 14,\n                        qreg[5]: 12,\n                        qreg[6]: 6}\n\n\n                ########## error mitigation ##########\n\n            meas_calibs, state_labels = complete_meas_cal(\n                qubit_list=[0, 1, 2], qr=qreg, circlabel='mcal')\n            print(meas_calibs[0])\n\n                # This line below is causing error if I add \"initial_layout\" in both qk.compiler.transpile and qk.execute\n            qk.compiler.transpile(meas_calibs, initial_layout=layout)\n        except Exception as e:\n            print('Reason:', e)\n        else:\n            self.fail('Error not raised')\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_36",
+    "source": "Bugs4Q",
+    "url": "https://quantumcomputing.stackexchange.com/questions/5557/wait-gate-throws-an-error-notimplementederror-no-decomposition-rules-defin",
+    "bug_type": "Throw Exceptions",
+    "question": {
+      "title": "Bugs4Q Bug #36 - Throw Exceptions",
+      "description": "The following Qiskit code contains a bug (Throw Exceptions). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "#from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit\n#from qiskit.extensions.standard import RXGate, RYGate, RZGate, U3Gate\n#from qiskit.extensions.simulator import wait\nfrom qiskit.extensions.simulator import *\nfrom qiskit import *\n\n\nfrom qiskit import execute, BasicAer, Aer\n\nqubit = QuantumRegister(1, 'qubit')\ncircuit = QuantumCircuit(qubit)\n\ncircuit.x(qubit)\ncircuit.wait(1e-6, qubit)\ncircuit.rx(3.1416, qubit)\n\nbackend = Aer.get_backend('statevector_simulator')\njob = execute(circuit, backend)\nresult = job.result()\noutputstate = result.get_statevector(circuit, decimals=3)\nprint(outputstate)"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 2,3c2,3\n< from qiskit.extensions.standard import RXGate, RYGate, RZGate, U3Gate\n< from qiskit.extensions.simulator import wait\n---\n> from qiskit import *\n> \n12c12,14\n< circuit.wait(1e-6, qubit)\n---\n> circuit.barrier(qubit)\n> circuit.id(qubit)\n> circuit.barrier(qubit)",
+      "code": [
+        "from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit\nfrom qiskit import *\n\n\n\nfrom qiskit import execute, BasicAer, Aer\n\nqubit = QuantumRegister(1, 'qubit')\ncircuit = QuantumCircuit(qubit)\n\ncircuit.x(qubit)\ncircuit.barrier(qubit)\ncircuit.id(qubit)\ncircuit.barrier(qubit)\ncircuit.rx(3.1416, qubit)\n\nbackend = Aer.get_backend('statevector_simulator')\njob = execute(circuit, backend)\nresult = job.result()\noutputstate = result.get_statevector(circuit, decimals=3)\nprint(outputstate)"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import unittest\nfrom qiskit.extensions.simulator import *\nfrom qiskit import *\n\nclass Test(unittest.TestCase):\n    def test_b36(self):\n        try:\n            qubit = QuantumRegister(1, 'qubit')\n            circuit = QuantumCircuit(qubit)\n\n            circuit.x(qubit)\n            circuit.wait(1e-6, qubit)\n            circuit.rx(3.1416, qubit)\n\n            backend = Aer.get_backend('statevector_simulator')\n            job = execute(circuit, backend)\n            result = job.result()\n            outputstate = result.get_statevector(circuit, decimals=3)\n            print(outputstate)\n        except AttributeError:\n            pass\n        else:\n            self.fail('AttributeError not raised')\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "from qiskit import *\nimport unittest\n\nclass Test(unittest.TestCase):\n    def test_f36(self):\n        try:\n            qubit = QuantumRegister(1, 'qubit')\n            circuit = QuantumCircuit(qubit)\n\n            circuit.x(qubit)\n            circuit.barrier(qubit)\n            circuit.id(qubit)\n            circuit.barrier(qubit)\n            circuit.rx(3.1416, qubit)\n\n            backend = Aer.get_backend('statevector_simulator')\n            job = execute(circuit, backend)\n            result = job.result()\n            outputstate = result.get_statevector(circuit, decimals=3)\n            print(outputstate)\n        except AttributeError:\n            pass\n        else:\n            self.fail('AttributeError not raised')\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_37",
+    "source": "Bugs4Q",
+    "url": "https://quantumcomputing.stackexchange.com/questions/6697/creating-and-running-parallel-circuits-in-qiskit",
+    "bug_type": "Throw Exceptions",
+    "question": {
+      "title": "Bugs4Q Bug #37 - Throw Exceptions",
+      "description": "The following Qiskit code contains a bug (Throw Exceptions). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit\nfrom qiskit import Aer, compile\nfrom qiskit.backends.jobstatus import JOB_FINAL_STATES\n\nn_qubits = 5\nqc_list = []\nfor i in range(n_qubits):\n    qr = QuantumRegister(n_qubits)\n    cr = ClassicalRegister(n_qubits)\n    qc = QuantumCircuit(qr, cr)\n    qc.x(qr[i])\n    qc.measure(qr, cr)\n    qc_list.append(qc)\n\nbackend = Aer.get_backend('qasm_simulator')\nqobj_list = [compile(qc, backend) for qc in qc_list]\njob_list = [backend.run(qobj) for qobj in qobj_list]\n\nwhile job_list:\n    for job in job_list:\n        if job.status() in JOB_FINAL_STATES:\n            job_list.remove(job)\n            print(job.result().get_counts())"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 0a1\n> from qiskit import *\n2,3c3,5\n< from qiskit import Aer, compile\n< from qiskit.backends.jobstatus import JOB_FINAL_STATES\n---\n> from qiskit import Aer\n> \n> from qiskit.compiler import transpile, assemble\n16,23c19,23\n< qobj_list = [compile(qc, backend) for qc in qc_list]\n< job_list = [backend.run(qobj) for qobj in qobj_list]\n< \n< while job_list:\n<     for job in job_list:\n<         if job.status() in JOB_FINAL_STATES:\n<             job_list.remove(job)\n<             print(job.result().get_counts())\n---\n> transpiled_circs = transpile(qc_list, backend=backend)\n> qobjs = assemble(transpiled_circs, backend=backend)\n> job_info = backend.run(qobjs)\n> for circ_index in range(len(transpiled_circs)):\n>     print(job_info.result().get_counts(transpiled_circs[circ_index]))",
+      "code": [
+        "from qiskit import *\nfrom qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit\nfrom qiskit import Aer\n\nfrom qiskit.compiler import transpile, assemble\n\nn_qubits = 5\nqc_list = []\n\nfor i in range(n_qubits):\n    qr = QuantumRegister(n_qubits)\n    cr = ClassicalRegister(n_qubits)\n    qc = QuantumCircuit(qr, cr)\n    qc.x(qr[i])\n    qc.measure(qr, cr)\n    qc_list.append(qc)\n\nbackend = Aer.get_backend('qasm_simulator')\ntranspiled_circs = transpile(qc_list, backend=backend)\nqobjs = assemble(transpiled_circs, backend=backend)\njob_info = backend.run(qobjs)\nfor circ_index in range(len(transpiled_circs)):\n    print(job_info.result().get_counts(transpiled_circs[circ_index]))"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import unittest\nfrom qiskit import *\n\nclass Test(unittest.TestCase):\n    def test_b37(self):\n        try:\n            n_qubits = 5\n            qc_list = []\n            for i in range(n_qubits):\n                qr = QuantumRegister(n_qubits)\n                cr = ClassicalRegister(n_qubits)\n                qc = QuantumCircuit(qr, cr)\n                qc.x(qr[i])\n                qc.measure(qr, cr)\n                qc_list.append(qc)\n\n            backend = Aer.get_backend('qasm_simulator')\n            qobj_list = [compile(qc, backend) for qc in qc_list]\n            job_list = [backend.run(qobj) for qobj in qobj_list]\n\n            while job_list:\n                for job in job_list:\n                    if job.status() in JOB_FINAL_STATES:\n                        job_list.remove(job)\n                        print(job.result().get_counts())\n        except Exception as e:\n            print('Reason:', e)\n        else:\n            self.fail('Error not raised')\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "import unittest\nfrom qiskit import *\nfrom qiskit.compiler import *\n\nclass Test(unittest.TestCase):\n    def test_f37(self):\n        try:\n            n_qubits = 5\n            qc_list = []\n\n            for i in range(n_qubits):\n                qr = QuantumRegister(n_qubits)\n                cr = ClassicalRegister(n_qubits)\n                qc = QuantumCircuit(qr, cr)\n                qc.x(qr[i])\n                qc.measure(qr, cr)\n                qc_list.append(qc)\n\n            backend = Aer.get_backend('qasm_simulator')\n            transpiled_circs = transpile(qc_list, backend=backend)\n            qobjs = assemble(transpiled_circs, backend=backend)\n            job_info = backend.run(qobjs)\n            for circ_index in range(len(transpiled_circs)):\n                print(job_info.result().get_counts(transpiled_circs[circ_index]))\n        except Exception as e:\n            print('Reason:', e)\n        else:\n            self.fail('Error not raised')\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_38",
+    "source": "Bugs4Q",
+    "url": "https://quantumcomputing.stackexchange.com/questions/20894/saving-statevector-on-more-than-one-location-in-a-quantum-circuit-in-qiskit",
+    "bug_type": "Throw Exceptions",
+    "question": {
+      "title": "Bugs4Q Bug #38 - Throw Exceptions",
+      "description": "The following Qiskit code contains a bug (Throw Exceptions). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import *\nfrom qiskit.providers.aer.library import *\n\nq1 = QuantumCircuit(2)\nq1.save_statevector() # Save initial state\nq1.h(0)\nq1.save_statevector() # Save state after Hadamard\nq1.cx(0, 1)\nq1.save_statevector() # Save state after CNOT (also a final state)\njob = execute(q1, backend=Aer.get_backend('aer_simulator'), shots=1024)\nstatevectors = job.result().get_statevector()"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 2c2,8\n< from qiskit.providers.aer.library import *\n---\n> from qiskit.quantum_info import Statevector\n> qc = QuantumCircuit(2)\n> st0 = Statevector.from_instruction(qc) \n> qc.h(0)\n> st1 = Statevector.from_instruction(qc)\n> qc.cnot(0, 1)\n> st2 = Statevector.from_instruction(qc)\n4,11c10,22\n< q1 = QuantumCircuit(2)\n< q1.save_statevector() # Save initial state\n< q1.h(0)\n< q1.save_statevector() # Save state after Hadamard\n< q1.cx(0, 1)\n< q1.save_statevector() # Save state after CNOT (also a final state)\n< job = execute(q1, backend=Aer.get_backend('aer_simulator'), shots=1024)\n< statevectors = job.result().get_statevector()\n---\n> print(st0)\n> print(st1)\n> print(st2)\n> \n> \n> Statevector([1.+0.j, 0.+0.j, 0.+0.j, 0.+0.j],\n>         dims=(2, 2))\n> Statevector([0.70710678+0.j, 0.70710678+0.j, 0.             +0.j,\n>          0.        +0.j],\n>         dims=(2, 2))\n> Statevector([0.70710678+0.j, 0.        +0.j, 0.        +0.j,\n>          0.70710678+0.j],\n>         dims=(2, 2))\n\\ No newline at end of file",
+      "code": [
+        "from qiskit import *\nfrom qiskit.quantum_info import Statevector\nqc = QuantumCircuit(2)\nst0 = Statevector.from_instruction(qc) \nqc.h(0)\nst1 = Statevector.from_instruction(qc)\nqc.cnot(0, 1)\nst2 = Statevector.from_instruction(qc)\n\nprint(st0)\nprint(st1)\nprint(st2)\n\n\nStatevector([1.+0.j, 0.+0.j, 0.+0.j, 0.+0.j],\n        dims=(2, 2))\nStatevector([0.70710678+0.j, 0.70710678+0.j, 0.             +0.j,\n         0.        +0.j],\n        dims=(2, 2))\nStatevector([0.70710678+0.j, 0.        +0.j, 0.        +0.j,\n         0.70710678+0.j],\n        dims=(2, 2))"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import unittest\nfrom qiskit import *\nfrom qiskit.providers.aer.library import *\n\nclass Test(unittest.TestCase):\n    def test_b38(self):\n        try:\n            q1 = QuantumCircuit(2)\n            q1.save_statevector()  # Save initial state\n            q1.h(0)\n            q1.save_statevector()  # Save state after Hadamard\n            q1.cx(0, 1)\n            q1.save_statevector()  # Save state after CNOT (also a final state)\n            job = execute(q1, backend=Aer.get_backend('aer_simulator'), shots=1024)\n            statevectors = job.result().get_statevector()\n        except Exception as e:\n            print('Reason:', e)\n        else:\n            self.fail('Error not raised')\n\n\nif __name__ == '__main__':\n    unittest.main()",
+      "test_fixed": "import unittest\nfrom qiskit import *\nfrom qiskit.quantum_info import Statevector\n\nclass Test(unittest.TestCase):\n    def test_f38(self):\n        try:\n            qc = QuantumCircuit(2)\n            st0 = Statevector.from_instruction(qc)\n            qc.h(0)\n            st1 = Statevector.from_instruction(qc)\n            qc.cnot(0, 1)\n            st2 = Statevector.from_instruction(qc)\n\n            print(st0)\n            print(st1)\n            print(st2)\n        except Exception as e:\n            print('Reason:', e)\n        else:\n            self.fail('Error not raised')\n\n\nif __name__ == '__main__':\n    unittest.main()"
+    }
+  },
+  {
+    "id": "bugs4q_39",
+    "source": "Bugs4Q",
+    "url": "https://quantumcomputing.stackexchange.com/questions/18448/how-to-perform-a-plot-histogram-for-a-circuit",
+    "bug_type": "Output Wrong",
+    "question": {
+      "title": "Bugs4Q Bug #39 - Output Wrong",
+      "description": "The following Qiskit code contains a bug (Output Wrong). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import *\nfrom qiskit.visualization import plot_histogram\nqc = QuantumCircuit(4, 4)\nqc.cx(3, 1)\nqc.cx(1, 0)\nqc.cx(0, 1)\nqc.ccx(3, 2, 1)\nqc.cx(1, 2)\nqc.cx(3, 2)\nqc.measure(0, 0)\nqc.measure(1, 1)\nqc.measure(2, 2)\nqc.measure(3, 3)\njob = execute(qc, backend = Aer.get_backend('qasm_simulator'), shots=1024)\nresult = job.result()\ncount = result.get_counts()\nplot_histogram(count)"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 3a4,5\n> for i in range(4):\n>     qc.h(i)\n17c19\n< plot_histogram(count) \n\\ No newline at end of file\n---\n> plot_histogram(count)\n\\ No newline at end of file",
+      "code": [
+        "from qiskit import *\nfrom qiskit.visualization import plot_histogram\nqc = QuantumCircuit(4, 4)\nfor i in range(4):\n    qc.h(i)\nqc.cx(3, 1)\nqc.cx(1, 0)\nqc.cx(0, 1)\nqc.ccx(3, 2, 1)\nqc.cx(1, 2)\nqc.cx(3, 2)\nqc.measure(0, 0)\nqc.measure(1, 1)\nqc.measure(2, 2)\nqc.measure(3, 3)\njob = execute(qc, backend = Aer.get_backend('qasm_simulator'), shots=1024)\nresult = job.result()\ncount = result.get_counts()\nplot_histogram(count)"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import unittest\nfrom qiskit import *\nfrom qiskit.visualization import plot_histogram\nfrom qiskit.test import *\n\nclass TestAerSimulation(QiskitTestCase,unittest.TestCase):\n    def test_b39(self):\n        qc = QuantumCircuit(4, 4)\n        qc.cx(3, 1)\n        qc.cx(1, 0)\n        qc.cx(0, 1)\n        qc.ccx(3, 2, 1)\n        qc.cx(1, 2)\n        qc.cx(3, 2)\n        qc.measure(0, 0)\n        qc.measure(1, 1)\n        qc.measure(2, 2)\n        qc.measure(3, 3)\n        job = execute(qc, backend=Aer.get_backend('qasm_simulator'), shots=1024)\n        result = job.result()\n        count = result.get_counts()\n        plot_histogram(count)\n        print(count)\n        self.assertDictAlmostEqual({'0000':64, '0001':64, '0010':64, '0011':64, '0100':64, '0101':64, '0110':64, '0111':64, '1000':64, '1001':64, '1010':64, '1011':64, '1100':64, '1101':64, '1110':64, '1111':64},\n                              count,\n                              delta=30)\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "import unittest\nfrom qiskit import *\nfrom qiskit.visualization import plot_histogram\nfrom qiskit.test import *\n\nclass TestAerSimulation(QiskitTestCase,unittest.TestCase):\n    def test_f39(self):\n        qc = QuantumCircuit(4, 4)\n        for i in range(4):\n            qc.h(i)\n        qc.cx(3, 1)\n        qc.cx(1, 0)\n        qc.cx(0, 1)\n        qc.ccx(3, 2, 1)\n        qc.cx(1, 2)\n        qc.cx(3, 2)\n        qc.measure(0, 0)\n        qc.measure(1, 1)\n        qc.measure(2, 2)\n        qc.measure(3, 3)\n        job = execute(qc, backend=Aer.get_backend('qasm_simulator'), shots=1024)\n        result = job.result()\n        count = result.get_counts()\n        plot_histogram(count)\n        print(count)\n        self.assertDictAlmostEqual({'0000':64, '0001':64, '0010':64, '0011':64, '0100':64, '0101':64, '0110':64, '0111':64, '1000':64, '1001':64, '1010':64, '1011':64, '1100':64, '1101':64, '1110':64, '1111':64},\n                              count,\n                              delta=30)\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_40",
+    "source": "Bugs4Q",
+    "url": "https://quantumcomputing.stackexchange.com/questions/17651/setting-initial-state-in-qiskit-unitary-simulator",
+    "bug_type": "Throw Exceptions",
+    "question": {
+      "title": "Bugs4Q Bug #40 - Throw Exceptions",
+      "description": "The following Qiskit code contains a bug (Throw Exceptions). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import *\nfrom qiskit.visualization import *\n#Creating a quantum circuit with two qubits\nqc=QuantumCircuit(2)\n\n#Set the state of the first qubit to|0⟩ and set the state of the second qubit to|1⟩.\nqc.initialize(0,0)\nqc.initialize(0,0)\n#or\n#qc.reset(0)\n#qc.reset(1)\n#qc.x(1)\n\n#Applying Hadamard to both qubits\nqc.h(0)\nqc.h(1)\n\n\n#Applying CNOT operator, where the controller qubit is the first qubit and the target qubit is the second qubit\nqc.cx(0,1)\n\n#Applying Hadamard to both qubits\nqc.h(0)\nqc.h(1)\n\n#display(qc.draw()) \nusim = Aer.get_backend('unitary_simulator')\nqobj = assemble(qc)\nunitary = usim.run(qobj).result().get_unitary()\narray_to_latex(unitary, pretext=\"\\\\text{Circuit = }\\n\")"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 3,7c3\n< #Creating a quantum circuit with two qubits\n< qc=QuantumCircuit(2)\n< \n< #Set the state of the first qubit to|0⟩ and set the state of the second qubit to|1⟩.\n< qc.initialize(0,0)\n---\n> qc = QuantumCircuit(2)\n9,12c5\n< #or\n< #qc.reset(0)\n< #qc.reset(1)\n< #qc.x(1)\n---\n> qc.initialize(1,1)\n14d6\n< #Applying Hadamard to both qubits\n17,19d8\n< \n< \n< #Applying CNOT operator, where the controller qubit is the first qubit and the target qubit is the second qubit\n21,22d9\n< \n< #Applying Hadamard to both qubits\n26c13\n< #display(qc.draw()) \n---\n> qc.draw('mpl') \n28c15,17\n< qobj = assemble(qc)\n---\n> transpiled = transpile(qc, backend=usim)\n> transpiled.draw('mpl')\n> qobj = assemble(transpiled)\n30c19,20\n< array_to_latex(unitary, pretext=\"\\\\text{Circuit = }\\n\")\n\\ No newline at end of file\n---\n> from qiskit.visualization import array_to_latex\n> array_to_latex(unitary, prefix=\"\\\\text{Circuit = }\\n\")\n\\ No newline at end of file",
+      "code": [
+        "from qiskit import *\nfrom qiskit.visualization import *\nqc = QuantumCircuit(2)\nqc.initialize(0,0)\nqc.initialize(1,1)\n\nqc.h(0)\nqc.h(1)\nqc.cx(0,1)\nqc.h(0)\nqc.h(1)\n\nqc.draw('mpl') \nusim = Aer.get_backend('unitary_simulator')\ntranspiled = transpile(qc, backend=usim)\ntranspiled.draw('mpl')\nqobj = assemble(transpiled)\nunitary = usim.run(qobj).result().get_unitary()\nfrom qiskit.visualization import array_to_latex\narray_to_latex(unitary, prefix=\"\\\\text{Circuit = }\\n\")"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "import unittest\nfrom qiskit import *\nfrom qiskit.visualization import *\n\nclass Test(unittest.TestCase):\n    def test_b40(self):\n        try:\n            # Creating a quantum circuit with two qubits\n            qc = QuantumCircuit(2)\n\n            # Set the state of the first qubit to|0⟩ and set the state of the second qubit to|1⟩.\n            qc.initialize(0, 0)\n            qc.initialize(0, 0)\n            # or\n            # qc.reset(0)\n            # qc.reset(1)\n            # qc.x(1)\n\n            # Applying Hadamard to both qubits\n            qc.h(0)\n            qc.h(1)\n\n            # Applying CNOT operator, where the controller qubit is the first qubit and the target qubit is the second qubit\n            qc.cx(0, 1)\n\n            # Applying Hadamard to both qubits\n            qc.h(0)\n            qc.h(1)\n\n            # display(qc.draw())\n            usim = Aer.get_backend('unitary_simulator')\n            qobj = assemble(qc)\n            unitary = usim.run(qobj).result().get_unitary()\n            array_to_latex(unitary, pretext=\"\\\\text{Circuit = }\\n\")\n        except Exception as e:\n            print('Reason:', e)\n        else:\n            self.fail('Error not raised')\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "import unittest\nfrom qiskit import *\nfrom qiskit.visualization import *\n\nclass Test(unittest.TestCase):\n    def test_f40(self):\n        try:\n            qc = QuantumCircuit(2)\n            qc.initialize(0, 0)\n            qc.initialize(1, 1)\n\n            qc.h(0)\n            qc.h(1)\n            qc.cx(0, 1)\n            qc.h(0)\n            qc.h(1)\n\n            qc.draw('mpl')\n            usim = Aer.get_backend('unitary_simulator')\n            transpiled = transpile(qc, backend=usim)\n            transpiled.draw('mpl')\n            qobj = assemble(transpiled)\n            unitary = usim.run(qobj).result().get_unitary()\n            from qiskit.visualization import array_to_latex\n            array_to_latex(unitary, prefix=\"\\\\text{Circuit = }\\n\")\n        except Exception as e:\n            print('Reason:', e)\n        else:\n            self.fail('Error not raised')\n\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  },
+  {
+    "id": "bugs4q_41",
+    "source": "Bugs4Q",
+    "url": "https://quantumcomputing.stackexchange.com/questions/24155/how-to-generate-statevector-evolution",
+    "bug_type": "Simulation Failed",
+    "question": {
+      "title": "Bugs4Q Bug #41 - Simulation Failed",
+      "description": "The following Qiskit code contains a bug (Simulation Failed). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "import numpy as np\nimport matplotlib.pyplot as plt\nimport warnings\nwarnings.filterwarnings('ignore')\n\nfrom qiskit import QuantumCircuit, QuantumRegister, Aer, transpile, assemble\nfrom qiskit.providers.aer import AerSimulator\nfrom qiskit.providers.aer.library import save_statevector\n\n# XX(t) subcircuit\ndef XX(target_time):\n    XX_qr = QuantumRegister(2)\n    XX_qc = QuantumCircuit(XX_qr, name='XX')\n\n    XX_qc.ry(np.pi/2,[0,1])\n    XX_qc.cnot(0,1)\n    XX_qc.rz(2*target_time,1)\n    XX_qc.cnot(0,1)\n    XX_qc.ry(-np.pi/2,[0,1])\n    return XX_qc\n\n# YY(t) subcircuit\ndef YY(target_time):\n    YY_qr = QuantumRegister(2)\n    YY_qc = QuantumCircuit(YY_qr, name='YY')\n\n    YY_qc.rx(np.pi/2,[0,1])\n    YY_qc.cnot(0,1)\n    YY_qc.rz(2*target_time,1)\n    YY_qc.cnot(0,1)\n    YY_qc.rx(-np.pi/2,[0,1])\n    return YY_qc\n\n# ZZ(t) subcircuit\ndef ZZ(target_time):\n    ZZ_qr = QuantumRegister(2)\n    ZZ_qc = QuantumCircuit(ZZ_qr, name='ZZ')\n\n    ZZ_qc.cnot(0,1)\n    ZZ_qc.rz(2*target_time,1)\n    ZZ_qc.cnot(0,1)\n    return ZZ_qc\n\n# create ZZ(t)YY(t)XX(t) circuit and prepare in initial state\ndef quantum_circuit(target_time, num_qubits, initial_state):\n    # initialize quantum circuit for 2 qubits\n    qr = QuantumRegister(num_qubits)\n    qc = QuantumCircuit(qr)\n    # initialize circuit\n    qc.initialize(initial_state)\n    # construct circuit from ZZ(t), YY(t), and XX(t) subcircuits\n    for i in range(0, num_qubits - 1):\n        qc.append(ZZ(target_time), [qr[i], qr[i+1]])\n        qc.append(YY(target_time), [qr[i], qr[i+1]])\n        qc.append(XX(target_time), [qr[i], qr[i+1]])\n    # measure qubits\n    qc.measure_all()\n    return qc\n\n# create circuit\nqc = quantum_circuit(target_time=0.0, num_qubits=2, initial_state='10')\nprint(qc)\n\nbackend = Aer.get_backend('statevector_simulator')\nqobj = transpile(qc,backend)\njob = assemble(qobj)\nrun_job = backend.run(job)"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 61c61\n< qc = quantum_circuit(target_time=0.0, num_qubits=2, initial_state='10')\n---\n> qc = quantum_circuit(target_time=0.0, num_qubits=2, initial_state=[0, 0, 1, 0])",
+      "code": [
+        "import numpy as np\nimport matplotlib.pyplot as plt\nimport warnings\nwarnings.filterwarnings('ignore')\n\nfrom qiskit import QuantumCircuit, QuantumRegister, Aer, transpile, assemble\nfrom qiskit.providers.aer import AerSimulator\nfrom qiskit.providers.aer.library import save_statevector\n\n# XX(t) subcircuit\ndef XX(target_time):\n    XX_qr = QuantumRegister(2)\n    XX_qc = QuantumCircuit(XX_qr, name='XX')\n\n    XX_qc.ry(np.pi/2,[0,1])\n    XX_qc.cnot(0,1)\n    XX_qc.rz(2*target_time,1)\n    XX_qc.cnot(0,1)\n    XX_qc.ry(-np.pi/2,[0,1])\n    return XX_qc\n\n# YY(t) subcircuit\ndef YY(target_time):\n    YY_qr = QuantumRegister(2)\n    YY_qc = QuantumCircuit(YY_qr, name='YY')\n\n    YY_qc.rx(np.pi/2,[0,1])\n    YY_qc.cnot(0,1)\n    YY_qc.rz(2*target_time,1)\n    YY_qc.cnot(0,1)\n    YY_qc.rx(-np.pi/2,[0,1])\n    return YY_qc\n\n# ZZ(t) subcircuit\ndef ZZ(target_time):\n    ZZ_qr = QuantumRegister(2)\n    ZZ_qc = QuantumCircuit(ZZ_qr, name='ZZ')\n\n    ZZ_qc.cnot(0,1)\n    ZZ_qc.rz(2*target_time,1)\n    ZZ_qc.cnot(0,1)\n    return ZZ_qc\n\n# create ZZ(t)YY(t)XX(t) circuit and prepare in initial state\ndef quantum_circuit(target_time, num_qubits, initial_state):\n    # initialize quantum circuit for 2 qubits\n    qr = QuantumRegister(num_qubits)\n    qc = QuantumCircuit(qr)\n    # initialize circuit\n    qc.initialize(initial_state)\n    # construct circuit from ZZ(t), YY(t), and XX(t) subcircuits\n    for i in range(0, num_qubits - 1):\n        qc.append(ZZ(target_time), [qr[i], qr[i+1]])\n        qc.append(YY(target_time), [qr[i], qr[i+1]])\n        qc.append(XX(target_time), [qr[i], qr[i+1]])\n    # measure qubits\n    qc.measure_all()\n    return qc\n\n# create circuit\nqc = quantum_circuit(target_time=0.0, num_qubits=2, initial_state=[0, 0, 1, 0])\nprint(qc)\n\nbackend = Aer.get_backend('statevector_simulator')\nqobj = transpile(qc,backend)\njob = assemble(qobj)\nrun_job = backend.run(job)"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "",
+      "test_fixed": ""
+    }
+  },
+  {
+    "id": "bugs4q_42",
+    "source": "Bugs4Q",
+    "url": "https://quantumcomputing.stackexchange.com/questions/9195/attributeerror-result-object-has-no-attribute-get-data",
+    "bug_type": "Throw Exceptions",
+    "question": {
+      "title": "Bugs4Q Bug #42 - Throw Exceptions",
+      "description": "The following Qiskit code contains a bug (Throw Exceptions). Identify the issue and provide a corrected version of the code.",
+      "code": [
+        "from qiskit import *\nfrom qiskit.visualization import *\nfrom math import pi \nbackend = Aer.get_backend('qasm_simulator')\n# create Quantum Register called \"qr\" with 4 qubits\nqr = QuantumRegister(4, name=\"qr\")\n# create Quantum Register called \"cr\" with 4 qubits\ncr = ClassicalRegister(4, name=\"cr\")\n# Creating Quantum Circuit called \"qc\" involving your Quantum Register \"qr\"\n# and your Classical Register \"cr\"\nqc = QuantumCircuit(qr, cr, name=\"solve_linear_sys\")        \n\n# Initialize times that we get the result vector \nn0 = 0\nn1 = 0\n\nfor i in range(10):\n    #Set the input|b> state\"\n    qc.x(qr[2])\n\n    #Set the phase estimation circuit\n    qc.h(qr[0])\n    qc.h(qr[1]) \n    qc.u1(pi, qr[0])\n    qc.u1(pi/2, qr[1])\n    qc.cx(qr[1], qr[2])\n\n    #The quantum inverse  Fourier transform \n    qc.h(qr[0])\n    qc.cu1(-pi/2, qr[0], qr[1])\n    qc.h(qr[1])\n\n    #R（lamda^-1） Rotation\n    qc.x(qr[1])\n    qc.cu3(pi/16, 0, 0, qr[0], qr[3])\n    qc.cu3(pi/8, 0, 0, qr[1], qr[3])   \n\n    #Uncomputation\n    qc.x(qr[1])\n    qc.h(qr[1])\n    qc.cu1(pi/2, qr[0], qr[1])\n    qc.h(qr[0])\n\n    qc.cx(qr[1], qr[2])\n    qc.u1(-pi/2, qr[1])\n    qc.u1(-pi, qr[0])\n\n    qc.h(qr[1]) \n    qc.h(qr[0])\n\n    # To measure the whole quantum register\n    qc.measure(qr[0], cr[0])\n    qc.measure(qr[1], cr[1])\n    qc.measure(qr[2], cr[2])\n    qc.measure(qr[3], cr[3])\n\n    job = execute(qc, backend=backend, shots=8192,)\n    result = job.result()\n\n    # Get the sum og all results\n    n0 = n0 + result.get_data(\"solve_linear_sys\")['counts']['1000']\n    n1 = n1 + result.get_data(\"solve_linear_sys\")['counts']['1100']\n\n    # print the result\n    print(result)\n#     print(result.get_data(qc))\n    plot_histogram(result.get_counts())\n\n\n#     Reset the circuit\n    qc.reset(qr)\n\n    # calculate the scale of the elements in result vectot and print it.\n    p = n0/n1\n    print(n0)\n    print(n1)\n    print(p)"
+      ]
+    },
+    "solution": {
+      "explanation": "Fix: 61,62c61,62\n<     n0 = n0 + result.get_data(\"solve_linear_sys\")['counts']['1000']\n<     n1 = n1 + result.get_data(\"solve_linear_sys\")['counts']['1100']\n---\n>     n0 = n0 + result.get_counts()['1000']\n>     n1 = n1 + result.get_counts()['1100']",
+      "code": [
+        "from qiskit import *\nfrom qiskit.visualization import *\nfrom math import pi\nbackend = Aer.get_backend('qasm_simulator')\n# create Quantum Register called \"qr\" with 4 qubits\nqr = QuantumRegister(4, name=\"qr\")\n# create Quantum Register called \"cr\" with 4 qubits\ncr = ClassicalRegister(4, name=\"cr\")\n# Creating Quantum Circuit called \"qc\" involving your Quantum Register \"qr\"\n# and your Classical Register \"cr\"\nqc = QuantumCircuit(qr, cr, name=\"solve_linear_sys\")\n\n# Initialize times that we get the result vector\nn0 = 0\nn1 = 0\n\nfor i in range(10):\n    #Set the input|b> state\"\n    qc.x(qr[2])\n\n    #Set the phase estimation circuit\n    qc.h(qr[0])\n    qc.h(qr[1])\n    qc.u1(pi, qr[0])\n    qc.u1(pi/2, qr[1])\n    qc.cx(qr[1], qr[2])\n\n    #The quantum inverse  Fourier transform\n    qc.h(qr[0])\n    qc.cu1(-pi/2, qr[0], qr[1])\n    qc.h(qr[1])\n\n    #R（lamda^-1） Rotation\n    qc.x(qr[1])\n    qc.cu3(pi/16, 0, 0, qr[0], qr[3])\n    qc.cu3(pi/8, 0, 0, qr[1], qr[3])\n\n    #Uncomputation\n    qc.x(qr[1])\n    qc.h(qr[1])\n    qc.cu1(pi/2, qr[0], qr[1])\n    qc.h(qr[0])\n\n    qc.cx(qr[1], qr[2])\n    qc.u1(-pi/2, qr[1])\n    qc.u1(-pi, qr[0])\n\n    qc.h(qr[1])\n    qc.h(qr[0])\n\n    # To measure the whole quantum register\n    qc.measure(qr[0], cr[0])\n    qc.measure(qr[1], cr[1])\n    qc.measure(qr[2], cr[2])\n    qc.measure(qr[3], cr[3])\n\n    job = execute(qc, backend=backend, shots=8192,)\n    result = job.result()\n\n    # Get the sum og all results\n    n0 = n0 + result.get_counts()['1000']\n    n1 = n1 + result.get_counts()['1100']\n\n    # print the result\n    print(result)\n#     print(result.get_data(qc))\n    plot_histogram(result.get_counts())\n\n\n#     Reset the circuit\n    qc.reset(qr)\n\n    # calculate the scale of the elements in result vectot and print it.\n    p = n0/n1\n    print(n0)\n    print(n1)\n    print(p)"
+      ]
+    },
+    "unit_test": {
+      "test_buggy": "from qiskit import *\nfrom qiskit.visualization import *\nfrom math import pi \nimport unittest\n\nclass Test(unittest.TestCase):\n    def test_b42(self):\n        try:\n            backend = Aer.get_backend('qasm_simulator')\n            # create Quantum Register called \"qr\" with 4 qubits\n            qr = QuantumRegister(4, name=\"qr\")\n            # create Quantum Register called \"cr\" with 4 qubits\n            cr = ClassicalRegister(4, name=\"cr\")\n            # Creating Quantum Circuit called \"qc\" involving your Quantum Register \"qr\"\n            # and your Classical Register \"cr\"\n            qc = QuantumCircuit(qr, cr, name=\"solve_linear_sys\")        \n\n            # Initialize times that we get the result vector \n            n0 = 0\n            n1 = 0\n\n            for i in range(10):\n                #Set the input|b> state\"\n                qc.x(qr[2])\n\n                #Set the phase estimation circuit\n                qc.h(qr[0])\n                qc.h(qr[1]) \n                qc.u1(pi, qr[0])\n                qc.u1(pi/2, qr[1])\n                qc.cx(qr[1], qr[2])\n\n                #The quantum inverse  Fourier transform \n                qc.h(qr[0])\n                qc.cu1(-pi/2, qr[0], qr[1])\n                qc.h(qr[1])\n\n                #R（lamda^-1） Rotation\n                qc.x(qr[1])\n                qc.cu3(pi/16, 0, 0, qr[0], qr[3])\n                qc.cu3(pi/8, 0, 0, qr[1], qr[3])   \n\n                #Uncomputation\n                qc.x(qr[1])\n                qc.h(qr[1])\n                qc.cu1(pi/2, qr[0], qr[1])\n                qc.h(qr[0])\n\n                qc.cx(qr[1], qr[2])\n                qc.u1(-pi/2, qr[1])\n                qc.u1(-pi, qr[0])\n\n                qc.h(qr[1]) \n                qc.h(qr[0])\n\n                # To measure the whole quantum register\n                qc.measure(qr[0], cr[0])\n                qc.measure(qr[1], cr[1])\n                qc.measure(qr[2], cr[2])\n                qc.measure(qr[3], cr[3])\n\n                job = execute(qc, backend=backend, shots=8192,)\n                result = job.result()\n\n                # Get the sum og all results\n                n0 = n0 + result.get_data(\"solve_linear_sys\")['counts']['1000']\n                n1 = n1 + result.get_data(\"solve_linear_sys\")['counts']['1100']\n\n                # print the result\n                print(result)\n            #     print(result.get_data(qc))\n                plot_histogram(result.get_counts())\n\n\n            #     Reset the circuit\n                qc.reset(qr)\n\n                # calculate the scale of the elements in result vectot and print it.\n                p = n0/n1\n                print(n0)\n                print(n1)\n                print(p)\n        except Exception as e:\n            print('Reason:', e)\n        else:\n            self.fail('Error not raised')\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])",
+      "test_fixed": "from qiskit import *\nfrom qiskit.visualization import *\nfrom math import pi \nimport unittest\n\nclass Test(unittest.TestCase):\n    def test_f42(self):\n        try:\n            backend = Aer.get_backend('qasm_simulator')\n            # create Quantum Register called \"qr\" with 4 qubits\n            qr = QuantumRegister(4, name=\"qr\")\n            # create Quantum Register called \"cr\" with 4 qubits\n            cr = ClassicalRegister(4, name=\"cr\")\n            # Creating Quantum Circuit called \"qc\" involving your Quantum Register \"qr\"\n            # and your Classical Register \"cr\"\n            qc = QuantumCircuit(qr, cr, name=\"solve_linear_sys\")        \n\n            # Initialize times that we get the result vector \n            n0 = 0\n            n1 = 0\n\n            for i in range(10):\n                #Set the input|b> state\"\n                qc.x(qr[2])\n\n                #Set the phase estimation circuit\n                qc.h(qr[0])\n                qc.h(qr[1]) \n                qc.u1(pi, qr[0])\n                qc.u1(pi/2, qr[1])\n                qc.cx(qr[1], qr[2])\n\n                #The quantum inverse  Fourier transform \n                qc.h(qr[0])\n                qc.cu1(-pi/2, qr[0], qr[1])\n                qc.h(qr[1])\n\n                #R（lamda^-1） Rotation\n                qc.x(qr[1])\n                qc.cu3(pi/16, 0, 0, qr[0], qr[3])\n                qc.cu3(pi/8, 0, 0, qr[1], qr[3])   \n\n                #Uncomputation\n                qc.x(qr[1])\n                qc.h(qr[1])\n                qc.cu1(pi/2, qr[0], qr[1])\n                qc.h(qr[0])\n\n                qc.cx(qr[1], qr[2])\n                qc.u1(-pi/2, qr[1])\n                qc.u1(-pi, qr[0])\n\n                qc.h(qr[1]) \n                qc.h(qr[0])\n\n                # To measure the whole quantum register\n                qc.measure(qr[0], cr[0])\n                qc.measure(qr[1], cr[1])\n                qc.measure(qr[2], cr[2])\n                qc.measure(qr[3], cr[3])\n\n                job = execute(qc, backend=backend, shots=8192,)\n                result = job.result()\n\n                # Get the sum og all results\n                n0 = n0 + result.get_counts()['1000']\n                n1 = n1 + result.get_counts()['1100']\n\n                # print the result\n                print(result)\n            #     print(result.get_data(qc))\n                plot_histogram(result.get_counts())\n\n\n            #     Reset the circuit\n                qc.reset(qr)\n\n                # calculate the scale of the elements in result vectot and print it.\n                p = n0/n1\n                print(n0)\n                print(n1)\n                print(p)\n        except Exception as e:\n            print('Reason:', e)\n        else:\n            self.fail('Error not raised')\n\nif __name__ == '__main__':\n    unittest.main(argv=[''])"
+    }
+  }
+]
