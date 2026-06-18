@@ -1,0 +1,23 @@
+1. **Root cause of the bug**: The backend used in the code, `QasmSimulator`, does not accept "statevector" as an option in its configuration. The `backend_options` dictionary is supposed to be used with the simulator that simulates circuits based on the statevector method, but `QasmSimulator` works with the "counts" method which is designed for quantum circuits that are run in a stochastic manner with multiple shots.
+
+2. **Reasoning**: The use of `QasmSimulator` is incompatible with the `"method": "statevector"` option in `backend_options`. The QASM simulator is designed for executing quantum circuits and measuring outcomes based on probabilistic counts rather than requiring a statevector simulation option.
+
+3. **Corrected solution**: To fix the issue, we should either remove the use of `backend_options` entirely for the QASM simulator or change the backend to a statevector simulator like `StatevectorSimulator`. Below is the corrected code using the `QasmSimulator` without the `backend_options`:
+
+```python
+from qiskit import *
+from qiskit.providers.aer import Aer
+
+n = 3
+q = QuantumRegister(n)
+c = ClassicalRegister(n)
+qc = QuantumCircuit(q, c, name="circuit")
+qc.x(0)
+qc.measure([1, 0, 2], [1, 0, 2])
+
+# Using QasmSimulator correctly without backend options
+res = execute(qc, Aer.get_backend('qasm_simulator'), shots=1).result()
+print("counts = " + str(res.get_counts()))
+```
+
+4. **Version-specific notes**: As of October 2023, Qiskit has consolidated its backend access and the method used to access specific simulators with `Aer.get_backend()`. The provided example reflects the standard practice for running circuits in Qiskit, ensuring it works with the current version's APIs.
