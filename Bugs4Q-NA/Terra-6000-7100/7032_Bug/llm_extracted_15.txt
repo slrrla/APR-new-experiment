@@ -1,0 +1,26 @@
+1. **Root cause of the bug**: The `Gradient` class methods that are being used do not automatically support the `CircuitStateFn` for certain calculation methods when the ansatz has parameters that need evaluation. Specifically, `CircuitStateFn` expects a specific way to access parameters for gradient calculations which may not be fulfilled by default.
+
+2. **Reasoning**: The way `Gradient` interacts with circuit state functions might not properly interface if the ansatz circuit parameters were not defined or involved in the state function, particularly under specific methods like 'param_shift'. The methods may require a fully instantiated circuit with parameters rather than a callable representation from `CircuitStateFn`.
+
+3. **Corrected solution**: Modify the code to ensure the ansatz parameters are correctly defined and evaluated:
+
+```python
+from qiskit.circuit import Parameter
+from qiskit.circuit.library import RealAmplitudes
+from qiskit.opflow import CircuitStateFn
+from qiskit.opflow.gradients import Gradient
+
+# Define the ansatz circuit with parameters
+num_params = len(RealAmplitudes(num_qubits=1, reps=1).parameters)
+parameters = [Parameter(f'theta_{i}') for i in range(num_params)]
+ansatz = RealAmplitudes(num_qubits=1, reps=1)
+
+# Wrap the ansatz with its parameters
+circuit = ansatz.bind_parameters(parameters)
+
+for method in ['param_shift', 'fin_diff', 'lin_comb']:
+    grad = Gradient(method).convert(CircuitStateFn(circuit))
+    print(f"{method} is ok")
+```
+
+4. **Version-specific notes**: Be sure you are using Qiskit version where `CircuitStateFn` supports the current handling of the ansatz and its parameters, especially since API changes can occur in how quantum circuits and state functions are handled. The example assumes compatibility with the version released around Qiskit stable releases by October 2023. Always refer to the latest version documentation for any changes in method names or functionalities.

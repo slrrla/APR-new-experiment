@@ -1,0 +1,21 @@
+1. **Root cause of the bug**: The `final_layout` attribute being `None` is due to the absence of a specified initial layout for the qubits in the `QuantumCircuit`.
+
+2. **Reasoning**: When transpiling a circuit, the `transpile` function attempts to find suitable physical qubits on the specified backend (in this case, defined by the coupling map). If no initial layout is provided, the transpiler has no information on how to map logical qubits to physical qubits, which can result in returning `None` for `final_layout`.
+
+3. **Corrected solution**: To fix the problem, you should specify an initial layout using the `initial_layout` parameter in the `transpile` function. For example, we can map logical qubit 0 to physical qubit 0, logical qubit 1 to physical qubit 1, and logical qubit 2 to physical qubit 2.
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import Operator
+from qiskit.transpiler import CouplingMap
+from qiskit import transpile
+
+c1 = QuantumCircuit(3)
+c1.cnot(0, 2)
+coupling_map = CouplingMap([[0, 1], [1, 2]])
+initial_layout = {0: 0, 1: 1, 2: 2}  # Map logical qubits to physical qubits
+c2 = transpile(c1, coupling_map=coupling_map, initial_layout=initial_layout)
+print(c2.layout.final_layout is None)  # This should now return False
+```
+
+4. **Version-specific notes**: Make sure you are using a version of Qiskit that supports the `initial_layout` parameter in the `transpile` function, as it is relevant in providing the necessary initial mapping for the transpiler. This feature has been available in Qiskit for several versions, but always check your current version's documentation to confirm.

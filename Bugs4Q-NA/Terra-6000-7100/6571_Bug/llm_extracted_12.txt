@@ -1,0 +1,22 @@
+1. **Root cause of the bug**: The bug arises from the incorrect use of the `measure_all()` method, which tries to measure the qubits before making a clear distinction between the quantum register and classical register.
+
+2. **Reasoning**: In Qiskit, `measure_all()` is a convenience function that automatically measures all the qubits in the quantum circuit and stores the results in classical bits. However, a measurement typically requires specifying which quantum registers are measured into which classical registers. While `measure_all()` is usually appropriate, it is dependent on the correct initialization of the classical register. The code lacks clarity in qubit/classical bit mapping.
+
+3. **Corrected solution**: 
+```python
+from qiskit import *
+from qiskit.providers.aer import Aer
+
+qr = QuantumRegister(2, name='qreg')
+cr = ClassicalRegister(2, name='creg')
+qc = QuantumCircuit(qr, cr)
+
+qc.h(qr)  # Apply Hadamard gate to both qubits
+qc.measure(qr, cr)  # Measure each qubit into the classical register
+
+bkd = Aer.get_backend('qasm_simulator')
+res = execute(qc, backend=bkd).result()
+print(res.get_counts())
+```
+
+4. **Version-specific notes**: The code above should work with Qiskit versions available up to October 2023. If there are any version-specific APIs or methods that have been deprecated or changed, it is essential to consult the latest Qiskit documentation for changes related to `measure` or the `execute` function's parameters.

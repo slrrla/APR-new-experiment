@@ -1,0 +1,52 @@
+1. **Root cause of the bug**  
+The code attempts to create a new `DAGCircuit` ( `unctl_dag` ) to substitute nodes but is not handling the controlled gate properly because it doesn't fully consider the relationship between nodes and their qubits. It also does not ensure that the new DAG is constructed accurately based on the original gate's qubit connections.
+
+2. **Reasoning**  
+The issue arises because the code tries to substitute a controlled gate with its base operation in a new DAG without correctly managing the qubit relationships that the gate expects. This can lead to missing or misaligned qubits when reconstructing the circuit, which would cause measurement and execution errors.
+
+3. **Corrected solution**  
+The adjustments below ensure that the controlled gate is properly substituted, while maintaining the qubits' structure. Additionally, the input/output qubits for `apply_operation_back` are appropriately specified.
+
+```python
+from qiskit import QuantumRegister, QuantumCircuit
+from qiskit.converters import dag_to_circuit, circuit_to_dag
+from qiskit.circuit import ControlledGate
+from qiskit.dagcircuit import DAGCircuit
+
+qr = QuantumRegister(4, 'qr')
+ghz_circuit = QuantumCircuit(3, name='ghz')
+ghz_circuit.h(0)
+ghz_circuit.cx(0, 1)
+ghz_circuit.cx(1, 2)
+ghz = ghz_circuit.to_gate()
+cghz = ghz.control(1)
+circuit = QuantumCircuit(qr)
+circuit.append(cghz, [3, 1, 0, 2])
+
+print(circuit)
+
+dag = circuit_to_dag(circuit)
+for node in dag.topological_op_nodes():
+    if isinstance(node.op, ControlledGate):
+        controlled_qubits = node.qargs[:node.op.num_ctrl_qubits]
+        target_qubits = node.qargs[node.op.num_ctrl_qubits:]
+
+        unctl_dag = DAGCircuit()
+        for qreg in dag.qregs.values():
+            unctl_dag.add_qreg(qreg)
+        
+        # Correctly apply the base operation to the uncontrol DAG
+        unctl_dag.apply_operation_back(
+            node.op.base_gate,
+            target_qubits,
+            node.op.params
+        )
+
+        # Substitute the original node with the new uncontrolled DAG
+        dag.substitute_node_with_dag(node, unctl_dag)
+
+print(dag_to_circuit(dag))
+```
+
+4. **Version-specific notes if relevant**  
+Ensure you are using a Qiskit version that supports the `DAGCircuit` and `ControlledGate` classes. This correction is relevant across Qiskit versions post-0.18, but some methods may have slight differences in behavior in significantly newer versions. Always refer to the specific documentation relevant to your installed version for any changes in function parameters or class methods.

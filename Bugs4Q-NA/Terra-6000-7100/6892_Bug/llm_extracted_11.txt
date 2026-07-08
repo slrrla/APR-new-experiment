@@ -1,0 +1,28 @@
+1. **Root cause of the bug**: The issue arises because the global phase of a quantum circuit in Qiskit cannot be assigned or modified using parameters directly in the way attempted in the code. Specifically, setting `circuit.global_phase` to a `Parameter` does not allow for proper handling and resolution of the parameter.
+
+2. **Reasoning**: In Qiskit, the `global_phase` attribute of a circuit is not designed to be parameterized or adjusted using `assign_parameters`. This design limits its flexibility to be included in parameterized quantum circuits or to change dynamically. Furthermore, the parameters need to be assigned to gates, not to the global phase of the circuit.
+
+3. **Corrected solution**: Instead of attempting to assign a parameter to the global phase, you can implement it by applying a phase gate (like `U1` or `RZ`) before or after the rest of the circuit. Here's how to correct the code:
+
+```python
+from qiskit.circuit import QuantumCircuit, Parameter
+from qiskit.circuit.library import EfficientSU2
+
+# Create a parameter for the global phase
+x = Parameter("x")
+
+# Create an EfficientSU2 circuit
+circuit = EfficientSU2(1)
+
+# Apply a phase gate to represent the global phase
+circuit.rz(x, 0)  # Assume qubit 0 for the global phase
+
+# Assign the parameter value
+circuit = circuit.bind_parameters({x: 0.001})
+
+# Print the parameters and the modified circuit
+print(circuit.parameters)
+print(circuit)
+```
+
+4. **Version-specific notes**: This approach is valid across Qiskit versions that implement the `EfficientSU2` circuit and allow for gate-based phase application. If you are using an older version, ensure compatibility with parameterized gates, as certain features may differ slightly in earlier releases. Always consult the Qiskit documentation corresponding to your installed version for the best practices in circuit design and parameter management.

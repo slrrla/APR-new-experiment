@@ -1,0 +1,43 @@
+1. **Root cause of the bug**  
+The issue arises from not correctly measuring or preparing the quantum circuit state for evaluation against the observable, resulting in an incorrect expectation value of the observable.
+
+2. **Reasoning**  
+The `exp_val = ~StateFn(obs) @ StateFn(state)` line attempts to create an expectation value directly from non-measurement-based quantum states without executing them on a quantum circuit. The state needs to be prepared properly with a measurement operation to evaluate the expectation value of the observable correctly. Moreover, the `StateFn` object `state` has not been converted into a state vector suitable for evaluation against the observable, which is crucial for the calculation of the expectation value.
+
+3. **Corrected solution**  
+To fix the issue, we can correctly evaluate the expectation value by ensuring that the quantum circuit is executed, and the state is measured. Here is the corrected code:
+
+```python
+from qiskit import Aer, QuantumCircuit, transpile
+from qiskit.opflow import CircuitSampler, StateFn, Z, Y, I
+from qiskit.utils import QuantumInstance
+from qiskit.quantum_info import Statevector
+
+# Prepare the quantum circuit
+state = QuantumCircuit(2)
+
+state.h(1)
+state.sdg(1)
+state.cz(0, 1)
+state.h(1)
+# Add a measurement to the quantum circuit to project the state
+state.measure_all()
+
+# Transpile the circuit for the backend
+transpiled_circuit = transpile(state, Aer.get_backend('qasm_simulator'))
+
+# Define the observable
+obs = (Z ^ I) - 1j * (Y ^ I)
+
+# Use CircuitSampler to compute the expectation value
+sampler = CircuitSampler(QuantumInstance(Aer.get_backend('qasm_simulator'), shots=100000))
+
+# Compute the expectation value
+exp_val = sampler.convert(StateFn(obs) @ StateFn(transpiled_circuit))
+
+print('Eval ', exp_val.eval())
+print('Qasm ', exp_val.eval())  # This gives the expected value on the simulated circuit
+```
+
+4. **Version-specific notes**  
+Ensure that you are using Qiskit version 0.26.0 or higher, as there have been improvements in the `CircuitSampler` and `StateFn` functionality that may affect the execution. Make sure the Qiskit libraries are updated to avoid deprecated features that could lead to compatibility issues.
