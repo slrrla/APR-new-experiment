@@ -1,0 +1,32 @@
+1. **Root cause**
+
+`routing_method="a"` is invalid. The preset pass manager only accepts supported routing methods, and `"a"` is not one of them.
+
+2. **Reasoning**
+
+`generate_preset_pass_manager(...)` validates transpiler configuration options before building the pass manager. The `routing_method` argument must be a recognized routing plugin/method such as `"basic"`, `"lookahead"`, `"sabre"`, or framework-version-dependent alternatives. Since `"a"` is not a valid routing strategy, pass-manager generation fails.
+
+The backend construction with `FakeBelem()` is otherwise fine in versions where that fake backend exists.
+
+3. **Corrected solution**
+
+```python
+from qiskit.providers.fake_provider import FakeBelem
+from qiskit.transpiler.preset_passmanagers import generate_preset_pass_manager
+
+backend = FakeBelem()
+
+pass_manager = generate_preset_pass_manager(
+    optimization_level=3,
+    backend=backend,
+    routing_method="sabre",  # valid routing method
+)
+
+print(pass_manager)
+```
+
+4. **Version-specific notes**
+
+- Valid `routing_method` values depend on the installed Qiskit version, but `"sabre"` is commonly supported.
+- In newer Qiskit releases, some fake backends and provider paths may change or be deprecated. If `FakeBelem` import fails, check the fake backend package/version you have installed.
+- If unsure which routing methods are available in your version, consult the transpiler documentation for `generate_preset_pass_manager` and the installed routing plugins.

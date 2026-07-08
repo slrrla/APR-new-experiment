@@ -1,0 +1,160 @@
+1. **Root cause**
+
+The circuit uses `reset(ancillaries)` inside Grover iterations to “clear” work qubits. This is incorrect for a coherent Grover oracle/diffusion circuit because `reset` is a non-unitary operation: it discards phase information and breaks amplitude amplification. There is also a logic issue in the oracle implementation: the expression for  
+\[
+(S0 \land S1) \lor (S1 \land \lnot S2 \land S3)
+\]
+is not encoded correctly by flipping all ancillas and applying a single `ccx`.
+
+2. **Reasoning**
+
+- **Why `reset` is wrong here**
+  - Grover iterations must be fully unitary until final measurement.
+  - Ancillas used to compute intermediate Boolean values must be **uncomputed** by reversing the compute steps, not reset.
+  - `reset` introduces irreversibility and destroys interference, so the algorithm no longer behaves like Grover search.
+
+- **Why the oracle logic is wrong**
+  - The code computes:
+    - `ancillaries[1] = S1 * !S2 * S3`
+    - `ancillaries[2] = S0 * S1`
+  - Then it does:
+    ```python
+    circuit.x(ancillaries)
+    circuit.ccx(ancillaries[1], ancillaries[2], m_qubit[0])
+    circuit.x(ancillaries)
+    circuit.x(m_qubit)
+    ```
+  - This does **not** implement OR. A Toffoli computes an AND-controlled flip, not an OR-controlled phase flip. Negating all ancillas before/after does not fix that expression.
+
+- **Correct oracle strategy**
+  - Since the marked set is:
+    - `S0*S1 = 1`  → states with `q0=1, q1=1`
+    - OR `S1*!S2*S3 = 1`
+  - The satisfying bitstrings are:
+    - from `S0*S1`: `1100, 1101, 1110, 1111`
+    - plus from `S1*!S2*S3`: `0101`
+  - So the marked states are exactly:
+    \[
+    \{1100, 1101, 1110, 1111, 0101\}
+    \]
+  - A robust fix is to implement the oracle as a phase flip on these basis states directly, using compute-free multi-controlled phase marking and no resets.
+
+- **Diffusion operator**
+  - The diffusion operator must also be unitary.
+  - It should be implemented using the standard Grover diffuser on the 4 search qubits.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit_aer import Aer
+
+
+def mark_state(qc, qubits, bitstring, ancilla):
+    """
+    Apply a phase flip to the computational basis state given by bitstring.
+    bitstring is ordered as q3 q2 q1 q0 for readability in counts output.
+    """
+    # Convert target state into |1111> by X on 0-bits
+    for i, b in enumerate(reversed(bitstring)):  # map q0..q3
+        if b == '0':
+            qc.x(qubits[i])
+
+    # Multi-controlled Z via H-CCX-H using ancilla-free 3 controls + target
+    qc.h(qubits[3])
+    qc.mcx([qubits[0], qubits[1], qubits[2]], qubits[3], mode='noancilla')
+    qc.h(qubits[3])
+
+    # Undo X mapping
+    for i, b in enumerate(reversed(bitstring)):
+        if b == '0':
+            qc.x(qubits[i])
+
+
+def oracle(qc, search_register):
+    """
+    Mark states satisfying:
+        (S0 AND S1) OR (S1 AND NOT S2 AND S3)
+
+    Marked bitstrings (q3 q2 q1 q0):
+        1100, 1101, 1110, 1111, 0101
+    """
+    marked_states = ["1100", "1101", "1110", "1111", "0101"]
+    for state in marked_states:
+        mark_state(qc, search_register, state, None)
+
+
+def diffuser(qc, search_register):
+    """Standard 4-qubit Grover diffuser."""
+    qc.h(search_register)
+    qc.x(search_register)
+
+    qc.h(search_register[3])
+    qc.mcx([search_register[0], search_register[1], search_register[2]],
+           search_register[3], mode='noancilla')
+    qc.h(search_register[3])
+
+    qc.x(search_register)
+    qc.h(search_register)
+
+
+# Registers
+search_register = QuantumRegister(4, "s")
+result_register = ClassicalRegister(4, "c")
+
+circuit = QuantumCircuit(search_register, result_register)
+
+# Initialize equal superposition
+circuit.h(search_register)
+
+# Number of Grover iterations for N=16, M=5 is about pi/4*sqrt(16/5) ~ 1.4
+# Use 1 iteration (2 tends to overshoot here)
+num_iterations = 1
+
+for _ in range(num_iterations):
+    oracle(circuit, search_register)
+    diffuser(circuit, search_register)
+
+# Measure
+circuit.measure(search_register, result_register)
+
+# Simulate
+backend_sim = Aer.get_backend("qasm_simulator")
+job_sim = backend_sim.run(circuit, shots=1024)
+result_sim = job_sim.result()
+
+print(result_sim.get_counts(circuit))
+```
+
+4. **Version-specific notes**
+
+- **Qiskit Aer import**
+  - With newer Qiskit packaging, `Aer` is typically imported as:
+    ```python
+    from qiskit_aer import Aer
+    ```
+  - Older examples may use:
+    ```python
+    from qiskit import Aer
+    ```
+
+- **`execute` deprecation / usage**
+  - Older code often uses:
+    ```python
+    from qiskit import execute
+    job = execute(circuit, backend, shots=1024)
+    ```
+  - Current style commonly uses:
+    ```python
+    job = backend.run(circuit, shots=1024)
+    ```
+
+- **`mcx(..., mode='noancilla')`**
+  - This mode is supported in modern Qiskit, but transpilation may rewrite it depending on backend capabilities.
+  - If your installed version warns about `mode`, you can omit it:
+    ```python
+    qc.mcx(controls, target)
+    ```
+
+- **Bitstring order**
+  - `get_counts()` prints classical bits in register order, typically corresponding to `q3 q2 q1 q0` when measuring `search_register` into a 4-bit classical register. This is why the marked states are listed in that order.

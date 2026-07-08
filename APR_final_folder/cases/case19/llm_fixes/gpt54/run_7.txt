@@ -1,0 +1,70 @@
+1. **Root cause**
+
+`qiskit.quantum_info.Operator.from_label()` does **not** accept arbitrary gate names like `"CX"`. It only supports a restricted set of **single-qubit basis labels** (and tensor products of them), such as `I`, `X`, `Y`, `Z`, `H`, `S`, `T`, `0`, `1`, `+`, `-`, `r`, `l`.
+
+So:
+
+- `qi.Operator.from_label('HI')` works because it means the tensor-product operator `H ⊗ I`
+- `qi.Operator.from_label('CX')` fails because `"C"` is not a valid single-qubit label, and `from_label` is not a parser for multi-qubit gate names
+
+2. **Reasoning**
+
+`Operator.from_label()` is for constructing operators from **per-qubit symbolic labels**, not from circuit instruction names.
+
+Examples of valid uses:
+- `'X'` → Pauli-X on 1 qubit
+- `'HI'` → 2-qubit operator `H ⊗ I`
+- `'ZZ'` → `Z ⊗ Z`
+
+But `CX` is a **two-qubit gate instruction**, not a tensor product of one-qubit labels. To build the controlled-X operator, use one of these approaches instead:
+
+- `qi.Operator(CXGate())`
+- build a circuit with `qc.cx(...)` and convert it: `qi.Operator(qc)`
+- use the gate’s matrix directly
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import HGate, CXGate
+import qiskit.quantum_info as qi
+
+# Build a simple Bell-state circuit
+qc = QuantumCircuit(2)
+qc.h(0)
+qc.cx(0, 1)
+
+# Optional drawing
+# qc.draw("mpl")
+
+# Valid: tensor-product label H ⊗ I
+op_hi = qi.Operator.from_label('HI')
+print("Operator from label 'HI':")
+print(op_hi)
+
+# Correct way to construct a CX operator
+op_cx = qi.Operator(CXGate())
+print("\nOperator for CX gate:")
+print(op_cx)
+
+# Alternative: construct from a circuit containing only CX
+cx_circuit = QuantumCircuit(2)
+cx_circuit.cx(0, 1)
+op_cx_from_circuit = qi.Operator(cx_circuit)
+
+print("\nCX operator from circuit:")
+print(op_cx_from_circuit)
+
+# Verify they are equal
+print("\nCX operators equal:",
+      op_cx.equiv(op_cx_from_circuit))
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, importing standard gates from `qiskit.circuit.library` is the correct approach:
+  ```python
+  from qiskit.circuit.library import HGate, CXGate
+  ```
+- Older imports from `qiskit.extensions` may not be compatible across newer releases.
+- The behavior of `Operator.from_label()` is intentional and version-stable in this respect: it is for symbolic single-qubit label strings and their tensor products, **not** named multi-qubit gates like `CX`, `CZ`, or `SWAP`.

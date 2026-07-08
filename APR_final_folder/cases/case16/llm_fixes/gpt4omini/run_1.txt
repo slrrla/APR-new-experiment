@@ -1,0 +1,33 @@
+1. **Root cause**  
+The issue in the provided code is that the `execute` function is being called without specifying the number of shots for the simulation. The default behavior of the `execute` function is to perform measurements and return results based on shots, but the code attempts to retrieve a statevector, which is not compatible with the measurement results.
+
+2. **Reasoning**  
+In quantum circuits, if measurements are performed, the output is generally a classical result rather than a quantum statevector. Specifically, the `measure` instruction collapses the quantum state, and after that, you cannot retrieve the statevector directly. The correct approach is to run the circuit without measurement to obtain the statevector, or if you want to measure, you need to adjust how you handle the results.
+
+3. **Corrected solution**  
+To obtain the statevector without measurements, we should remove the measure operation. Here's the adjusted code:
+
+```python
+from qiskit import *
+
+qr = QuantumRegister(5, 'qr')
+cr = ClassicalRegister(5, 'cr')
+ghz = QuantumCircuit(qr, cr)
+
+ghz.h(qr[0])
+ghz.cx(qr[0], qr[1])
+ghz.cx(qr[1], qr[2])
+ghz.cx(qr[2], qr[3])
+ghz.cx(qr[3], qr[4])
+ghz.barrier(qr)
+
+# Remove measurement to obtain statevector
+ghz.draw()
+
+sim_backend = BasicAer.get_backend('statevector_simulator')
+sim_result = execute(ghz, sim_backend).result()
+print(sim_result.get_statevector())
+```
+
+4. **Version-specific notes if relevant**  
+The code provided is compatible with Qiskit version 0.23.0 and above. Ensure that you have the `BasicAer` module available to access the `statevector_simulator`. If you're using a version prior to Qiskit 0.23.0, the import and backend access methods may differ slightly.

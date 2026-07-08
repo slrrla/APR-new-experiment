@@ -1,0 +1,33 @@
+1. **Root cause**  
+The issue in the provided code arises from the use of the `measure` function, which attempts to measure the quantum register `qr` and store the results in the classical register `cr`. However, it does not specify the measurement operation's target correctly, leading to a potential mismatch in the number of qubits to measure and the number of classical bits available.
+
+2. **Reasoning**  
+In Qiskit, the `measure` function requires that both the quantum and classical registers have the same number of bits (in this case, 5 qubits and 5 classical bits), which is satisfied. However, the `execute` function does not specify the measurement results to be returned by the statevector simulator. If we want the statevector, we do not need to perform measurements. Instead, we can directly retrieve the statevector after executing the circuit without measuring the qubits.
+
+3. **Fixed solution**  
+Here is the corrected code that removes the unnecessary measurement operation and retrieves the statevector directly:
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, execute, Aer
+
+qr = QuantumRegister(5, 'qr')
+cr = ClassicalRegister(5, 'cr')
+ghz = QuantumCircuit(qr, cr)
+
+ghz.h(qr[0])
+ghz.cx(qr[0], qr[1])
+ghz.cx(qr[1], qr[2])
+ghz.cx(qr[2], qr[3])
+ghz.cx(qr[3], qr[4])
+ghz.barrier(qr)
+# Removed the measurement operation
+
+ghz.draw()
+
+sim_backend = Aer.get_backend('statevector_simulator')
+sim_result = execute(ghz, sim_backend).result()
+print(sim_result.get_statevector())
+```
+
+4. **Version-specific notes**  
+This code is compatible with Qiskit versions up to the latest as of October 2023. Make sure to import from `qiskit` and utilize the `Aer` module for accessing backends. The removal of measurement should work seamlessly with the statevector simulator, which is designed to return the statevector without any measurements.

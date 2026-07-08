@@ -1,0 +1,29 @@
+1. **Root cause**
+
+The code is using `qc.decompose()` on a circuit that contains only a single phase gate (`p`), which is already a primitive gate and does not meaningfully decompose further. The main issue is not the gate itself, but that the code appears to rely on an outdated `u1` gate API and then prints a decomposed circuit unnecessarily.
+
+2. **Reasoning**
+
+- In modern Qiskit, `u1(λ)` was deprecated/removed in favor of `p(λ)`, since they are equivalent up to naming:
+  - `u1(λ)` → phase gate
+  - `p(λ)` → phase gate
+- `qc.p(0.24, 0)` is valid.
+- However, `decompose()` is typically useful for composite gates, not for a circuit containing only one `p` gate. It will usually just return the same circuit or a trivial decomposition.
+- If the intent is to inspect the circuit, printing `qc` is clearer. If the intent is to see the underlying gate structure, `decompose()` is still valid but not necessary here.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+
+qc = QuantumCircuit(1)
+qc.p(0.24, 0)
+
+print(qc)
+```
+
+4. **Version-specific notes**
+
+- `u1` is deprecated in newer Qiskit versions; use `p` instead.
+- `qc.p(theta, qubit)` is the correct modern replacement for `qc.u1(theta, qubit)`.
+- If you specifically want an expanded basis form, you may need transpilation rather than `decompose()`, depending on the backend or target basis gates.

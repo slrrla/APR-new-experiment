@@ -1,0 +1,73 @@
+1. **Root cause**
+
+`QuantumCircuit.initialize()` does **not** accept the string `'+++'` as a valid state specification in Qiskit Terra 0.19.1.  
+It expects either:
+
+- a normalized amplitude vector, or
+- a label/state description in a supported format.
+
+The string `'+++'` is interpreted incorrectly, leading to a `QiskitError` during initialization.
+
+---
+
+2. **Reasoning**
+
+`+` is a single-qubit basis state label for the Hadamard eigenstate \(|+\rangle = (|0\rangle + |1\rangle)/\sqrt{2}\).  
+But `initialize()` in this version does not parse repeated `+` characters as a multi-qubit state label.
+
+For a 3-qubit \(|+++\rangle\) state, the correct way is to either:
+
+- prepare it explicitly with Hadamard gates on all qubits, or
+- use a proper 8-element statevector with equal amplitudes.
+
+Since \(|+\rangle = H|0\rangle\), the simplest and most robust fix is to apply `H` to each qubit.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.providers.aer import AerSimulator
+
+sim = AerSimulator(method='statevector')
+
+circ = QuantumCircuit(3)
+circ.h([0, 1, 2])   # prepares |+++>
+circ.save_statevector()
+
+result = sim.run(circ).result()
+sv = result.get_statevector(circ)
+
+print(sv)
+```
+
+If you specifically want to use `initialize`, use an explicit statevector:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.providers.aer import AerSimulator
+import numpy as np
+
+sim = AerSimulator(method='statevector')
+
+plus = np.array([1, 1]) / np.sqrt(2)
+state = np.kron(np.kron(plus, plus), plus)  # |+++>
+
+circ = QuantumCircuit(3)
+circ.initialize(state, [0, 1, 2])
+circ.save_statevector()
+
+result = sim.run(circ).result()
+sv = result.get_statevector(circ)
+
+print(sv)
+```
+
+---
+
+4. **Version-specific notes if relevant**
+
+- In **Qiskit Terra 0.19.1**, `initialize('+++')` is not a supported shorthand for a 3-qubit plus state.
+- `save_statevector()` and `get_statevector()` behavior depends on Aer version, but the core issue here is the invalid `initialize` input.
+- For portability across versions, using `circ.h([0, 1, 2])` is the most stable approach for preparing \(|+++\rangle\).

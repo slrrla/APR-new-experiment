@@ -1,0 +1,42 @@
+1. **Root cause**
+
+`Gradient(method)` is being called with a **string**, but Qiskit’s opflow gradient API expects a **gradient object** (for example `ParamShift`, `FiniteDiff`, or `LinComb`), not a method name string.
+
+2. **Reasoning**
+
+In the opflow gradients module, the gradient computation is configured by instantiating a concrete gradient class.  
+So this:
+
+```python
+Gradient(method)
+```
+
+is invalid because `method` is just `'param_shift'`, `'fin_diff'`, or `'lin_comb'`.
+
+Also, `CircuitStateFn(ansatz)` is not the right object to pass directly for a circuit gradient workflow in modern Qiskit; gradients are typically computed from an operator/statefunction expression, and the specific gradient class is used to convert it.
+
+3. **Fixed solution**
+
+```python
+from qiskit.circuit.library import RealAmplitudes
+from qiskit.opflow import CircuitStateFn
+from qiskit.opflow.gradients import ParamShift, FiniteDiff, LinComb
+
+ansatz = RealAmplitudes(num_qubits=1, reps=1)
+
+gradient_methods = {
+    "param_shift": ParamShift(),
+    "fin_diff": FiniteDiff(),
+    "lin_comb": LinComb(),
+}
+
+for name, grad_obj in gradient_methods.items():
+    grad = grad_obj.convert(CircuitStateFn(ansatz))
+    print(f"{name} is ok")
+```
+
+4. **Version-specific notes**
+
+- This uses the **deprecated/opflow** API, which exists in older Qiskit versions but is removed or discouraged in newer releases.
+- In newer Qiskit workflows, gradients are usually handled through **Primitives** and algorithm-specific gradient utilities rather than `qiskit.opflow`.
+- If you are on a recent Qiskit version and this import fails, the fix is not just syntactic—you may need to migrate away from `opflow` entirely.

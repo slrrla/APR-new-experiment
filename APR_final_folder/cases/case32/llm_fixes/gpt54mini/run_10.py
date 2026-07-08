@@ -1,0 +1,29 @@
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
+from qiskit import Aer, execute
+
+def apply_measurement(circ):
+    c = ClassicalRegister(len(circ.qubits))
+    meas = QuantumCircuit(c.qregs[0], c)
+    meas.barrier(circ.qubits)
+    meas.measure(circ.qubits, c)
+    qc = circ.compose(meas)
+    return qc
+
+qr = QuantumRegister(4)
+circ = QuantumCircuit(qr)
+for i in range(4):
+    for j in range(i + 1, 4):
+        circ.cx(i, j)
+
+qc = apply_measurement(circ)
+circuits = [qc for i in range(3)]
+num_shots = int(1e6)
+
+backend = Aer.get_backend('qasm_simulator')
+backend_options = {'method': 'automatic', 'max_parallel_threads': 1, 'max_parallel_experiments': 1, 'max_parallel_shots': 1}
+noiseless_qasm_result = backend.run(circuits, shots=num_shots, **backend_options).result()
+print(noiseless_qasm_result)
+
+backend_options = {'method': 'automatic', 'max_parallel_threads': 1, 'max_parallel_experiments': 3, 'max_parallel_shots': 1}
+noiseless_qasm_result = backend.run(circuits, shots=num_shots, **backend_options).result()
+print(noiseless_qasm_result)

@@ -1,0 +1,73 @@
+1. **Root cause**
+
+`QuantumCircuit.initialize()` does **not** accept the string `'+++'` as a valid state specification in Qiskit Terra 0.19.1.  
+It expects either:
+
+- a statevector-like numeric array, or
+- a label format supported by the circuit initialization logic in that version.
+
+The string `'+++'` is being interpreted as an invalid initialization target, which triggers a `QiskitError`.
+
+---
+
+2. **Reasoning**
+
+`+` is a valid **single-qubit state label** in some Qiskit contexts, but `initialize()` in this version does not reliably accept a multi-qubit label string like `'+++'` as a direct shorthand for the tensor product state \(|+\rangle^{\otimes 3}\).
+
+To prepare \(|+\rangle^{\otimes 3}\), the correct and version-stable approach is to apply a Hadamard gate to each qubit:
+
+- \(|0\rangle \xrightarrow{H} |+\rangle\)
+- Apply `H` on all 3 qubits to get \(|+\rangle^{\otimes 3}\)
+
+Also, when using `AerSimulator(method='statevector')`, the circuit should include `save_statevector()` and the statevector should be retrieved from the result object. That part is fine.
+
+---
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.providers.aer import AerSimulator
+
+sim = AerSimulator(method='statevector')
+
+# Prepare |+++> = |+> ⊗ |+> ⊗ |+>
+circ = QuantumCircuit(3)
+circ.h([0, 1, 2])
+circ.save_statevector()
+
+result = sim.run(circ).result()
+sv = result.get_statevector(circ)
+
+print(sv)
+```
+
+If you specifically want to use `initialize`, provide an explicit numeric statevector instead:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.providers.aer import AerSimulator
+import numpy as np
+
+sim = AerSimulator(method='statevector')
+
+plus = np.array([1, 1]) / np.sqrt(2)
+state = np.kron(np.kron(plus, plus), plus)
+
+circ = QuantumCircuit(3)
+circ.initialize(state, [0, 1, 2])
+circ.save_statevector()
+
+result = sim.run(circ).result()
+sv = result.get_statevector(circ)
+
+print(sv)
+```
+
+---
+
+4. **Version-specific notes**
+
+- In **Qiskit Terra 0.19.1**, `initialize('+++')` is not a safe or supported way to prepare a 3-qubit \(|+\rangle\) product state.
+- The most compatible fix across versions is to use `h()` gates for \(|+\rangle\) preparation.
+- If you later move to newer Qiskit versions, statevector retrieval APIs and backend imports may differ slightly, but the circuit preparation logic above remains valid.

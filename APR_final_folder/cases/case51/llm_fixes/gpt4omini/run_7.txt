@@ -1,0 +1,41 @@
+1. **Root cause**  
+The issue arises from the way the `MaximumLikelihoodAmplitudeEstimation` class is used. In Qiskit, `MaximumLikelihoodAmplitudeEstimation` requires the input to be structured differently compared to `AmplitudeEstimation`. Specifically, it needs the `grover_operator` and the `state_prep` to be provided correctly, and it requires a specific configuration for the number of measurements.
+
+2. **Reasoning**  
+In the provided code, the `MaximumLikelihoodAmplitudeEstimation` is instantiated without proper configuration. Unlike `AmplitudeEstimation`, which directly accepts the number of shots and the quantum instance, `MaximumLikelihoodAmplitudeEstimation` needs to be provided with a `quantum_instance` and a `grover_operator` that is correctly configured. Additionally, the `state_prep` should be handled correctly as part of the amplitude estimation process.
+
+3. **Corrected solution**  
+Here is the corrected code that properly initializes and uses `MaximumLikelihoodAmplitudeEstimation`:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.algorithms import EstimationProblem
+from qiskit.circuit.library import PhaseOracle, GroverOperator
+from qiskit.algorithms import AmplitudeEstimation, MaximumLikelihoodAmplitudeEstimation
+from qiskit.providers.aer import QasmSimulator
+
+backend = QasmSimulator()
+n = 3
+
+# create state preparation operator
+state_prep = QuantumCircuit(n)
+state_prep.h(range(n))
+
+# create Grover operator from problem file
+oracle = PhaseOracle.from_dimacs_file("examples/3sat.dimacs")
+grover_op = GroverOperator(oracle)
+problem = EstimationProblem(state_prep, [*range(n)], grover_operator=grover_op)
+
+# Correct result
+estimator = AmplitudeEstimation(7, quantum_instance=backend)
+result = estimator.estimate(problem)
+print(result.estimation)
+
+# Corrected usage for MaximumLikelihoodAmplitudeEstimation
+estimator_ml = MaximumLikelihoodAmplitudeEstimation(quantum_instance=backend)
+result_ml = estimator_ml.estimate(problem)
+print(result_ml.estimation)
+```
+
+4. **Version-specific notes if relevant**  
+In Qiskit Terra version 0.18.3, there may be specific requirements for the configurations and the way estimators are set up. Be sure to check the latest documentation for any changes in the API and functionalities related to amplitude estimation methods, as this could affect how these classes are initialized or used in future versions.

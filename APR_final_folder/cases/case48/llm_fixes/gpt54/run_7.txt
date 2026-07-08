@@ -1,0 +1,86 @@
+1. **Root cause**
+
+This code mixes multiple incompatible Qiskit APIs and backend types:
+
+- `schedule` import/use is outdated for modern Qiskit.
+- `qiskit.test.mock` fake backends are deprecated/removed in newer versions.
+- `qiskit.ignis` is deprecated/removed.
+- `PulseSimulator` / `PulseSystemModel` are Aer pulse APIs that are not available in many current Qiskit/Aer installations.
+- Most importantly, `build_schedule(circ, backend, ...)` is being applied directly to an unscheduled circuit on a fake backend in a way that depends on legacy pulse scheduling support. This commonly fails because the backend/instruction schedule map / pulse configuration path is no longer compatible with the current package versions.
+
+2. **Reasoning**
+
+The buggy code assumes an older Qiskit stack where all of the following were simultaneously valid:
+
+- fake backends under `qiskit.test.mock`
+- pulse scheduling via `schedule(...)`
+- Aer pulse simulation via `qiskit.providers.aer.PulseSimulator`
+- pulse system extraction via `PulseSystemModel.from_backend(...)`
+- Ignis calibration imports
+
+That stack has changed significantly across Qiskit versions. In current versions:
+
+- fake backends moved to `qiskit_ibm_runtime.fake_provider`
+- pulse builder/scheduling APIs changed
+- Ignis has been retired
+- Aer pulse simulation classes may be absent or removed depending on version
+- direct pulse scheduling from a circuit is no longer a stable path for general usage
+
+If your goal is simply to run the circuit, the robust fix is to use a circuit simulator/backend path instead of pulse simulation. If your goal is specifically pulse-level simulation, you need to pin to an older compatible Qiskit/Aer stack and use the legacy APIs consistently.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import AerSimulator
+
+# Build the circuit
+circ = QuantumCircuit(2, 2)
+circ.x(0)
+circ.x(0)
+circ.x(1)
+circ.measure([0, 1], [0, 1])
+
+# Use a circuit simulator instead of legacy pulse simulation APIs
+backend = AerSimulator()
+
+# Transpile for the backend
+tcirc = transpile(circ, backend)
+
+# Run
+result = backend.run(tcirc, shots=1024).result()
+counts = result.get_counts()
+
+print("Counts:", counts)
+```
+
+If you specifically want to inspect a scheduled circuit on a backend that supports it, use a modern fake backend and transpilation first:
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_ibm_runtime.fake_provider import FakeAlmadenV2
+
+backend = FakeAlmadenV2()
+
+circ = QuantumCircuit(2, 2)
+circ.x(0)
+circ.x(0)
+circ.x(1)
+circ.measure([0, 1], [0, 1])
+
+tcirc = transpile(circ, backend)
+print(tcirc)
+```
+
+4. **Version-specific notes**
+
+- **`qiskit.test.mock`**: deprecated/removed. Use `qiskit_ibm_runtime.fake_provider`.
+- **`qiskit.ignis`**: retired. Do not import from Ignis in current Qiskit.
+- **`schedule` / pulse scheduling**: legacy code using `from qiskit import schedule` is version-sensitive and often broken on current releases.
+- **`PulseSimulator` / `PulseSystemModel`**: available only in older Aer versions; not portable to modern environments.
+- If you truly need pulse-level simulation, you must use a Qiskit/Aer version set that still supports:
+  - `qiskit.providers.aer.PulseSimulator`
+  - `qiskit.providers.aer.pulse.PulseSystemModel`
+  - legacy fake backends and pulse scheduling APIs
+
+For most current environments, replacing the pulse path with `AerSimulator` is the correct fix.

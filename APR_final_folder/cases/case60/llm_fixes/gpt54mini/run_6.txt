@@ -1,0 +1,41 @@
+1. **Root cause**
+
+- The code uses the wrong gate method name: `cnot` is not the standard Qiskit API for `QuantumCircuit` in modern versions; use `cx`.
+- The transpilation call is also incomplete/incorrect for current Qiskit versions: the argument is typically `coupling_map=...`, but to get a routed circuit with a meaningful final layout you usually need a valid backend target or explicit basis/routing settings. With a simple coupling map and no routing constraints, the final layout may remain `None` depending on Qiskit version and pass manager behavior.
+
+2. **Reasoning**
+
+- `QuantumCircuit.cnot(...)` is deprecated/unsupported in many Qiskit releases. The correct controlled-NOT gate method is `cx(control, target)`.
+- `final_layout` is populated only when the transpiler performs a layout/routing transformation that produces a nontrivial qubit placement result. If the circuit is already compatible or the transpilation configuration does not force a final layout, `c2.layout.final_layout` can be `None`.
+- In your example, the circuit has a single `CX(0, 2)` and the coupling map only allows edges `0-1` and `1-2`, so routing is required. To reliably see a final layout, you should specify a routing method or ensure the transpiler is configured to produce one.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit.transpiler import CouplingMap
+
+# Build the circuit
+c1 = QuantumCircuit(3)
+c1.cx(0, 2)
+
+# Define hardware connectivity
+coupling_map = CouplingMap([[0, 1], [1, 2]])
+
+# Transpile with explicit routing so a final layout is produced
+c2 = transpile(
+    c1,
+    coupling_map=coupling_map,
+    routing_method="sabre",
+    optimization_level=1,
+)
+
+print(c2.layout.final_layout is None)  # Typically False when routing occurs
+print(c2)
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, `QuantumCircuit.cx` is the correct method; `cnot` may fail or be unavailable.
+- The exact behavior of `layout.final_layout` can vary across Qiskit versions and transpiler settings.
+- If you are using a recent Qiskit release, you may also need to specify `basis_gates` or a backend/target for more deterministic transpilation behavior.

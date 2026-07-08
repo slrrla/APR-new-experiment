@@ -1,0 +1,66 @@
+1. **Root cause**
+
+`result_sim.get_counts(circuit)` is the likely bug source. After transpilation, the executed circuit is not necessarily identical to the original `circuit` object, and in some Qiskit/Aer versions this can cause lookup issues or inconsistent behavior. The safer pattern is to either:
+
+- call `result.get_counts()` directly when only one circuit was run, or
+- pass the transpiled circuit object actually submitted to the backend.
+
+2. **Reasoning**
+
+Your circuit construction is valid:
+
+- `h(0)` and `h(1)` create superposition on both qubits.
+- `cx(0,1)` entangles them into a Bell-like state after the two Hadamards.
+- `measure_all()` adds classical bits and measurements correctly.
+
+The simulation flow is also mostly correct:
+
+- create backend
+- transpile for backend
+- run with shots
+- get result
+
+The subtle issue is that `get_counts(circuit)` uses the circuit as a key/reference to retrieve experiment data from the result object. Since you actually ran `transpile(circuit, backend)`, the result is associated with the transpiled circuit, not necessarily the original one.
+
+Also, `from qiskit import *` is not recommended; explicit imports are more robust across versions.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import QasmSimulator
+
+# Build circuit
+circuit = QuantumCircuit(2, 2)
+circuit.h(0)
+circuit.h(1)
+circuit.cx(0, 1)
+circuit.measure([0, 1], [0, 1])
+
+# Backend
+backend = QasmSimulator()
+
+# Transpile and run
+compiled_circuit = transpile(circuit, backend)
+job = backend.run(compiled_circuit, shots=1024)
+result = job.result()
+
+# Safer: only one circuit was run
+counts = result.get_counts()
+
+print(counts)
+print(circuit)
+```
+
+4. **Version-specific notes**
+
+- **Qiskit Aer**: `from qiskit_aer import QasmSimulator` is correct for modern setups where Aer is installed as a separate package.
+- **Older Qiskit versions**: you may see `from qiskit.providers.aer import QasmSimulator` instead.
+- **Result handling**:
+  - `result.get_counts()` is the simplest and most version-tolerant when a single circuit is executed.
+  - If you want to specify the circuit explicitly, use:
+    ```python
+    counts = result.get_counts(compiled_circuit)
+    ```
+    not the original `circuit`.
+- **Imports**: avoid `from qiskit import *`; explicit imports reduce compatibility issues.

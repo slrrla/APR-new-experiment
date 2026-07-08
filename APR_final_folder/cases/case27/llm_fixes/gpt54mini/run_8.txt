@@ -1,0 +1,78 @@
+1. **Root cause**
+
+The inverse QFT implementation uses `circuit.cp(...)` with **integer indices** (`j`, `i`) instead of **qubit objects** (`qin[j]`, `qin[i]`).  
+This makes the controlled-phase gates target invalid operands and breaks the circuit.
+
+There is also a secondary issue: for `AerSimulator`, it is safer to transpile the circuit before execution, especially when using newer Qiskit versions.
+
+---
+
+2. **Reasoning**
+
+In Qiskit, gate methods like `cp` expect qubit arguments, not register indices.  
+This line is wrong:
+
+```python
+circuit.cp(-pi / pow(2, j - i), j, i)
+```
+
+Here `j` and `i` are plain integers, but the method needs actual qubits such as `qin[j]` and `qin[i]`.
+
+The rest of the IQFT logic is structurally fine:
+- swap qubits to reverse order
+- apply Hadamards
+- apply inverse controlled-phase rotations
+
+The circuit should also be transpiled for the simulator backend to ensure compatibility and proper gate decomposition.
+
+---
+
+3. **Fixed solution**
+
+```python
+from math import pi, pow
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, transpile
+from qiskit_aer import AerSimulator
+
+def IQFT(circuit, qin, n):
+    # Reverse qubit order
+    for i in range(n // 2):
+        circuit.swap(qin[i], qin[n - 1 - i])
+
+    # Apply inverse QFT
+    for i in range(n):
+        circuit.h(qin[i])
+        for j in range(i + 1, n):
+            circuit.cp(-pi / pow(2, j - i), qin[j], qin[i])
+
+n = 3
+qin = QuantumRegister(n, "q")
+cr = ClassicalRegister(n, "c")
+circuit = QuantumCircuit(qin, cr, name="Inverse_Quantum_Fourier_Transform")
+
+# Example state preparation
+circuit.h(qin)
+circuit.z(qin[2])
+circuit.s(qin[1])
+circuit.z(qin[0])
+circuit.t(qin[0])
+
+IQFT(circuit, qin, n)
+circuit.measure(qin, cr)
+
+backend = AerSimulator()
+tqc = transpile(circuit, backend)
+result = backend.run(tqc, shots=500).result()
+
+counts = result.get_counts()
+print(counts)
+```
+
+---
+
+4. **Version-specific notes**
+
+- In modern Qiskit, use `qiskit_aer.AerSimulator` instead of deprecated `BasicAer`.
+- `execute(...)` is often avoided in newer workflows; `transpile(...)` + `backend.run(...)` is the preferred pattern.
+- `get_counts()` can usually be called without passing the circuit when using the current result object, though `get_counts(circuit)` may still work in some versions.
+- If you are using an older Qiskit release, some APIs may differ slightly, but the core bug remains the same: **use qubit objects in `cp`, not integer indices**.

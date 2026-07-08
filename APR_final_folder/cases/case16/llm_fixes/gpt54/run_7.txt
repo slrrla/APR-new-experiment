@@ -1,0 +1,83 @@
+1. Root cause
+
+`save_statevector()` is added after `measure()`, so the simulator saves the post-measurement state, not the GHZ superposition state. Also, `get_statevector(0)` is not the robust retrieval pattern for modern Aer results; it should reference the circuit or saved data explicitly.
+
+2. Reasoning
+
+A GHZ circuit creates the state:
+
+\[
+\frac{1}{\sqrt{2}} (|00000\rangle + |11111\rangle)
+\]
+
+But once you measure all qubits, the quantum state collapses to a classical basis state, so saving the statevector after measurement is conceptually wrong if your goal is to inspect the GHZ statevector.
+
+In Qiskit Aer, `save_statevector()` inserts an instruction telling the simulator when to snapshot the state. If placed after measurement, the saved state corresponds to the collapsed state after measurement operations.
+
+There are two clean fixes:
+
+- Save the statevector before measurement, or
+- Use a separate circuit for statevector simulation and another for measurement/counts
+
+The second approach is clearer and avoids mixing incompatible goals in one circuit.
+
+3. Corrected solution
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, transpile
+from qiskit_aer import AerSimulator
+
+# Build GHZ state circuit
+qr = QuantumRegister(5, 'qr')
+cr = ClassicalRegister(5, 'cr')
+
+# Circuit for statevector inspection
+ghz_sv = QuantumCircuit(qr, name='ghz_statevector')
+ghz_sv.h(qr[0])
+ghz_sv.cx(qr[0], qr[1])
+ghz_sv.cx(qr[1], qr[2])
+ghz_sv.cx(qr[2], qr[3])
+ghz_sv.cx(qr[3], qr[4])
+ghz_sv.save_statevector()
+
+# Simulate statevector
+sv_backend = AerSimulator(method='statevector')
+t_sv = transpile(ghz_sv, sv_backend)
+sv_result = sv_backend.run(t_sv).result()
+statevector = sv_result.get_statevector(ghz_sv)
+
+print("Statevector:")
+print(statevector)
+
+# Separate circuit for measurement
+ghz_meas = QuantumCircuit(qr, cr, name='ghz_measure')
+ghz_meas.h(qr[0])
+ghz_meas.cx(qr[0], qr[1])
+ghz_meas.cx(qr[1], qr[2])
+ghz_meas.cx(qr[2], qr[3])
+ghz_meas.cx(qr[3], qr[4])
+ghz_meas.barrier(qr)
+ghz_meas.measure(qr, cr)
+
+# Simulate measurement counts
+qasm_backend = AerSimulator()
+t_meas = transpile(ghz_meas, qasm_backend)
+meas_result = qasm_backend.run(t_meas, shots=1024).result()
+counts = meas_result.get_counts(ghz_meas)
+
+print("\nMeasurement counts:")
+print(counts)
+
+# Optional: draw the measured circuit
+print("\nMeasured circuit:")
+print(ghz_meas.draw())
+```
+
+4. Version-specific notes
+
+- `BasicAer` and `execute(...)` usage is older style and may not be available or preferred in newer Qiskit versions.
+- In modern Qiskit/Aer:
+  - use `qiskit_aer.AerSimulator`
+  - use `transpile(...)` plus `backend.run(...)`
+- `save_statevector()` is required with `AerSimulator` when retrieving statevectors from simulation results.
+- `result.get_statevector(circuit)` is safer than `get_statevector(0)` because it avoids ambiguity across jobs/experiments.

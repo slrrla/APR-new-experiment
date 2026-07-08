@@ -1,0 +1,46 @@
+1. **Root cause**
+
+You are running a circuit with **measurements** on the **`statevector_simulator`** and then calling **`get_counts`**. A statevector backend is intended to return a quantum state, not shot-based measurement counts. `get_counts` is only valid when the backend produces sampled measurement results, such as a **qasm/sampler-style simulator**.
+
+2. **Reasoning**
+
+- `qc.measure([0,1], [0,1])` makes this a sampled measurement circuit.
+- `backend = Aer.get_backend('statevector_simulator')` selects a backend meant for statevector output.
+- `backend.run(qc, shots=100)` may accept `shots`, but a statevector simulator does not fundamentally produce count histograms in the same way a shot-based backend does.
+- Therefore, `result.get_counts(qc)` is incompatible with the chosen backend.
+
+Also:
+- `qc = QuantumCircuit(2, 2)` is duplicated unnecessarily.
+- If your goal is Bell-state measurement statistics, use `qasm_simulator`.
+- If your goal is the final quantum state, remove measurements and use `get_statevector()`.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import Aer
+
+if __name__ == "__main__":
+    # Use a shot-based simulator for measurement counts
+    backend = Aer.get_backend("qasm_simulator")
+
+    qc = QuantumCircuit(2, 2)
+    qc.h(0)
+    qc.cx(0, 1)
+    qc.measure([0, 1], [0, 1])
+
+    result = backend.run(qc, shots=100).result()
+    counts = result.get_counts(qc)
+
+    print(counts)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit/Aer setups, `backend.run(...)` is preferred over older `execute(...)` usage.
+- If you specifically want a **statevector**, use:
+  - `Aer.get_backend("statevector_simulator")`
+  - remove `measure(...)`
+  - call `result.get_statevector(qc)`
+- Backend naming can vary slightly by version, but `qasm_simulator` and `statevector_simulator` are the standard Aer backend names in most releases.
+- Avoid `from qiskit import *`; importing only needed symbols is more robust across versions.

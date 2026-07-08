@@ -1,0 +1,47 @@
+1. **Root cause**
+
+The circuit is using `save_statevector()` multiple times, but the result is fetched with `get_statevector()`, which only returns a single statevector and does not match the saved snapshots. Also, `save_statevector` is not imported from the correct module in modern Qiskit versions, and the circuit is being executed without explicitly enabling statevector snapshot behavior in the Aer simulator workflow.
+
+2. **Reasoning**
+
+- `save_statevector()` stores labeled snapshots in the result data.
+- `result().get_statevector()` is meant for a single final statevector, not multiple saved snapshots.
+- With multiple saves, you should retrieve them from the result data using the snapshot labels.
+- In recent Qiskit/Aer versions, the preferred import is from `qiskit_aer`, not `qiskit.providers.aer.library`.
+- Since statevector saving is a simulator snapshot feature, using `AerSimulator` directly is the modern and reliable approach.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import AerSimulator
+
+# Build circuit
+qc = QuantumCircuit(2)
+qc.save_statevector(label="initial")
+qc.h(0)
+qc.save_statevector(label="after_h")
+qc.cx(0, 1)
+qc.save_statevector(label="after_cx")
+
+# Run on Aer simulator
+backend = AerSimulator(method="statevector")
+qc_t = transpile(qc, backend)
+result = backend.run(qc_t, shots=1024).result()
+
+# Retrieve saved statevectors
+data = result.data(0)
+initial = data["initial"]
+after_h = data["after_h"]
+after_cx = data["after_cx"]
+
+print("Initial:", initial)
+print("After H:", after_h)
+print("After CX:", after_cx)
+```
+
+4. **Version-specific notes**
+
+- In older Qiskit versions, `execute()` and `qiskit.providers.aer` were commonly used; in newer versions, `AerSimulator` from `qiskit_aer` is preferred.
+- `save_statevector()` returns snapshot data only on Aer simulators, not on hardware backends.
+- If you want only the final statevector, you can omit intermediate saves and use `result.get_statevector(qc_t)` or `result.data(0)["statevector"]` depending on the Aer/Qiskit version.

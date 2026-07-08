@@ -1,0 +1,63 @@
+1. **Root cause**
+
+`QuantumCircuit.cx()` and `QuantumCircuit.ccx()` do not accept the keyword arguments `label` and `ctrl_state` in that direct shorthand form. These convenience methods only support their standard positional qubit arguments. If you want a labeled controlled gate or an open-control variant, you must explicitly create the gate object and append it.
+
+2. **Reasoning**
+
+In Qiskit, methods like:
+
+- `qc.cx(control, target)`
+- `qc.ccx(control1, control2, target)`
+
+are convenience wrappers for standard built-in gates. They are not general constructors for customized gate instances.
+
+The buggy lines try to do this:
+
+```python
+qc.cx(0, 1, label='Label', ctrl_state=0)
+qc.ccx(0, 1, 2, label='Label', ctrl_state=1)
+```
+
+Problems:
+
+- `cx` does not take `label=...`
+- `cx` does not take `ctrl_state=...`
+- `ccx` does not take `label=...`
+- `ccx` does not take `ctrl_state=...`
+
+To customize these gates, construct the appropriate gate objects first:
+
+- `CXGate(ctrl_state=...)`
+- `CCXGate(ctrl_state=...)`
+
+Then optionally set `.label`, and append them with `qc.append(...)`.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import CXGate, CCXGate
+
+qc = QuantumCircuit(3)
+
+# Customized CX with open control (ctrl_state=0) and label
+cx_gate = CXGate(ctrl_state=0)
+cx_gate.label = "Label"
+qc.append(cx_gate, [0, 1])
+
+# Customized CCX with ctrl_state=1 and label
+# For a 2-control gate, ctrl_state should be interpreted as a bitstring/integer
+# over both control qubits. If you intend only the first control pattern,
+# use the appropriate 2-bit value explicitly.
+ccx_gate = CCXGate(ctrl_state='01')
+ccx_gate.label = "Label"
+qc.append(ccx_gate, [0, 1, 2])
+
+print(qc)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, custom `ctrl_state` handling is done through gate objects such as `CXGate` and `CCXGate`, not through `QuantumCircuit.cx()` / `ccx()` keyword arguments.
+- For multi-control gates, `ctrl_state` applies to **all control qubits**. For `CCXGate`, there are 2 controls, so values like `'00'`, `'01'`, `'10'`, `'11'` or equivalent integers are the correct form.
+- Using `ctrl_state=1` on a 2-control gate can be ambiguous in intent; prefer explicit bitstrings like `'01'` for clarity.

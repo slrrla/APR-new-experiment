@@ -1,0 +1,56 @@
+1. **Root cause**
+
+`qc.control(4, ctrl_state=0)` is invalid in this context.
+
+- `QuantumCircuit.control(...)` creates a **controlled version of an entire circuit** and returns a **new circuit/instruction**.
+- It does **not** mean “make the previously added `ry` gate controlled in-place”.
+- Also, `ctrl_state=0` is not the right form here for a 4-control operation; control states are specified as a bitstring or integer matching the number of control qubits.
+
+2. **Reasoning**
+
+Your circuit has 5 qubits and applies:
+
+```python
+qc.ry(theta1, 4)
+```
+
+This places a single-qubit `RY` on qubit 4.
+
+Then:
+
+```python
+qc.control(4, ctrl_state=0)
+```
+
+attempts to convert the **whole circuit** into a controlled circuit with 4 controls. That method returns a new controlled circuit object; it does not modify `qc` in-place. So this call is semantically wrong for the apparent intent.
+
+If the goal is a 4-controlled `RY` on target qubit 4 with qubits 0–3 as controls, use a multi-controlled `RY` gate directly, e.g. `mcry(...)`.
+
+For an “open-control” configuration (control on `|0⟩`), Qiskit expects the control state to represent all control bits. With 4 controls, all-zero control is `"0000"` (or integer `0`, depending on API/version), not just a single-bit notion.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit import Parameter
+
+theta1 = Parameter("θ1")
+
+qc = QuantumCircuit(5)
+
+# Apply a 4-controlled RY to target qubit 4, controlled by qubits 0,1,2,3.
+# ctrl_state='0000' means all controls are open-controls on |0>.
+qc.mcry(theta1, [0, 1, 2, 3], 4, ctrl_state="0000")
+
+qc.draw("mpl")
+```
+
+4. **Version-specific notes if relevant**
+
+- In Qiskit, `QuantumCircuit.control()` is for creating a controlled version of an entire circuit/instruction, not retroactively controlling an already-appended gate.
+- `mcry(...)` is the appropriate API for a multi-controlled `RY`.
+- Depending on Qiskit version, `ctrl_state` may accept:
+  - a bitstring such as `"0000"` or
+  - an integer such as `0`
+  
+  Using the explicit bitstring is often clearer and avoids ambiguity.

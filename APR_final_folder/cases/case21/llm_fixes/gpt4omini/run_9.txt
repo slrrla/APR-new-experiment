@@ -1,0 +1,44 @@
+1. **Root cause**  
+The root cause of the bug lies in the order of measurements and the use of the `qc.measure(2, 2)` statement, which is placed after the `execute` call. In quantum circuits, measurements collapse the quantum state, and once a qubit is measured, its state cannot be changed. Additionally, `qc.measure(2, 2)` should be called before executing the circuit to ensure that the measurement is included in the execution.
+
+2. **Reasoning**  
+In the provided code, the measurement of qubit 2 is attempted after the circuit has already been executed. This means that the quantum state of the qubits has already collapsed, and any subsequent measurements will not reflect the intended quantum state. Furthermore, the measurement results are printed before the measurement of qubit 2 is included in the circuit, which leads to incorrect results.
+
+3. **Corrected solution**  
+Here is the corrected version of the code that places the measurement of qubit 2 before executing the circuit and ensures proper measurement of all qubits:
+
+```python
+from qiskit import *
+
+qc = QuantumCircuit(3, 3)
+
+qc.x(0)  # Prepare the initial state |1> for qubit 0
+qc.barrier()
+
+qc.h(1)  # Prepare qubit 1 in superposition
+qc.cx(1, 2)  # Create entanglement between qubits 1 and 2
+qc.barrier()
+
+# Apply the teleportation protocol.
+qc.cx(0, 1)  # CNOT from qubit 0 to qubit 1
+qc.h(0)  # Hadamard on qubit 0
+qc.barrier()
+
+# Measure qubits 0 and 1
+qc.measure(0, 0)
+qc.measure(1, 1)
+
+# Based on measurements, apply corrections to qubit 2
+qc.cx(1, 2)
+qc.cz(0, 2)
+qc.measure(2, 2)  # Measure qubit 2 after applying corrections
+
+backend = Aer.get_backend('qasm_simulator')
+job = execute(qc, backend, shots=1, memory=True).result()
+result = job.get_memory()[0]
+print(result)  # Print the result of the measurement
+qc.draw()
+```
+
+4. **Version-specific notes if relevant**  
+This code is compatible with Qiskit versions up to and including October 2023. Ensure that you are using a version that supports the `Aer` simulator and the `QuantumCircuit` class. If using an older version, ensure that the method signatures and features used in the code are supported.

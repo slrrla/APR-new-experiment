@@ -1,0 +1,33 @@
+1. **Root cause**  
+The `append` method is being incorrectly used with the controlled phase gate. The `cu` gate created in the `CPhase` function returns a controlled gate with the wrong number of qubits, and the application of the controlled gate to multiple qubits isn't being correctly specified.
+
+2. **Reasoning**  
+In the original code, the controlled phase gate (`cu`) is created as a controlled gate but is being appended to the quantum circuit with an incorrect qubit specification. The `qc.append(cu, [j, 3])` line expects `cu` to be a gate that operates on `j` and a control qubit, but since `cu` is defined as a controlled gate with a control qubit and a target qubit, it should be applied to a different set of qubits. Additionally, the `QuantumCircuit` constructor's name parameter is not necessary when creating gates.
+
+3. **Fixed solution**  
+Here's the corrected code:
+
+```python
+import math
+from qiskit import QuantumCircuit
+
+def CPhase(angle, exponent):
+    qc = QuantumCircuit(1)
+    qc.p(angle * exponent, 0)
+    phase_gate = qc.to_gate().control(1)
+    phase_gate.name = f"controlled_phase_{angle}_{exponent}"
+
+    return phase_gate
+
+qc = QuantumCircuit(4)
+repetition = 1
+for j in range(3):
+    cu = CPhase(2 * math.pi * (1 / 8), repetition)
+    qc.append(cu, [j, 3])  # Apply controlled phase gate from qubit j to qubit 3
+    repetition *= 2
+
+qc.qasm(filename="qpe.qasm")
+```
+
+4. **Version-specific notes if relevant**  
+This code is compatible with Qiskit Terra version 0.19.0, but please ensure that other dependencies in your environment are also up to date for the best performance. In newer versions of Qiskit, you might want to consider using `QuantumCircuit.control` directly for improved clarity and functionality.

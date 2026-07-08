@@ -1,0 +1,29 @@
+1. **Root cause**  
+The issue arises from the way the `QuantumCircuit` is created with a `global_phase` parameter. In Qiskit, `global_phase` is not a parameter that can be assigned using `Parameter`. Instead, it should be handled differently when creating a gate. Additionally, the `Operator` class expects a `QuantumCircuit` that has been correctly parameterized.
+
+2. **Reasoning**  
+The `QuantumCircuit` constructor does not accept a `global_phase` parameter directly in the way it is used here. The `global_phase` should be set after the circuit has been constructed if needed or managed through gate operations. The `assign_parameters` method is used correctly, but it should be applied to a properly defined circuit without a faulty `global_phase`.
+
+3. **Corrected solution**  
+```python
+import math
+from qiskit.circuit import Parameter, QuantumCircuit
+from qiskit.quantum_info import Operator
+
+# Define the parameter
+x = Parameter("x")
+
+# Create a base circuit
+base = QuantumCircuit(1)
+
+# Create a custom gate with a parameterized rotation
+base.ry(x, 0)  # Using ry gate, as it can incorporate the parameter
+
+# Create the operator with a specific parameter value
+custom_operator = Operator(base.assign_parameters({x: math.pi}))
+
+# Now custom_operator can be used as needed
+```
+
+4. **Version-specific notes if relevant**  
+This solution is compatible with Qiskit 0.23.0 and later, where parameterized gates such as `ry` are well-supported and assigning parameters directly to circuits is handled more intuitively. Ensure that you have the latest version of Qiskit to avoid compatibility issues.

@@ -1,0 +1,50 @@
+1. **Root cause**
+
+`outer_level.control()` is being applied to a `QuantumCircuit` that contains another appended `QuantumCircuit` (`inner_level`) which has not been converted into an instruction/gate form suitable for controlled composition. In this nested form, Qiskit can fail when trying to build a controlled version of `outer_level`.
+
+2. **Reasoning**
+
+In Qiskit, `append()` on a circuit expects an `Instruction`/`Gate`-like object. While circuits can often be appended directly via implicit conversion, creating a **controlled** version of a circuit is more strict, especially for nested subcircuits.
+
+Here:
+- `inner_level` is a `QuantumCircuit`
+- it is appended into `outer_level`
+- then `outer_level.control()` is requested
+
+This can break because the outer circuit contains a nested circuit object rather than a fully materialized gate/instruction definition. The robust fix is to explicitly convert subcircuits to gates before nesting and before calling `.control()`.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+
+# Main circuit: 1 control qubit + 2 target qubits
+qc = QuantumCircuit(3)
+
+# Build inner subcircuit and convert it to a gate
+inner_level = QuantumCircuit(2, name='inner')
+inner_level.x(0)
+inner_gate = inner_level.to_gate()
+
+# Build outer subcircuit and append the inner gate
+outer_level = QuantumCircuit(2, name='outer')
+outer_level.append(inner_gate, [0, 1])
+
+# Convert outer subcircuit to a gate, then make it controlled
+outer_gate = outer_level.to_gate()
+controlled_outer = outer_gate.control(1)
+
+# Apply controlled outer gate to qc
+# control = qubit 0, targets = qubits 1 and 2
+qc.append(controlled_outer, [0, 1, 2])
+
+print(qc.draw())
+```
+
+4. **Version-specific notes**
+
+- In many Qiskit versions, explicitly using `.to_gate()` or `.to_instruction()` is the safest approach when:
+  - nesting subcircuits
+  - creating controlled versions of composite operations
+- Some older/newer versions may behave differently with implicit circuit conversion in `append()`, but explicit conversion avoids ambiguity and is the recommended pattern.
+- If the subcircuit contains operations that are not unitary, `.to_gate()` may fail; in such cases `.to_instruction()` may be needed, though controlled versions generally require unitary gate semantics.

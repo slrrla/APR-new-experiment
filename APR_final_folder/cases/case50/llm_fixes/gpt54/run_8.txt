@@ -1,0 +1,96 @@
+1. Root cause
+
+`DynamicalDecoupling` is being applied to a circuit that contains idle periods on qubits which are not valid targets for the chosen DD sequence under the backend timing/alignment constraints. In this circuit, adding `h(0)` changes the scheduled idle windows so the pass tries to insert the `[X, X]` sequence into delays that cannot accommodate it, which raises a `TranspilerError`.
+
+There are also API/version issues in the snippet:
+
+- `execute`/`IBMQ` usage is legacy.
+- `spacing=[]` is invalid for a 2-pulse DD sequence.
+- You already transpiled with `scheduling_method="alap"` and then schedule again with `ALAPSchedule`, which is redundant and can make debugging harder.
+
+2. Reasoning
+
+For Terra 0.18.x, `DynamicalDecoupling` works by:
+
+- taking a scheduled circuit,
+- finding idle intervals,
+- inserting the specified pulse-equivalent gate sequence into those intervals.
+
+This only works if:
+
+- the circuit is properly scheduled,
+- the backend durations are available,
+- the idle interval is long enough,
+- the inserted delays satisfy backend timing constraints.
+
+Why `h(0)` triggers the failure:
+- Without `h(0)`, the timing layout may leave only idle windows that are either skipped or valid.
+- With `h(0)`, the relative timing of operations changes, producing a different idle interval on one or more qubits.
+- The pass then attempts DD insertion into one of those intervals, but the interval length/alignment is incompatible with the `[X, X]` sequence for that backend.
+
+Additional problems in the code:
+- `spacing=[]` should not be passed. For a length-2 sequence, spacing must either be omitted (`None`, letting Qiskit choose balanced spacing) or explicitly provided with the correct number of segments.
+- Running `transpile(..., scheduling_method="alap")` and then `ALAPSchedule` again is unnecessary. Use one scheduling path.
+- On newer Qiskit versions, `IBMQ` and `execute` are deprecated/removed.
+
+3. Corrected solution
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit.transpiler import PassManager, InstructionDurations
+from qiskit.transpiler.passes import ALAPSchedule, DynamicalDecoupling
+from qiskit.circuit.library import XGate
+from qiskit.providers.ibmq import IBMQ
+
+# Load backend
+IBMQ.load_account()
+provider = IBMQ.get_provider(hub='ibm-q-internal', group='performance', project='demos')
+backend = provider.get_backend('ibmq_mumbai')
+
+# Build circuit
+circ = QuantumCircuit(4, 4)
+circ.cx(0, 1)
+circ.cx(2, 3)
+circ.h(0)
+circ.cx(1, 2)
+circ.measure(range(4), range(4))
+
+# First transpile to backend basis/coupling map, but do NOT schedule here
+circ_t = transpile(circ, backend=backend)
+
+# Backend timing data
+durations = InstructionDurations.from_backend(backend)
+
+# Use a valid DD sequence and let Qiskit choose spacing automatically
+dd_sequence = [XGate(), XGate()]
+
+# Schedule + DD insertion
+pm = PassManager([
+    ALAPSchedule(durations),
+    DynamicalDecoupling(
+        durations=durations,
+        dd_sequence=dd_sequence,
+        qubits=None,
+        spacing=None,   # let the pass compute valid spacing
+    ),
+])
+
+circ_dd = pm.run(circ_t)
+
+# Submit directly via backend.run for this Terra-era workflow
+job = backend.run(circ_dd, shots=10)
+result = job.result()
+print(result.get_counts())
+```
+
+4. Version-specific notes if relevant
+
+- For Terra 0.18.3, the above pattern is the safe one:
+  - transpile first,
+  - schedule once with `ALAPSchedule`,
+  - then apply `DynamicalDecoupling`.
+- Do not pass `spacing=[]`; use `None` unless you are explicitly providing a valid spacing vector.
+- `execute` and `IBMQ` are legacy APIs. In modern Qiskit:
+  - use `QiskitRuntimeService` instead of `IBMQ`,
+  - use `backend.run(...)` or primitives instead of `execute`.
+- If DD still fails on a specific backend/circuit, restrict `qubits` to only those with sufficiently long idle windows, or simplify the DD sequence.

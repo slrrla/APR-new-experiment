@@ -1,0 +1,70 @@
+1. **Root cause**
+
+The circuit is being run on the **statevector simulator after measurement has been added**.  
+That is problematic because measurement collapses the quantum state and, in Qiskit Aer, a statevector is generally only meaningful for the **unmeasured** circuit. In addition, `get_statevector()` may fail or return unexpected results when the circuit contains measurements and classical bits.
+
+There is also a conceptual issue: the code assumes the measured circuit can be used both for statevector extraction and sampling without separation.
+
+---
+
+2. **Reasoning**
+
+- `circuit.measure(bit_lst, bit_lst)` inserts measurements into the same circuit.
+- `statevector_simulator` is intended for **pure quantum evolution**, not post-measurement circuits.
+- The correct workflow is:
+  - build a **unitary quantum circuit** for statevector simulation,
+  - make a **measured copy** of that circuit for qasm/counts simulation.
+- For this specific circuit:
+  - `x(0)` and `x(1)` prepare `|110⟩`
+  - `ccx(0,1,2)` flips qubit 2, producing `|111⟩`
+  - so the ideal final statevector is `|111⟩`
+  - and the measurement result should be `{'111': 1024}` (or similar, depending on shots)
+
+---
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import Aer
+from qiskit.visualization import plot_histogram
+
+# Build the unitary circuit first (no measurements)
+qc = QuantumCircuit(3, 3)
+qc.x(0)
+qc.x(1)
+qc.ccx(0, 1, 2)
+
+# Statevector simulation should use the circuit without measurements
+sv_backend = Aer.get_backend('statevector_simulator')
+statevector = sv_backend.run(qc).result().get_statevector()
+print(statevector)
+
+# Create a separate measured circuit for sampling
+qc_meas = qc.copy()
+qc_meas.barrier()
+qc_meas.measure([0, 1, 2], [0, 1, 2])
+
+qasm_backend = Aer.get_backend('qasm_simulator')
+result = qasm_backend.run(qc_meas, shots=1024).result()
+counts1 = result.get_counts()
+print(counts1)
+
+with open('result.txt', 'a') as f:
+    print(f'111 - {statevector} - {counts1}', file=f)
+
+plot_histogram([counts1], legend=['Simulator'])
+```
+
+---
+
+4. **Version-specific notes**
+
+- In modern Qiskit/Aer versions, prefer `Aer.get_backend(...)` with `backend.run(circuit)` over older `assemble()`/`execute()` patterns.
+- If `get_statevector()` raises an issue in your environment, use:
+  ```python
+  result = sv_backend.run(qc).result()
+  statevector = result.get_statevector(qc)
+  ```
+- `plot_histogram()` and `draw(output='mpl')` require the appropriate visualization/matplotlib dependencies installed.
+- The output bitstring ordering in counts follows Qiskit’s classical-bit ordering conventions; for this circuit it should still correspond to `111` because all three qubits end in `|1⟩`.

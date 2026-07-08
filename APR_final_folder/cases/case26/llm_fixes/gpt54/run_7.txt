@@ -1,0 +1,58 @@
+1. **Root cause**
+
+`result_sim.get_counts(circuit)` is the likely source of the bug. After transpilation, the executed circuit is the transpiled one, not necessarily the original `circuit` object. In current Qiskit usage, `get_counts()` should typically be called either with no argument for a single circuit job, or with the exact transpiled circuit object that was submitted.
+
+2. **Reasoning**
+
+- You build `circuit` correctly.
+- `measure_all()` is valid and adds classical bits automatically.
+- `QasmSimulator` from `qiskit_aer` is also valid.
+- The job is run on:
+  ```python
+  transpile(circuit, backend)
+  ```
+  but that transpiled circuit is not stored.
+- Later, you call:
+  ```python
+  result_sim.get_counts(circuit)
+  ```
+  Depending on Qiskit version, this can fail or behave inconsistently because the result object is associated with the transpiled circuit(s) actually submitted to the backend.
+- The safest fix is to store the transpiled circuit and use it consistently, or simply call `get_counts()` with no argument when only one circuit was executed.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import QasmSimulator
+
+# Build circuit
+circuit = QuantumCircuit(2)
+circuit.h(0)
+circuit.h(1)
+circuit.cx(0, 1)
+circuit.measure_all()
+
+# Create backend
+backend = QasmSimulator()
+
+# Transpile and run
+transpiled_circuit = transpile(circuit, backend)
+job = backend.run(transpiled_circuit, shots=1024)
+result = job.result()
+
+# Get counts
+counts = result.get_counts()  # or result.get_counts(transpiled_circuit)
+
+print(counts)
+print(circuit)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit, importing everything via `from qiskit import *` is discouraged. Prefer explicit imports:
+  ```python
+  from qiskit import QuantumCircuit, transpile
+  ```
+- `qiskit_aer.QasmSimulator` is correct for newer Aer installations.
+- In some older versions, `get_counts(circuit)` may appear to work with the original circuit object, but this is not robust across versions. Using `get_counts()` or `get_counts(transpiled_circuit)` is safer.
+- If using newer primitives-based workflows, simulation APIs may differ, but the above remains valid for the Aer backend interface.

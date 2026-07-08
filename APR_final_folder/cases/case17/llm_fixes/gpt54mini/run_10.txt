@@ -1,0 +1,88 @@
+1. **Root cause**
+
+The circuit is being measured with a **nontrivial qubit-to-classical-bit mapping**:
+
+```python
+qc.measure([1, 0, 2], [1, 0, 2])
+```
+
+This is not inherently wrong, but it often causes confusion because Qiskit reports counts in **classical-bit order** (with the most significant classical bit on the left). In this circuit, `x(0)` prepares qubit 0 in `|1⟩`, but the measured bitstring may not appear as `"100"` depending on the mapping and count formatting expectations.
+
+A second issue is that the code uses `QasmSimulator(method='statevector')`, which is not the most appropriate way to simulate a measured circuit. For a circuit with measurements, the standard shot-based qasm simulation is clearer and more robust.
+
+---
+
+2. **Reasoning**
+
+- `qc.x(0)` flips **qubit 0** to `|1⟩`.
+- The measurement mapping `measure([1, 0, 2], [1, 0, 2])` means:
+  - qubit 1 → classical bit 1
+  - qubit 0 → classical bit 0
+  - qubit 2 → classical bit 2
+- Since only qubit 0 is set to `1`, the expected classical register contents are:
+  - c0 = 1
+  - c1 = 0
+  - c2 = 0
+
+But Qiskit prints count keys in the order of classical bits from highest index to lowest index, so the displayed bitstring is typically `"001"` or `"100"` depending on the exact register ordering and how the circuit is interpreted. This makes the result look buggy even when the circuit is logically fine.
+
+Also, using `method='statevector'` with measurements is unnecessary here; a standard `QasmSimulator` shot run is the correct tool for sampled measurement outcomes.
+
+---
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit_aer import QasmSimulator
+
+n = 3
+q = QuantumRegister(n, "q")
+c = ClassicalRegister(n, "c")
+qc = QuantumCircuit(q, c, name="circuit")
+
+qc.x(q[0])
+
+# Measure qubits into matching classical bits
+qc.measure(q, c)
+
+backend = QasmSimulator()
+result = backend.run(qc, shots=1).result()
+
+print("counts =", result.get_counts())
+```
+
+If you want to preserve the original measurement permutation, keep it explicit and interpret the output accordingly:
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit_aer import QasmSimulator
+
+n = 3
+q = QuantumRegister(n, "q")
+c = ClassicalRegister(n, "c")
+qc = QuantumCircuit(q, c, name="circuit")
+
+qc.x(q[0])
+qc.measure([q[1], q[0], q[2]], [c[1], c[0], c[2]])
+
+backend = QasmSimulator()
+result = backend.run(qc, shots=1).result()
+
+print("counts =", result.get_counts())
+```
+
+---
+
+4. **Version-specific notes**
+
+- In **Qiskit Aer 0.45+**, the older `execute(..., backend_options=...)` pattern is deprecated or removed in some environments.
+- Prefer:
+
+  ```python
+  backend = QasmSimulator()
+  backend.run(circuit, shots=...)
+  ```
+
+- If you want statevector analysis, use a **statevector simulator without measurements** or remove measurements before simulation. For measured circuits, `QasmSimulator` is the correct backend.
+- Count-string ordering can be unintuitive: Qiskit prints classical bits in **big-endian display order**, so always verify the qubit-to-classical-bit mapping when interpreting results.

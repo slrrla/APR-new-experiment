@@ -1,0 +1,24 @@
+1. **Root Cause**  
+The issue arises because the `ShiftPhase` instruction does not have an associated duration or a valid `pulse` context in which to be executed. In Qiskit Pulse, instructions need to be assigned a duration and must be part of a valid pulse schedule.
+
+2. **Reasoning**  
+In the provided code, the `ShiftPhase` instruction is created but not included in a proper pulse schedule. The `pulse.build` context requires that the instructions have a specified duration and be added to the schedule explicitly. Without this, the schedule remains empty.
+
+3. **Corrected Solution**  
+Here is the corrected code that includes a duration for the `ShiftPhase` and ensures it is added to the schedule correctly.
+
+```python
+from qiskit.circuit import Parameter
+from qiskit import pulse
+from qiskit.test.mock.backends.almaden import *
+
+phase = Parameter('phase')
+
+with pulse.build(FakeAlmaden()) as phase_test_sched:
+    pulse.ShiftPhase(phase, pulse.drive_channel(0), duration=100)  # Specify a duration
+
+phase_test_sched.instructions  # Should now include the ShiftPhase instruction
+```
+
+4. **Version-specific Notes**  
+This code is compatible with Qiskit version 0.25.0 and later, where the `duration` parameter for pulse instructions became mandatory. Ensure that your version of Qiskit is updated to avoid compatibility issues.

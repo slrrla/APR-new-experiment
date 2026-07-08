@@ -1,0 +1,49 @@
+1. **Root cause**  
+The issue arises from the use of the `ProcessTomography` class with incorrect parameters for the `measurement_basis` and `preparation_basis`. The code attempts to use `PauliMeasurementBasis()` for both measurement and preparation, which is not appropriate. The preparation basis should be `PauliPreparationBasis()`.
+
+2. **Reasoning**  
+In process tomography, the preparation basis is used to prepare the initial state of the quantum circuit, while the measurement basis is used to measure the output state. Using the wrong basis for preparation will result in an error or unexpected behavior during the execution of the tomography experiment, especially when the `analysis` flag is set to `True`. The `run` method attempts to analyze results based on the invalid setup, leading to failure.
+
+3. **Fixed solution**  
+Here is the corrected code:
+
+```python
+from qiskit import QuantumCircuit
+import qiskit_experiments
+from qiskit_experiments.library import ProcessTomography
+from qiskit_experiments.library.tomography.basis.pauli_basis import (
+    Pauli6PreparationBasis,
+    PauliMeasurementBasis,
+    PauliPreparationBasis
+)
+
+from qiskit.providers.aer import AerSimulator
+from qiskit.test.mock import FakeParis
+from qiskit_experiments.framework import ExperimentData
+
+backend = AerSimulator.from_backend(FakeParis())
+
+circ = QuantumCircuit(1,1)
+circ.x(0)
+
+tomo = ProcessTomography(
+    circuit=circ,
+    measurement_basis=PauliMeasurementBasis(),
+    measurement_qubits=None,
+    preparation_basis=PauliPreparationBasis(),  # Corrected this line
+    preparation_qubits=None,
+    basis_indices=None,
+    qubits=None
+)
+
+print(f"There are {len(tomo.circuits())} circuits to run")
+
+# This works
+experiment = tomo.run(analysis=False, backend=backend).block_for_results()
+
+# This should now work
+experiment = tomo.run(analysis=True, backend=backend).block_for_results()
+```
+
+4. **Version-specific notes if relevant**  
+This solution assumes compatibility with the latest versions of Qiskit and `qiskit_experiments`. Ensure you are using Qiskit version 0.34.0 or later, as earlier versions may have different interfaces or functionality related to tomography and experiment analysis.

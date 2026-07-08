@@ -1,0 +1,63 @@
+1. **Root cause**
+
+- `bind_parameters` is called on the wrong circuit object. You transpile `c1` into `c`, but then bind parameters on `circuits = c.bind_parameters(...)` using `c.parameters[0]`, which is fragile and version-dependent.
+- `c.parameters` is a set-like collection, so indexing with `[0]` is not reliable and may fail.
+- `bind_parameters` has been renamed to `assign_parameters` in newer Qiskit versions.
+- The parameter should be bound explicitly using the original `Parameter` object (`beta`), ideally before execution.
+
+2. **Reasoning**
+
+- `beta` is the symbolic parameter used in `circ.crx(beta, 2, 0)`. After `c1 = circ.control(1)`, the controlled circuit still contains that same parameter.
+- After transpilation, parameter containers may not behave like ordered lists. Using `c.parameters[0]` can raise errors or bind the wrong thing.
+- The robust pattern is:
+  1. build the parametric circuit,
+  2. bind with `{beta: value}`,
+  3. transpile the bound circuit,
+  4. run it.
+- This avoids ambiguity and works across Qiskit versions more reliably.
+
+3. **Corrected solution**
+
+```python
+from qiskit.circuit import Parameter, QuantumCircuit
+from qiskit_aer import Aer
+from qiskit import transpile
+
+beta = Parameter('θ')
+
+# Base circuit
+circ = QuantumCircuit(3)
+circ.crx(beta, 2, 0)
+
+# Add one more control qubit to the whole circuit
+c1 = circ.control(1)
+
+# Add measurements
+c1.measure_all()
+
+# Bind parameters explicitly using the original Parameter object
+bound_circuit = c1.assign_parameters({beta: 2.0})
+
+# Simulate
+backend = Aer.get_backend("aer_simulator")
+compiled = transpile(bound_circuit, backend)
+
+job = backend.run(compiled, shots=1024)
+counts = job.result().get_counts()
+
+print(counts)
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, use:
+  - `from qiskit_aer import Aer`
+  instead of
+  - `from qiskit import Aer`
+- Prefer `assign_parameters(...)` over `bind_parameters(...)`. Some versions still support `bind_parameters`, but `assign_parameters` is the current API.
+- If you want to bind after transpilation, still use the original parameter object:
+  ```python
+  compiled = transpile(c1, backend)
+  compiled = compiled.assign_parameters({beta: 2.0})
+  ```
+  but binding before transpilation is usually simpler and safer.

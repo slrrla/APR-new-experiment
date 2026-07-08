@@ -1,0 +1,93 @@
+1. **Root cause**
+
+The circuit is using `reset(ancillaries)` as if it were a safe “uncompute” step. It is not. `reset()` measures/discards quantum state and forces qubits to `|0⟩`, which can destroy the phase information needed by Grover-style amplitude amplification.  
+There is also a likely logic issue in the oracle/iteration structure: the code uses ancilla qubits to encode the target predicate and the diffusion operator, but it does not properly **uncompute** those ancillae. For Grover-like algorithms, ancillas should usually be returned to `|0⟩` by reversing the gates, not by resetting.
+
+2. **Reasoning**
+
+- `reset()` is non-unitary and collapses the qubit state.
+- In a Grover iteration, the oracle must be reversible except for the phase kickback on the marked state.
+- Any ancilla used to compute intermediate Boolean expressions should be uncomputed after the phase flip.
+- The diffusion operator should also be implemented reversibly; using `m_qubit` as a scratch target inside the diffusion block is risky unless it is carefully uncomputed.
+- The circuit as written may still compile, but the physics is wrong: repeated resets break interference and can suppress the expected amplitude amplification.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit_aer import Aer
+
+# Registers
+search_register = QuantumRegister(4, "s")
+phase_qubit = QuantumRegister(1, "m")
+ancillaries = QuantumRegister(3, "a")
+result_register = ClassicalRegister(4, "c")
+
+circuit = QuantumCircuit(search_register, phase_qubit, ancillaries, result_register)
+
+# Prepare phase qubit in |->
+circuit.x(phase_qubit[0])
+circuit.h(phase_qubit[0])
+
+# Put search register into uniform superposition
+circuit.h(search_register)
+
+def oracle(qc):
+    # Compute f(s) = (s0 & s1) OR (s1 & ~s2 & s3)
+    qc.x(search_register[2])
+    qc.ccx(search_register[1], search_register[2], ancillaries[0])
+    qc.ccx(search_register[3], ancillaries[0], ancillaries[1])
+    qc.x(search_register[2])
+
+    qc.ccx(search_register[0], search_register[1], ancillaries[2])
+
+    # Phase kickback onto phase qubit
+    qc.x(ancillaries)
+    qc.ccx(ancillaries[1], ancillaries[2], phase_qubit[0])
+    qc.x(ancillaries)
+
+    # Uncompute ancillas (reverse of compute)
+    qc.ccx(search_register[0], search_register[1], ancillaries[2])
+
+    qc.x(search_register[2])
+    qc.ccx(search_register[3], ancillaries[0], ancillaries[1])
+    qc.ccx(search_register[1], search_register[2], ancillaries[0])
+    qc.x(search_register[2])
+
+def diffuser(qc):
+    qc.h(search_register)
+    qc.x(search_register)
+
+    # Multi-controlled Z via phase qubit as target
+    qc.h(phase_qubit[0])
+    qc.ccx(search_register[0], search_register[1], ancillaries[0])
+    qc.ccx(search_register[2], ancillaries[0], ancillaries[1])
+    qc.ccx(search_register[3], ancillaries[1], phase_qubit[0])
+    qc.ccx(search_register[2], ancillaries[0], ancillaries[1])
+    qc.ccx(search_register[0], search_register[1], ancillaries[0])
+    qc.h(phase_qubit[0])
+
+    qc.x(search_register)
+    qc.h(search_register)
+
+# Grover iterations
+for _ in range(2):
+    oracle(circuit)
+    diffuser(circuit)
+
+# Measure search register
+circuit.measure(search_register, result_register)
+
+backend_sim = Aer.get_backend("qasm_simulator")
+job_sim = backend_sim.run(circuit, shots=1024)
+result_sim = job_sim.result()
+
+print(result_sim.get_counts(circuit))
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit, `from qiskit_aer import Aer` is correct; `from qiskit import Aer` is often no longer valid depending on version.
+- `backend.run(circuit, shots=...)` is the preferred Aer execution path in newer versions; `execute()` is deprecated/removed in many setups.
+- If you want a cleaner Grover implementation, Qiskit’s `Grover` and `AmplificationProblem` utilities may be easier than manual oracle/diffusion construction.
+- The exact multi-controlled-Z construction above is still a custom decomposition; for larger circuits, consider using ancilla-free or transpiler-supported multi-controlled gate methods.

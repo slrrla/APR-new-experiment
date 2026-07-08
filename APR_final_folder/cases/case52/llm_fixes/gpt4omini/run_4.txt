@@ -1,0 +1,28 @@
+1. **Root cause**  
+The issue arises from the way the `tensor` method is being used on the quantum circuits. The `tensor` method creates a new circuit that combines the two circuits, but in the context of adding ancilla qubits, it duplicates the ancilla qubits instead of properly merging them.
+
+2. **Reasoning**  
+In the buggy code, when the `bell` circuit is tensorized with the circuit `c`, the ancilla qubits from `c` are not properly managed, leading to a duplication of the ancilla qubits in the resulting circuit. Instead of maintaining the original ancilla qubits, the `tensor` operation is resulting in the same ancilla qubits being added multiple times.
+
+3. **Corrected solution**  
+To fix the issue, we can use the `compose` method instead of `tensor`. The `compose` method allows us to combine circuits while preserving ancilla qubits correctly without duplication.
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, AncillaRegister
+
+# Create the Bell state circuit
+bell = QuantumCircuit(2)
+bell.h(0)
+bell.cx(0, 1)
+
+# Create the main circuit with ancilla qubits
+c = QuantumCircuit(QuantumRegister(2), ClassicalRegister(2), AncillaRegister(2))
+print(c.ancillas)  # Original ancillas
+
+# Use compose instead of tensor to combine circuits
+c.compose(bell, inplace=True)
+print(c.ancillas)  # Check ancillas after composition
+```
+
+4. **Version-specific notes if relevant**  
+The `tensor` method's behavior regarding ancilla management has been a known issue in certain versions of Qiskit. The `compose` method is preferred for merging circuits in a way that respects the structure of both circuits. Ensure that you are using Qiskit version 0.19.1 or later, as earlier versions may have different behavior or limitations in their methods.

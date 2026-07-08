@@ -1,0 +1,38 @@
+1. **Root cause**: The implementation of the controlled-U1 gates in the `IQFT` function uses an outdated gate method `cu1`, which has been deprecated in favor of `cu` (controlled-U) with an angle parameter. Additionally, the circuit is not correctly applying the `IQFT` operations as intended due to the incorrect application of the controlled gates.
+
+2. **Reasoning**: In Qiskit versions beyond 0.20.0, `cu1` was replaced by `cu`, which is a more generalized controlled rotation gate. The `IQFT` function also needs to ensure that the controlled gates are applied correctly to achieve the desired quantum state transformations. The loops should correctly implement the phases for the controlled operations based on the inverse QFT algorithm.
+
+3. **Corrected solution**:
+```python
+from math import pi, pow
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, BasicAer, execute
+
+def IQFT(circuit, qin, n):
+    for i in range(int(n/2)):
+        circuit.swap(qin[i], qin[n - 1 - i])
+    for i in range(n):
+        circuit.h(qin[i])
+        for j in range(i + 1, n):
+            circuit.cu(-pi / pow(2, j - i), qin[j], qin[i])
+
+n = 3
+qin = QuantumRegister(n)
+cr = ClassicalRegister(n)
+circuit = QuantumCircuit(qin, cr, name="Inverse_Quantum_Fourier_Transform")
+
+circuit.h(qin)
+circuit.z(qin[2])
+circuit.s(qin[1])
+circuit.z(qin[0])
+circuit.t(qin[0])
+
+IQFT(circuit, qin, n)
+circuit.measure(qin, cr)
+
+backend = BasicAer.get_backend("qasm_simulator")
+result = execute(circuit, backend, shots=500).result()
+counts = result.get_counts(circuit)
+print(counts)
+```
+
+4. **Version-specific notes**: This solution assumes the use of Qiskit version 0.20.0 or later, where `cu1` has been replaced by `cu`. If using an older version of Qiskit, the code will need to be adjusted to use `cu1`, but it's recommended to upgrade to the latest version for better functionality and improved gate implementations.

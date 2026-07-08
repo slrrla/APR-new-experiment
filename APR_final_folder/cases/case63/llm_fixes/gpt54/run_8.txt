@@ -1,0 +1,71 @@
+1. **Root cause**
+
+`c_if(cr1, 4)` applies a classical condition on the **entire classical register `cr1`**, but `cr1` is never written to by any measurement or classical operation. As a result, its value remains `0000`, so the condition `cr1 == 4` is never true and the conditional `X` gate is never applied.
+
+There is also a likely API compatibility issue: `execute` / `Aer` imports vary across Qiskit versions, and in newer versions `Aer` is typically provided by `qiskit_aer`.
+
+2. **Reasoning**
+
+- The circuit does:
+  - `x(qr[0])` → qubit becomes `|1⟩`
+  - `x(qr[0]).c_if(cr1, 4)` → apply another `X` only if `cr1 == 0100`
+  - `measure(qr[0], cr0[0])`
+
+- But `cr1` is never assigned any value. Classical registers do not magically change; they only get values from measurements or explicit classical feedforward mechanisms.
+- Therefore:
+  - `cr1 = 0000`
+  - condition `cr1 == 4` is false
+  - second `X` is skipped
+  - measured result is always `1` in `cr0[0]`
+
+If the intent is to demonstrate conditional execution, you must first measure into `cr1` (or otherwise set the controlling classical bits), then apply the conditional gate.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, transpile
+
+# Use qiskit_aer if available in your environment
+try:
+    from qiskit_aer import Aer
+except ImportError:
+    from qiskit import Aer
+
+qr = QuantumRegister(1, "q")
+cr0 = ClassicalRegister(4, "c0")
+cr1 = ClassicalRegister(4, "c1")
+qc = QuantumCircuit(qr, cr0, cr1)
+
+# Prepare |1>
+qc.x(qr[0])
+
+# Measure into cr1[2], making the 4-bit register value equal to 4 (binary 0100)
+qc.measure(qr[0], cr1[2])
+
+# Reset and re-prepare qubit so the conditional action is visible
+qc.reset(qr[0])
+qc.x(qr[0])
+
+# This X is applied only if cr1 == 4
+qc.x(qr[0]).c_if(cr1, 4)
+
+# Final measurement
+qc.measure(qr[0], cr0[0])
+
+backend = Aer.get_backend("qasm_simulator")
+tqc = transpile(qc, backend)
+result = backend.run(tqc, shots=1024).result()
+counts = result.get_counts()
+
+print(counts)
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions:
+  - `Aer` is often imported from `qiskit_aer`, not `qiskit`
+  - `execute(...)` may be deprecated or unavailable; preferred flow is:
+    - `transpile(circuit, backend)`
+    - `backend.run(transpiled_circuit, shots=...)`
+- `c_if` support depends on backend capabilities. It works in simulators that support classical feedforward, but some hardware/backends may impose restrictions.
+- Register-wide conditions use the integer value of the whole classical register, with bit positions determined by Qiskit’s classical bit ordering. Here, `cr1[2] = 1` corresponds to integer `4`.

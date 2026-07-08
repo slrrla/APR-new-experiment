@@ -1,0 +1,40 @@
+1. **Root cause**: The issue lies in the `cu1` gate usage, which has been deprecated in recent versions of Qiskit. Instead, the `cu1` gate should be replaced with the `cp` (control phase) gate, and the `h(qin)` command should be replaced with `h(qin[i])` to address the requirements of the quantum algorithm.
+
+2. **Reasoning**: The `cu1` gate, which performs a controlled rotation about the Z-axis, has been deprecated in favor of the `cp` gate. Additionally, the `h(qin)` command applied to the entire quantum register without specifying the index results in an error, as it should be applied to individual qubits in the loop. These changes are necessary to ensure compatibility with the latest Qiskit version and to correctly implement the Inverse Quantum Fourier Transform (IQFT).
+
+3. **Corrected solution**:
+```python
+from math import pi, pow
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, BasicAer, execute
+
+def IQFT(circuit, qin, n):
+    for i in range(int(n/2)):
+        circuit.swap(qin[i], qin[n - 1 - i])
+    for i in range(n):
+        circuit.h(qin[i])
+        for j in range(i + 1, n):
+            circuit.cp(-pi / pow(2, j - i), qin[i], qin[j])  # Replacing cu1 with cp
+
+n = 3
+qin = QuantumRegister(n)
+cr = ClassicalRegister(n)
+circuit = QuantumCircuit(qin, cr, name="Inverse_Quantum_Fourier_Transform")
+
+circuit.h(qin[0])  # Apply H gate to each qubit individually
+circuit.h(qin[1])
+circuit.h(qin[2])
+circuit.z(qin[2])
+circuit.s(qin[1])
+circuit.z(qin[0])
+circuit.t(qin[0])
+
+IQFT(circuit, qin, n)
+circuit.measure(qin, cr)
+
+backend = BasicAer.get_backend("qasm_simulator")
+result = execute(circuit, backend, shots=500).result()
+counts = result.get_counts(circuit)
+print(counts)
+```
+
+4. **Version-specific notes**: This solution is compatible with Qiskit versions from 0.25.0 onwards, where `cu1` was deprecated and replaced with `cp`. Ensure that your Qiskit installation is updated to the latest version for best compatibility and feature support.

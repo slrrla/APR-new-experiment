@@ -1,0 +1,90 @@
+1. **Root cause**
+
+`QuantumCircuit.tensor(..., inplace=True)` in Qiskit Terra 0.19.1 incorrectly rebuilds the circuit metadata for registers/qubits when one of the circuits contains an `AncillaRegister`. During the in-place tensor operation, the circuit’s `ancillas` list is duplicated instead of being recomputed from the actual qubit registers, so the same ancilla qubits appear twice.
+
+2. **Reasoning**
+
+In your example:
+
+- `bell` has only 2 standard qubits.
+- `c` has:
+  - 2 standard qubits,
+  - 2 classical bits,
+  - 2 ancilla qubits.
+
+Before tensoring:
+```python
+print(c.ancillas)
+```
+correctly shows the 2 ancilla qubits.
+
+After:
+```python
+c.tensor(bell, inplace=True)
+```
+the tensor product should only append `bell`’s qubits to `c`. Since `bell` has no ancillas, `c.ancillas` should remain unchanged.
+
+Instead, the ancilla list becomes:
+```python
+[a0, a1, a0, a1]
+```
+This indicates a bookkeeping bug in the circuit object, not a physical or logical duplication of ancilla registers in the intended circuit design. The safe workaround is to avoid the buggy in-place tensor path and construct a new circuit via non-in-place composition/tensoring, or rebuild the target circuit explicitly.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, AncillaRegister
+
+# Build the Bell circuit
+bell = QuantumCircuit(2)
+bell.h(0)
+bell.cx(0, 1)
+
+# Build the circuit with ancillas
+q = QuantumRegister(2, "q")
+cbit = ClassicalRegister(2, "c")
+a = AncillaRegister(2, "a")
+c = QuantumCircuit(q, cbit, a)
+
+print("Before tensor:")
+print(c.ancillas)
+
+# Avoid inplace=True because it corrupts ancilla bookkeeping in Terra 0.19.1
+combined = c.tensor(bell, inplace=False)
+
+print("After tensor:")
+print(combined.ancillas)
+
+# Optional sanity checks
+assert len(combined.ancillas) == 2, "Ancilla list should not be duplicated"
+assert combined.ancillas == list(a), "Ancillas should match the original ancilla register"
+```
+
+If you specifically need to mutate `c`, reassign instead of using `inplace=True`:
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, AncillaRegister
+
+bell = QuantumCircuit(2)
+bell.h(0)
+bell.cx(0, 1)
+
+q = QuantumRegister(2, "q")
+cbit = ClassicalRegister(2, "c")
+a = AncillaRegister(2, "a")
+c = QuantumCircuit(q, cbit, a)
+
+c = c.tensor(bell, inplace=False)
+
+print(c.ancillas)
+assert len(c.ancillas) == 2
+```
+
+4. **Version-specific notes**
+
+- This is specific to older Qiskit Terra behavior, including 0.19.1.
+- The issue is in the circuit metadata update path for `tensor(..., inplace=True)`.
+- Recommended mitigation on affected versions:
+  - avoid `inplace=True` for `tensor` when ancillas are present,
+  - use `inplace=False` and reassign,
+  - or upgrade Qiskit Terra to a version where this bookkeeping bug is fixed.

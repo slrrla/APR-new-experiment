@@ -1,0 +1,49 @@
+1. **Root cause**: The issue arises from incorrectly specifying the control qubits for the `XGate`. The `XGate` is being appended with a control configuration that does not match the number of qubits in the circuit. Additionally, the `transpile` function should not be applied inside the `run` method; instead, it should be called separately before execution.
+
+2. **Reasoning**: The `XGate().control(num_ctrl_qubits=4, ctrl_state='1111')` is trying to create a controlled gate with 4 control qubits, but the qubits used in the circuit only allow for 4 control qubits and one target qubit (the 4th qubit in the list). This configuration may lead to an inconsistency in the execution. Furthermore, `transpile` should be called on the circuit before using `backend_sim.run()`; directly using `transpile` as an argument in `run` is not the correct approach.
+
+3. **Corrected solution**:
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit_aer import AerSimulator
+from qiskit.circuit.library import XGate
+from qiskit import transpile
+
+# Create quantum and classical registers
+qr = QuantumRegister(36, "qr")
+cr = ClassicalRegister(36, 'cr')
+qc = QuantumCircuit(qr, cr)
+
+# Apply Hadamard gates
+for i in range(8, 12):
+    qc.h(i)
+
+# Create a controlled XGate with 4 control qubits and one target
+gate = XGate().control(num_ctrl_qubits=4, ctrl_state='1111')
+qc.append(gate, [8, 9, 10, 11] + [4])  # Ensure the target qubit is valid
+
+qc.barrier()
+
+# Measurement
+for i in range(36):
+    qc.measure(i, i)
+
+qc.draw(output='mpl', filename='out')
+
+# Use the AerSimulator backend
+backend_sim = AerSimulator()  # Updated to use AerSimulator directly
+
+# Transpile the circuit before running
+transpiled_circuit = transpile(qc, backend=backend_sim)
+job_sim = backend_sim.run(transpiled_circuit, shots=1024)
+
+# Retrieve results
+result_sim = job_sim.result()
+counts = result_sim.get_counts(qc)
+
+# Prepare results for output
+res = list(counts.keys())
+print(res)
+```
+
+4. **Version-specific notes**: Ensure you are using Qiskit version 0.24.0 or later since the `AerSimulator` and `transpile` functions have been updated in recent versions. The `AerSimulator` is the recommended backend for simulation tasks, and the method of running jobs has been standardized in the newer versions of Qiskit.

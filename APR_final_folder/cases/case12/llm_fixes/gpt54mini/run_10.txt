@@ -1,0 +1,40 @@
+1. **Root cause**
+
+`qc.measure_all()` adds a new classical register and measures all qubits into it, but the circuit already has an existing 2-bit classical register (`creg`). This can lead to unexpected measurement output and register handling. Also, using `from qiskit import *` is fragile across Qiskit versions, and `Aer.get_backend('qasm_simulator')` is legacy-style usage that may be version-sensitive.
+
+2. **Reasoning**
+
+- The circuit creates:
+  - a 2-qubit quantum register `qreg`
+  - a 2-bit classical register `creg`
+- Then `qc.measure_all()` appends measurements into a *new* automatically created classical register instead of using `creg`.
+- If the intent is to measure the two qubits into the existing classical bits, explicit measurement is clearer and avoids ambiguity.
+- For modern Qiskit, importing explicit classes and using `AerSimulator` is more robust than wildcard imports and backend-name lookup.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import AerSimulator
+
+# Create a 2-qubit circuit
+qc = QuantumCircuit(2, 2)
+
+# Put both qubits into superposition
+qc.h([0, 1])
+
+# Measure qubits into the existing classical bits
+qc.measure([0, 1], [0, 1])
+
+# Simulate
+backend = AerSimulator()
+result = backend.run(qc).result()
+
+print(result.get_counts())
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, `AerSimulator` is preferred over `Aer.get_backend('qasm_simulator')`.
+- `measure_all()` is valid, but it creates an extra classical register if one already exists, which can make results less intuitive.
+- If you want to keep the register-based style, use explicit measurement rather than `measure_all()` when a classical register is already present.

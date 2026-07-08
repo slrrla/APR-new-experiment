@@ -1,0 +1,104 @@
+1. **Root cause**
+
+The bug is in the controlled-phase call inside `IQFT`:
+
+```python
+circuit.cp(-pi / pow(2, j - i), j, i)
+```
+
+`cp` expects **qubit arguments**, but `j` and `i` are plain integer loop indices, not qubits from the register.
+
+There is also a logic issue in the inverse QFT ordering: the controlled phase rotations should be applied **before** the Hadamard on each target qubit for a standard IQFT decomposition.
+
+---
+
+2. **Reasoning**
+
+### API misuse
+In Qiskit, `QuantumCircuit.cp(theta, control, target)` requires `control` and `target` to be qubit objects or valid qubit references from the circuit, e.g.:
+
+```python
+circuit.cp(theta, qin[j], qin[i])
+```
+
+Passing raw integers `j, i` does not refer to the intended qubits in `qin`; it is incorrect and can lead to wrong behavior or errors depending on version/context.
+
+### IQFT gate order
+A standard inverse QFT on qubits `0..n-1` is typically:
+
+1. reverse qubit order with swaps
+2. for each qubit `i`:
+   - apply controlled phase rotations from higher-index qubits onto `i`
+   - then apply `H` on `i`
+
+Your code does:
+
+```python
+h(qin[i])
+then cp(...)
+```
+
+which is not the usual IQFT decomposition and produces the wrong unitary.
+
+### Minor cleanup
+`pow` imported from `math` is unnecessary here; `2 ** (j - i)` is clearer.
+
+---
+
+3. **Corrected solution**
+
+```python
+from math import pi
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit_aer import AerSimulator
+
+
+def iqft(circuit, qin, n):
+    # Reverse qubit order
+    for i in range(n // 2):
+        circuit.swap(qin[i], qin[n - 1 - i])
+
+    # Apply inverse QFT
+    for i in range(n):
+        for j in range(i + 1, n):
+            circuit.cp(-pi / (2 ** (j - i)), qin[j], qin[i])
+        circuit.h(qin[i])
+
+
+n = 3
+qin = QuantumRegister(n, "q")
+cr = ClassicalRegister(n, "c")
+circuit = QuantumCircuit(qin, cr, name="Inverse_Quantum_Fourier_Transform")
+
+# State preparation
+circuit.h(qin)
+circuit.z(qin[2])
+circuit.s(qin[1])
+circuit.z(qin[0])
+circuit.t(qin[0])
+
+# Apply IQFT
+iqft(circuit, qin, n)
+
+# Measure
+circuit.measure(qin, cr)
+
+# Simulate
+backend = AerSimulator()
+result = backend.run(circuit, shots=500).result()
+counts = result.get_counts(circuit)
+
+print(counts)
+```
+
+---
+
+4. **Version-specific notes**
+
+- In modern Qiskit, `cu1` has been replaced/deprecated in favor of `cp`, so using `cp` is correct.
+- `BasicAer`/`execute` usage is older style. With current Qiskit + `qiskit-aer`, this is the preferred pattern:
+  ```python
+  backend = AerSimulator()
+  result = backend.run(circuit, shots=500).result()
+  ```
+- If using newer Qiskit versions with stricter transpilation/runtime behavior, always pass explicit qubit objects like `qin[j]`, not loop indices unless you intentionally mean circuit-wide flat qubit indexing.

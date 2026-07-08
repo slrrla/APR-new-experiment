@@ -1,0 +1,75 @@
+1. **Root cause**
+
+The bug is in the `cp` gate inside `IQFT`:
+
+```python
+circuit.cp(-pi / pow(2, j - i), j, i)
+```
+
+`cp` expects **qubit operands**, but `j` and `i` are **integers**. This causes the circuit to apply a phase gate to invalid operands instead of the intended qubits `qin[j]` and `qin[i]`.
+
+---
+
+2. **Reasoning**
+
+In the inverse QFT, the controlled phase rotation must be applied from qubit `qin[j]` (control) to qubit `qin[i]` (target). Passing raw indices breaks the gate call and makes the circuit incorrect.
+
+The corrected form is:
+
+```python
+circuit.cp(-pi / (2 ** (j - i)), qin[j], qin[i])
+```
+
+Also, `pow(2, j - i)` is fine mathematically, but `2 ** (j - i)` is more idiomatic and clearer.
+
+The rest of the circuit is structurally fine for a simple IQFT example.
+
+---
+
+3. **Fixed solution**
+
+```python
+from math import pi
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit_aer import AerSimulator
+
+def IQFT(circuit, qin, n):
+    # Swap qubits to reverse order
+    for i in range(n // 2):
+        circuit.swap(qin[i], qin[n - 1 - i])
+
+    # Apply inverse QFT rotations
+    for i in range(n):
+        circuit.h(qin[i])
+        for j in range(i + 1, n):
+            circuit.cp(-pi / (2 ** (j - i)), qin[j], qin[i])
+
+n = 3
+qin = QuantumRegister(n, "q")
+cr = ClassicalRegister(n, "c")
+circuit = QuantumCircuit(qin, cr, name="Inverse_Quantum_Fourier_Transform")
+
+circuit.h(qin)
+circuit.z(qin[2])
+circuit.s(qin[1])
+circuit.z(qin[0])
+circuit.t(qin[0])
+
+IQFT(circuit, qin, n)
+circuit.measure(qin, cr)
+
+backend = AerSimulator()
+result = backend.run(circuit, shots=500).result()
+
+counts = result.get_counts(circuit)
+print(counts)
+```
+
+---
+
+4. **Version-specific notes**
+
+- In modern Qiskit, `BasicAer` is deprecated/removed in favor of `qiskit_aer.AerSimulator`.
+- `execute(...)` is also often avoided in newer workflows; `backend.run(...)` is appropriate here.
+- `cp` is the correct replacement for the older `cu1` gate in current Qiskit versions.
+- If you want deterministic classical bit ordering in printed counts, be aware Qiskit displays bitstrings in little-endian order by default.

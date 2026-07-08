@@ -1,0 +1,27 @@
+1. **Root cause**  
+The root cause of the issue is the use of the `qobj_header` parameter in the `execute` function, which is not a valid argument in Qiskit Terra version 0.18.3. Instead, the `execute` function in this version does not support passing custom headers directly.
+
+2. **Reasoning**  
+In Qiskit, the `execute` function is designed to run quantum circuits on a specified backend. However, passing `qobj_header` is a feature that was either removed or not available in the specified version (0.18.3). This results in a logical error when trying to execute the job.
+
+3. **Corrected solution**  
+To fix the code, we should remove the `qobj_header` parameter from the `execute` function call. Here is the corrected code:
+
+```python
+from qiskit import IBMQ, QuantumCircuit, execute
+from qiskit.circuit.random import random_circuit
+
+provider = IBMQ.load_account()
+backend = provider.get_backend('ibmq_qasm_simulator')
+qc = random_circuit(3, 3)
+
+test_job = execute(qc, backend=backend)
+
+# Get the result
+result = test_job.result()
+result_header = result.header.to_dict()
+print(result_header)
+```
+
+4. **Version-specific notes**  
+In Qiskit Terra version 0.18.3, ensure that you are aware of the limitations in the API related to job execution. If you need to pass metadata or headers for your jobs, consider using job attributes or exploring the updates in later versions of Qiskit, as more recent versions may have reintroduced or modified functionalities related to job management.

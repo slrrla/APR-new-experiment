@@ -1,0 +1,30 @@
+1. **Root cause**  
+The issue arises from an attempt to create an operator using `qi.Operator.from_label('CX')`. In Qiskit, the `from_label` method is used to create operators from single-letter labels for gates. However, 'CX' is a two-letter label representing the controlled-X gate, which is not supported in this context.
+
+2. **Reasoning**  
+The `from_label` method can only interpret single-letter labels (like 'H' for Hadamard or 'X' for Pauli-X). For multi-qubit gates like the CX (controlled-X) gate, you need to use the `QuantumCircuit` directly or construct the operator differently. The correct way to create multi-qubit gates is to use the `Operator` class with the appropriate matrix representation.
+
+3. **Corrected solution**  
+To create a CX operator, you can use the `Operator` class directly with the matrix representation of the CX gate:
+
+```python
+from qiskit import *
+from qiskit.extensions import HGate, CXGate
+import qiskit.quantum_info as qi
+
+qc = QuantumCircuit(2)
+qc.h(0)
+qc.cx(0, 1)
+
+qc.draw('mpl')
+
+# no issues with the below line
+qi.Operator.from_label('H')
+
+# corrected line to create the CX operator
+cx_matrix = CXGate().to_matrix()
+cx_operator = qi.Operator(cx_matrix)
+```
+
+4. **Version-specific notes**  
+This code is compatible with Qiskit version 0.34.0 and later, which includes the `Operator` class and the ability to convert gates to their matrix forms. It is advisable to ensure you are using a recent version of Qiskit to avoid compatibility issues.

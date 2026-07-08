@@ -1,0 +1,58 @@
+1. **Root cause**
+
+The circuit is being simulated as a **statevector** after adding **measurements** to all qubits. In Qiskit Aer, a statevector simulation should be performed on a circuit **without terminal measurements**, or measurements must be removed before requesting the statevector. Also, `get_statevector(0)` is not the most reliable way to retrieve the saved statevector from an Aer simulation result.
+
+2. **Reasoning**
+
+- `ghz.measure(qr, cr)` collapses the quantum state and is meant for shot-based sampling, not for extracting the final pure state.
+- `ghz.save_statevector()` is correct for Aer, but the circuit should ideally be simulated in a statevector-compatible form.
+- When using `AerSimulator(method='statevector')`, the saved statevector is accessed from the result object via the save instruction label, typically with `result.data(0)['statevector']`.
+- If you want both measurement and statevector inspection, use two circuits:
+  - one circuit for statevector
+  - one circuit for measurement counts
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit_aer import AerSimulator
+
+# Build GHZ circuit for statevector simulation (no measurements)
+qr = QuantumRegister(5, 'qr')
+ghz_sv = QuantumCircuit(qr)
+
+ghz_sv.h(qr[0])
+ghz_sv.cx(qr[0], qr[1])
+ghz_sv.cx(qr[1], qr[2])
+ghz_sv.cx(qr[2], qr[3])
+ghz_sv.cx(qr[3], qr[4])
+
+# Save and simulate statevector
+ghz_sv.save_statevector()
+sim_backend = AerSimulator(method='statevector')
+result = sim_backend.run(ghz_sv).result()
+
+print(result.data(0)['statevector'])
+
+# Optional: separate circuit for measurements
+cr = ClassicalRegister(5, 'cr')
+ghz_meas = QuantumCircuit(qr, cr)
+ghz_meas.h(qr[0])
+ghz_meas.cx(qr[0], qr[1])
+ghz_meas.cx(qr[1], qr[2])
+ghz_meas.cx(qr[2], qr[3])
+ghz_meas.cx(qr[3], qr[4])
+ghz_meas.barrier()
+ghz_meas.measure(qr, cr)
+
+# If you want counts:
+# counts_backend = AerSimulator()
+# counts_result = counts_backend.run(ghz_meas, shots=1024).result()
+# print(counts_result.get_counts())
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit/Aer versions, `BasicAer` is deprecated/removed in favor of `qiskit_aer.AerSimulator`.
+- `result.data(0)['statevector']` is the preferred way to retrieve a saved statevector from `save_statevector()`.
+- If you use `measure_all()` or terminal measurements, do not expect a clean pure statevector from that same circuit.

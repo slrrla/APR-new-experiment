@@ -1,0 +1,93 @@
+1. **Root cause**
+
+The code mixes old and new Aer/Qiskit APIs and passes backend configuration incorrectly to `backend.run(...)`.
+
+Specifically:
+- `from qiskit import Aer, execute` is version-dependent and often invalid in newer Qiskit installs.
+- `backend.run(circuits, shots=num_shots, **backend_options)` is not the correct way to set Aer simulator backend options in many versions. Options like `max_parallel_experiments`, `max_parallel_shots`, and `method` should typically be set via `backend.set_options(...)` or passed as `run_options` only if supported by that version.
+- The import `from qiskit.providers.aer.backends import QasmSimulator` is unnecessary here and may also be version-sensitive.
+
+2. **Reasoning**
+
+Your circuit construction is mostly fine:
+- A 4-qubit register is created.
+- CNOTs are applied for all pairs `i < j`.
+- Measurement is appended by composing with a second circuit containing a classical register.
+
+The failure point is the simulator invocation layer:
+- Aer backend options are backend configuration parameters, not generic execution kwargs in all versions.
+- In modern Qiskit Aer, the robust pattern is:
+  1. import `AerSimulator` from `qiskit_aer`
+  2. instantiate the simulator
+  3. call `set_options(...)`
+  4. run the circuits with `shots=...`
+
+Also, using `circ.compose(meas)` is valid, but when adding measurements it is simpler and less error-prone to copy the circuit and call `measure_all()` or explicitly add a classical register to the same circuit.
+
+3. **Corrected solution**
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit import QuantumRegister, ClassicalRegister
+from qiskit_aer import AerSimulator
+
+def apply_measurement(circ: QuantumCircuit) -> QuantumCircuit:
+    n = circ.num_qubits
+    qc = circ.copy()
+    c = ClassicalRegister(n, "c")
+    qc.add_register(c)
+    qc.barrier(range(n))
+    qc.measure(range(n), range(n))
+    return qc
+
+# Build circuit
+qr = QuantumRegister(4, "q")
+circ = QuantumCircuit(qr)
+
+for i in range(4):
+    for j in range(i + 1, 4):
+        circ.cx(i, j)
+
+qc = apply_measurement(circ)
+circuits = [qc.copy() for _ in range(3)]
+num_shots = int(1e6)
+
+# Case 1: serial experiments
+backend = AerSimulator()
+backend.set_options(
+    method="automatic",
+    max_parallel_threads=1,
+    max_parallel_experiments=1,
+    max_parallel_shots=1,
+)
+result1 = backend.run(circuits, shots=num_shots).result()
+print(result1)
+
+# Case 2: parallel experiments
+backend = AerSimulator()
+backend.set_options(
+    method="automatic",
+    max_parallel_threads=1,
+    max_parallel_experiments=3,
+    max_parallel_shots=1,
+)
+result2 = backend.run(circuits, shots=num_shots).result()
+print(result2)
+```
+
+4. **Version-specific notes**
+
+- **Newer Qiskit/Aer**:
+  - Prefer `from qiskit_aer import AerSimulator`.
+  - `qiskit.execute` may be removed or discouraged.
+  - `from qiskit import Aer` may not work depending on package split/version.
+
+- **Older Qiskit versions**:
+  - `Aer.get_backend('qasm_simulator')` may still work.
+  - If using that style, backend options are still safer via:
+    ```python
+    backend.set_options(...)
+    backend.run(circuits, shots=num_shots)
+    ```
+    rather than unpacking them directly into `run()`.
+
+- If you specifically need compatibility with very old releases, the import paths and execution model may need to be adjusted, but the main fix remains the same: **configure simulator options on the backend, then call `run()` with execution parameters like `shots`.**

@@ -1,0 +1,52 @@
+1. **Root cause**
+
+`zz.draw("mpl")` requires Qiskit’s Matplotlib-based drawer dependencies. If `matplotlib` (and in some environments the optional visualization stack) is not installed or not available in the runtime, the call fails even though the circuit itself is valid.
+
+2. **Reasoning**
+
+The circuit construction is correct:
+
+```python
+zz = ZZFeatureMap(2, entanglement="full", reps=2)
+```
+
+`ZZFeatureMap` is a valid circuit/library object. The likely failure point is the rendering backend:
+
+```python
+zz.draw("mpl")
+```
+
+The `"mpl"` drawer is optional and depends on Matplotlib support in the environment. In headless or minimal installs, this commonly raises an import/runtime error. A robust fix is either:
+
+- use a drawer that does not require Matplotlib, such as `"text"`, or
+- explicitly import/show/save the Matplotlib figure if the dependency is installed.
+
+3. **Corrected solution**
+
+```python
+from qiskit.circuit.library import ZZFeatureMap
+
+# Build the feature map
+zz = ZZFeatureMap(feature_dimension=2, entanglement="full", reps=2)
+
+# Safe, dependency-light rendering
+print(zz.draw(output="text"))
+```
+
+If you want Matplotlib output and have the dependency installed:
+
+```python
+from qiskit.circuit.library import ZZFeatureMap
+import matplotlib.pyplot as plt
+
+zz = ZZFeatureMap(feature_dimension=2, entanglement="full", reps=2)
+
+fig = zz.draw(output="mpl")
+plt.show()
+```
+
+4. **Version-specific notes**
+
+- In Qiskit, `QuantumCircuit.draw()` supports multiple outputs such as `"text"` and `"mpl"`.
+- `"mpl"` requires optional visualization dependencies, especially `matplotlib`.
+- In newer environments, using keyword arguments like `feature_dimension=2` and `output="mpl"` / `output="text"` is clearer and more robust than relying on positional arguments.

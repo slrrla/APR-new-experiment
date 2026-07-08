@@ -1,0 +1,98 @@
+1. **Root cause**
+
+The circuit list is built with the same `QuantumCircuit` object repeated three times:
+
+```python
+circuits = [qc for i in range(3)]
+```
+
+This creates multiple references to one circuit instance, not three independent circuits. Some simulator execution paths, especially with parallel experiment handling, can behave incorrectly or inconsistently when given repeated references to the same mutable circuit object.
+
+There is also an API compatibility issue: `Aer` and `execute` imports vary by Qiskit version, and `backend.run(..., **backend_options)` is not the most robust way to pass simulator options across versions.
+
+2. **Reasoning**
+
+- `circuits = [qc for i in range(3)]` does **not** copy `qc`; it reuses the same object.
+- When `max_parallel_experiments > 1`, the backend may process experiments concurrently. Reusing the same circuit object can trigger unexpected behavior depending on internal compilation/caching/execution details.
+- The safe pattern is to pass distinct circuit objects, e.g. `qc.copy()` for each entry.
+- Measurement construction is valid, but can be simplified by copying the circuit and adding a classical register directly.
+- For Aer, setting options on the backend via `backend.set_options(...)` is generally more stable than unpacking backend options into `run()`.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit import QuantumRegister, ClassicalRegister
+
+# Aer import differs by version; prefer qiskit_aer when available
+try:
+    from qiskit_aer import Aer
+except ImportError:
+    from qiskit import Aer
+
+
+def apply_measurement(circ: QuantumCircuit) -> QuantumCircuit:
+    qc = circ.copy()
+    c = ClassicalRegister(qc.num_qubits, "c")
+    qc.add_register(c)
+    qc.barrier(range(qc.num_qubits))
+    qc.measure(range(qc.num_qubits), c)
+    return qc
+
+
+# Build circuit
+qr = QuantumRegister(4, "q")
+circ = QuantumCircuit(qr)
+
+for i in range(4):
+    for j in range(i + 1, 4):
+        circ.cx(i, j)
+
+qc = apply_measurement(circ)
+
+# IMPORTANT: create independent circuit objects
+circuits = [qc.copy() for _ in range(3)]
+num_shots = int(1e6)
+
+# Run with one parallel experiment
+backend = Aer.get_backend("qasm_simulator")
+backend.set_options(
+    method="automatic",
+    max_parallel_threads=1,
+    max_parallel_experiments=1,
+    max_parallel_shots=1,
+)
+result1 = backend.run(circuits, shots=num_shots).result()
+print(result1)
+
+# Run with three parallel experiments
+backend = Aer.get_backend("qasm_simulator")
+backend.set_options(
+    method="automatic",
+    max_parallel_threads=1,
+    max_parallel_experiments=3,
+    max_parallel_shots=1,
+)
+result2 = backend.run(circuits, shots=num_shots).result()
+print(result2)
+
+# Optional: inspect counts
+for i in range(3):
+    print(f"Run 1, circuit {i} counts:", result1.get_counts(i))
+for i in range(3):
+    print(f"Run 2, circuit {i} counts:", result2.get_counts(i))
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, Aer is often imported from:
+
+  ```python
+  from qiskit_aer import Aer
+  ```
+
+  rather than `from qiskit import Aer`.
+
+- `execute` has been deprecated/removed in newer packaging flows; `backend.run(...)` is the preferred approach.
+- `QasmSimulator` import is unused in your code and can be removed.
+- Passing simulator options via `backend.set_options(...)` is more version-stable than relying on `backend.run(..., **backend_options)`.

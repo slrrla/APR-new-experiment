@@ -1,0 +1,71 @@
+1. **Root cause**
+
+`Suzuki.convert(...)` in `qiskit.opflow` does not robustly support a `ParameterExpression`-scaled operator in this Terra version.  
+Specifically, this line creates a parameterized operator:
+
+```python
+U2 = Suzuki(1, order=1).convert(t * H)
+```
+
+and the Suzuki/Trotter conversion path expects numeric coefficients during decomposition. In Terra `0.36.0`, parameterized opflow evolution here can fail at runtime, and the returned object is not safely bindable with `bind_parameters` in this usage.
+
+---
+
+2. **Reasoning**
+
+- `H = (X^X^X) + (Z^Z^Z)` is an `OperatorBase` expression from `qiskit.opflow`.
+- `time * H` uses a numeric scalar, so Suzuki can immediately construct the product-formula evolution.
+- `t * H` uses a symbolic `Parameter`, producing a parameterized opflow expression.
+- In this version, `Suzuki.convert(...)` does not consistently propagate symbolic coefficients through the decomposition/binding flow.
+- As a result, creating the Suzuki-evolved operator first and binding later is the buggy part.
+
+A reliable fix is to **bind the parameter before calling `convert`**, i.e. keep the symbolic parameter outside the Suzuki conversion step, or just use the numeric value directly when building the evolution.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit.opflow import X, Z, Suzuki
+from qiskit.circuit import Parameter
+
+time = 11.0
+H = (X ^ X ^ X) + (Z ^ Z ^ Z)
+
+# Numeric evolution works
+U1 = Suzuki(reps=1, order=1).convert(time * H)
+print(U1)
+
+# Keep the parameter separate, bind first, then convert
+t = Parameter('t')
+expr = t * H
+
+bound_expr = expr.bind_parameters({t: time})
+U2_t = Suzuki(reps=1, order=1).convert(bound_expr)
+print(U2_t)
+```
+
+If you want a reusable helper for different times:
+
+```python
+from qiskit.opflow import X, Z, Suzuki
+from qiskit.circuit import Parameter
+
+H = (X ^ X ^ X) + (Z ^ Z ^ Z)
+t = Parameter('t')
+
+def suzuki_evolution_at(time_value):
+    expr = (t * H).bind_parameters({t: time_value})
+    return Suzuki(reps=1, order=1).convert(expr)
+
+U = suzuki_evolution_at(11.0)
+print(U)
+```
+
+---
+
+4. **Version-specific notes**
+
+- This is specific to older `qiskit.opflow` behavior, including Terra `0.36.0`.
+- `opflow` has since been deprecated/removed in newer Qiskit versions in favor of newer primitives and circuit-based evolution tools.
+- In older versions, avoid relying on symbolic parameter binding *after* `Suzuki.convert(...)`; bind parameters first, then perform the Suzuki conversion.

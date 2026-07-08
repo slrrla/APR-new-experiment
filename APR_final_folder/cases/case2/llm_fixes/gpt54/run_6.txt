@@ -1,0 +1,84 @@
+1. Root cause
+
+The call to `ad_hoc_data(...)` is using an outdated return signature and likely an outdated import path/API expectation for the installed `qiskit-machine-learning` version.
+
+2. Reasoning
+
+`ad_hoc_data` has changed across Qiskit / Qiskit Machine Learning versions. In newer versions, dataset helpers may:
+
+- return a different number of objects than four,
+- use different parameter names or supported options,
+- or be relocated / deprecated depending on the package version.
+
+Your code assumes:
+
+```python
+sample_Total, training_input, test_input, class_labels = ad_hoc_data(...)
+```
+
+This is only valid for specific older versions. If the installed version returns fewer values, more values, or a different structure, Python raises an unpacking error such as:
+
+- `ValueError: not enough values to unpack`
+- `ValueError: too many values to unpack`
+
+Also, `shots` and `random_seed` are defined but never used, which suggests the code was copied from an older example where API behavior differed.
+
+3. Corrected solution
+
+```python
+from qiskit_machine_learning.datasets import ad_hoc_data
+
+feature_dim = 2
+training_dataset_size = 20
+testing_dataset_size = 10
+
+# Use the current function result as a single object first,
+# then inspect/unpack according to the installed version.
+dataset = ad_hoc_data(
+    training_size=training_dataset_size,
+    test_size=testing_dataset_size,
+    gap=0.3,
+    n=feature_dim,
+    plot_data=True,
+)
+
+# Backward/forward compatible handling
+if isinstance(dataset, tuple):
+    if len(dataset) == 4:
+        sample_total, training_input, test_input, class_labels = dataset
+    elif len(dataset) == 3:
+        training_input, test_input, class_labels = dataset
+        sample_total = None
+    else:
+        raise ValueError(f"Unexpected number of return values from ad_hoc_data: {len(dataset)}")
+else:
+    raise TypeError("Unexpected return type from ad_hoc_data")
+
+print("sample_total:", sample_total)
+print("training_input keys:", training_input.keys())
+print("test_input keys:", test_input.keys())
+print("class_labels:", class_labels)
+```
+
+4. Version-specific notes if relevant
+
+- In older Qiskit Machine Learning examples, `ad_hoc_data` was often unpacked into 4 values.
+- In newer versions, dataset utilities may return a different tuple layout or have deprecation-related changes.
+- If you know your installed version expects only 3 outputs, use:
+
+```python
+training_input, test_input, class_labels = ad_hoc_data(...)
+```
+
+- If import errors occur, verify the package is installed and compatible:
+
+```bash
+pip install qiskit-machine-learning
+```
+
+- To confirm the exact API for your environment, inspect:
+
+```python
+from qiskit_machine_learning.datasets import ad_hoc_data
+help(ad_hoc_data)
+```

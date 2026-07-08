@@ -1,0 +1,30 @@
+1. **Root cause**
+
+`routing_method="a"` is invalid. Qiskit expects `routing_method` to be one of the supported routing plugin names, such as `"basic"`, `"lookahead"`, `"sabre"`, or `"none"` depending on version/support.
+
+2. **Reasoning**
+
+`generate_preset_pass_manager(...)` validates transpiler options before building the preset pipeline. The `routing_method` argument selects the qubit-routing strategy used when the circuit connectivity does not match the backend coupling map. Since `"a"` is not a recognized routing method, pass-manager generation fails.
+
+The backend construction with `FakeBelem()` is fine in versions where that fake backend exists. The actual bug is the invalid routing method string.
+
+3. **Corrected solution**
+
+```python
+from qiskit.providers.fake_provider import FakeBelem
+from qiskit.transpiler.preset_passmanagers import generate_preset_pass_manager
+
+backend = FakeBelem()
+
+pass_manager = generate_preset_pass_manager(
+    optimization_level=3,
+    backend=backend,
+    routing_method="sabre",  # valid routing method
+)
+```
+
+4. **Version-specific notes**
+
+- Valid `routing_method` values depend on the installed Qiskit version, but `"sabre"` is commonly supported and a safe default.
+- In newer Qiskit releases, fake backends and transpiler APIs may move or change. If `FakeBelem` import fails, check your installed `qiskit` / `qiskit-ibm-runtime` / fake backend package versions.
+- If unsure which routing methods are supported in your version, consult the installed Qiskit transpiler documentation for `generate_preset_pass_manager`.

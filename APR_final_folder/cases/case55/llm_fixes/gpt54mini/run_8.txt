@@ -1,0 +1,43 @@
+1. **Root cause**
+
+`EvolvedOp.to_instruction()` is being called on an operator expression that is not guaranteed to be a valid circuit-convertible object in `qiskit.opflow` for Terra 0.19.1. In this version, `EvolvedOp`/`X` opflow objects can trigger an `ExtensionError` during conversion because the operator is not represented in a form the instruction converter supports directly.
+
+2. **Reasoning**
+
+`opflow` was an older abstraction layer, and its conversion path to circuit instructions was brittle in Terra 0.19.x.  
+`EvolvedOp(0.5 * X)` creates an evolved operator from a Pauli operator, but `to_instruction()` depends on internal conversion machinery that may not know how to serialize that opflow object into a gate/instruction without first converting through a supported circuit form.
+
+For a single-qubit Pauli evolution, the correct quantum circuit primitive is a rotation gate:
+\[
+e^{-i \theta X} \equiv R_x(2\theta)
+\]
+So instead of relying on opflow conversion, directly use the corresponding circuit gate.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+
+# Evolution under 0.5 * X corresponds to an Rx rotation by angle 1.0
+qc = QuantumCircuit(1)
+qc.rx(1.0, 0)
+
+instruction = qc.to_instruction()
+
+print(instruction)
+```
+
+If you specifically want an instruction object for a single-qubit X evolution, you can also construct it directly as a gate:
+
+```python
+from qiskit.circuit.library import RXGate
+
+instruction = RXGate(1.0)
+print(instruction)
+```
+
+4. **Version-specific notes if relevant**
+
+- This issue is tied to **Qiskit Terra 0.19.1** and the older `qiskit.opflow` stack.
+- `opflow` has been deprecated and later removed in newer Qiskit releases.
+- For modern Qiskit versions, prefer **circuit-based gates** or **operator synthesis** utilities rather than `EvolvedOp.to_instruction()`.

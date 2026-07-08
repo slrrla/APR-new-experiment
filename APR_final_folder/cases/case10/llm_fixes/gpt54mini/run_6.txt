@@ -1,0 +1,27 @@
+1. **Root cause**
+
+`qc.p(0.24, 0)` is not equivalent to the old `u1(0.24, 0)` in all Qiskit versions/workflows, and the code is also using a deprecated style of import (`from qiskit import *`). The main issue is API/version compatibility: `u1` was deprecated/removed in favor of `p` in newer Qiskit releases, but code written for older versions may still expect `u1` semantics and transpilation behavior.
+
+2. **Reasoning**
+
+- In modern Qiskit, `u1(λ)` has been replaced by `p(λ)` as the phase gate.
+- `qc.p(0.24, 0)` is the correct modern replacement for a single-qubit phase rotation.
+- `decompose()` on a 1-qubit circuit containing only a phase gate may return the same circuit or a basis-gate-expanded form depending on the installed Qiskit version and backend defaults.
+- Using wildcard imports can also make version-related breakage harder to diagnose.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+
+qc = QuantumCircuit(1)
+qc.p(0.24, 0)
+
+print(qc.decompose())
+```
+
+4. **Version-specific notes**
+
+- **Qiskit 0.24+ / modern Qiskit:** `u1` is deprecated; use `p`.
+- **Older Qiskit versions:** `p` may not exist, and `u1` should be used instead.
+- If you need maximum compatibility across versions, check your installed Qiskit release and choose either `u1` or `p` accordingly.

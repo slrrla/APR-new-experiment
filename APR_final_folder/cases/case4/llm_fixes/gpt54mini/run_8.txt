@@ -1,0 +1,25 @@
+1. **Root cause**: The primary issue in the code is the incorrect usage of qubit indices during the `compose` method. The indices provided in the `compose` calls are out of bounds for the 8-qubit circuits and also the qubits for the second circuit `q` are incorrectly specified.
+
+2. **Reasoning**: In Qiskit, qubit indices start at 0 and go up to `n-1` for an `n`-qubit circuit. Since both `p` and `q` are initialized as 8-qubit circuits, valid indices range from 0 to 7. In the original code, the indices for `q` start from 9 and go up to 16, which are invalid. The `compose` method also requires the qubits to be specified within the bounds of the circuit. 
+
+3. **Corrected solution**: Here is the corrected version of the code that uses valid qubit indices:
+
+```python
+from qiskit import *
+from qiskit_aer import Aer
+from qiskit.circuit.library import CDKMRippleCarryAdder
+
+p = QuantumCircuit(8)
+p.x(0)
+q = QuantumCircuit(8)
+q.x(0)
+
+adder = CDKMRippleCarryAdder(8)
+adder.compose(p, [0, 1, 2, 3, 4, 5, 6, 7], inplace=True, front=True)
+adder.compose(q, [0, 1, 2, 3, 4, 5, 6, 7], inplace=True, front=True)
+
+backend = Aer.get_backend('statevector_simulator')
+job = backend.run(adder)
+```
+
+4. **Version-specific notes**: Ensure that you are using Qiskit 0.33.0 or later, as earlier versions may not support the `CDKMRippleCarryAdder` or may have different APIs for the `compose` method. Additionally, check the import paths, as there may be changes in future Qiskit releases.

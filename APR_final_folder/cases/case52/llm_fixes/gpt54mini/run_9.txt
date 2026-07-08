@@ -1,0 +1,48 @@
+1. **Root cause**
+
+`QuantumCircuit.tensor(..., inplace=True)` in Qiskit Terra 0.19.1 incorrectly duplicates the **ancilla register/qubits** when composing circuits, instead of preserving a single consistent ancilla register mapping.
+
+2. **Reasoning**
+
+- `c` is created with:
+  - a quantum register
+  - a classical register
+  - an ancilla register of size 2
+- Before tensoring, `c.ancillas` correctly reports 2 ancilla qubits.
+- After `c.tensor(bell, inplace=True)`, the ancilla list contains the same ancilla qubits twice.
+- This indicates a circuit-composition bookkeeping bug: the tensor operation is appending the ancilla qubits from the original circuit again during the in-place mutation, rather than treating ancillas as part of the existing circuit state.
+- The issue is logical, not syntactic: the code runs, but the circuit metadata becomes inconsistent.
+
+3. **Corrected solution**
+
+A safe workaround is to avoid `tensor(..., inplace=True)` for circuits that contain ancillas, and instead build the combined circuit explicitly using `compose` or by creating a new circuit and appending the subcircuits in the intended order.
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, AncillaRegister
+
+# Bell circuit
+bell = QuantumCircuit(2, name="bell")
+bell.h(0)
+bell.cx(0, 1)
+
+# Circuit with ancillas
+q = QuantumRegister(2, "q")
+cbit = ClassicalRegister(2, "c")
+a = AncillaRegister(2, "a")
+c = QuantumCircuit(q, cbit, a)
+
+print(c.ancillas)
+
+# Safe composition: create a new circuit rather than mutating with tensor(inplace=True)
+combined = c.compose(bell, qubits=[0, 1], inplace=False)
+
+print(combined.ancillas)
+```
+
+If the intent is specifically to place `bell` on the left/right tensor product, build a fresh circuit and use `compose` carefully with explicit qubit mapping, or avoid tensoring circuits that include ancillas in Terra 0.19.1.
+
+4. **Version-specific notes**
+
+- This is a Terra 0.19.1 bug related to circuit tensoring and ancilla bookkeeping.
+- In affected versions, avoid `tensor(..., inplace=True)` on circuits with `AncillaRegister`.
+- Upgrading to a newer Qiskit Terra version is recommended, as later releases fixed multiple circuit composition and register-handling issues.

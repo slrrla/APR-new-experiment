@@ -1,0 +1,60 @@
+1. **Root cause**
+
+The code uses deprecated/removed legacy Qiskit APIs:
+
+- `qiskit.wrapper` no longer exists in modern Qiskit.
+- `execute(..., config=...)` is not the correct way to add noise.
+- `local_qasm_simulator_cpp` is an old backend name.
+- The `noise_params` format shown is from an outdated simulator interface and is not accepted by current Aer simulators.
+
+2. **Reasoning**
+
+Modern Qiskit separates circuit construction from simulation backends. Noise must be defined using `qiskit_aer.noise` objects (for example, `NoiseModel`, `depolarizing_error`, `pauli_error`, etc.) and passed to `AerSimulator` via `backend.run(...)` or `transpile(...) + backend.run(...)`.
+
+Also, the old wrapper-based execution path was removed in newer versions, so the script fails before it can simulate the circuit.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import AerSimulator
+from qiskit_aer.noise import NoiseModel, depolarizing_error, pauli_error
+
+# Build circuit
+qc = QuantumCircuit(2, 2)
+qc.h(0)
+qc.h(1)
+qc.cx(0, 1)
+qc.measure([0, 1], [0, 1])
+
+# Build noise model
+noise_model = NoiseModel()
+
+# Example noise on single-qubit U gates (or generic single-qubit basis gates)
+single_qubit_error = depolarizing_error(0.001, 1).compose(
+    pauli_error([('I', 0.99), ('Z', 0.01)])
+)
+
+# Add noise to common single-qubit gates
+noise_model.add_all_qubit_quantum_error(single_qubit_error, ['u', 'u1', 'u2', 'u3', 'h'])
+
+# Optional: two-qubit gate noise can also be added
+two_qubit_error = depolarizing_error(0.001, 2)
+noise_model.add_all_qubit_quantum_error(two_qubit_error, ['cx'])
+
+# Simulate
+backend = AerSimulator(noise_model=noise_model)
+tqc = transpile(qc, backend)
+result = backend.run(tqc, shots=1024).result()
+
+print(result.get_counts())
+```
+
+4. **Version-specific notes if relevant**
+
+- If you are using **old Qiskit versions** (pre-0.20 era), `qiskit.wrapper` and `execute` may exist, but the noise configuration style is still backend-specific and fragile.
+- In **modern Qiskit / Qiskit Aer**, use:
+  - `qiskit_aer.AerSimulator`
+  - `qiskit_aer.noise.NoiseModel`
+  - `backend.run(...)`
+- If your circuit is transpiled to basis gates like `rz`, `sx`, and `x`, you may need to attach noise to those gates instead of `u`, `u1`, `u2`, `u3`, depending on the transpiler configuration.

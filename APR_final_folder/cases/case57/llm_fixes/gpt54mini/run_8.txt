@@ -1,0 +1,45 @@
+1. **Root cause**
+
+The bug is caused by using an incorrect gate-construction pattern for a controlled phase operation in Qiskit Terra 0.19.0. In particular:
+
+- `QuantumCircuit(1, name=...)` creates a 1-qubit circuit, but `qc.p(...)` is then converted to a gate and controlled via `.to_gate().control(1)`.
+- The resulting controlled gate object can be appended, but the code is fragile in Terra 0.19 because of how controlled custom gates and names are handled.
+- The immediate `TypeError` is typically triggered by the way the controlled gate is created/named and then appended, especially in older Qiskit versions where custom controlled gates were less robust.
+
+2. **Reasoning**
+
+For QPE-style circuits, the controlled unitary should be built as a proper 1-qubit phase gate and then controlled. In older Terra versions, the safest approach is to use the built-in `PhaseGate` (or `p` instruction as a named gate) rather than constructing a temporary circuit and converting it. Also:
+
+- The returned `qc` from `CPhase` is unused.
+- `qasm(filename=...)` is deprecated/fragile in newer Qiskit, but in Terra 0.19 it may still work; however, it is not related to the core issue.
+- The controlled phase gate should be applied to the control qubit and target qubit in the correct order, and the gate object should be created in a version-compatible way.
+
+3. **Fixed solution**
+
+```python
+import math
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import PhaseGate
+
+def CPhase(angle, exponent):
+    # Build the single-qubit phase gate directly
+    phase_gate = PhaseGate(angle * exponent).control(1)
+    phase_gate.name = f"controlled_phase_{angle}_{exponent}"
+    return phase_gate
+
+qc = QuantumCircuit(4)
+
+repetition = 1
+for j in range(3):
+    cu = CPhase(2 * math.pi * (1 / 8), repetition)
+    qc.append(cu, [j, 3])   # control qubit j, target qubit 3
+    repetition *= 2
+
+qc.qasm(filename="qpe.qasm")
+```
+
+4. **Version-specific notes if relevant**
+
+- **Qiskit Terra 0.19.0**: Using `PhaseGate(...).control(1)` is more reliable than building a temporary `QuantumCircuit` and converting it with `.to_gate().control(1)`.
+- In later Qiskit versions, `qasm()` file output is deprecated/removed in favor of `qasm2.dumps()` / `qasm3.dumps()` or `qiskit.qasm2.dump(...)` depending on version.
+- If you need maximum compatibility with older Terra versions, avoid relying on custom gate naming behavior after `.control()` unless necessary.

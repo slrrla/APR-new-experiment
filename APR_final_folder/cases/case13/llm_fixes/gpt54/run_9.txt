@@ -1,0 +1,48 @@
+1. **Root cause**
+
+`outer_level.control()` is being applied to a `QuantumCircuit` that contains a nested appended circuit (`inner_level`) which has not been converted into an instruction/gate form suitable for controlled construction. In this pattern, Qiskit can fail when trying to build a controlled version of a circuit containing nested composite instructions.
+
+2. **Reasoning**
+
+- `inner_level` is a `QuantumCircuit`.
+- `outer_level.append(inner_level, [0,1])` appends that circuit as a composite instruction.
+- Then `outer_level.control()` asks Qiskit to synthesize a controlled version of the entire composite object.
+- Depending on Qiskit version, controlling a circuit with nested circuit objects may not work directly because the nested object is not in a form with a well-defined controlled decomposition.
+
+The robust fix is to explicitly convert subcircuits to instructions/gates before appending and before calling `.control()`. This gives Qiskit a proper instruction hierarchy to work with.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+
+# Main circuit: 1 control qubit + 2 target qubits
+qc = QuantumCircuit(3)
+
+# Define inner subcircuit
+inner_level = QuantumCircuit(2, name="inner")
+inner_level.x(0)
+
+# Convert inner subcircuit to an instruction (or gate)
+inner_inst = inner_level.to_instruction()
+
+# Define outer subcircuit and append the inner instruction
+outer_level = QuantumCircuit(2, name="outer")
+outer_level.append(inner_inst, [0, 1])
+
+# Convert outer subcircuit to a gate, then make it controlled
+outer_gate = outer_level.to_gate()
+controlled_outer = outer_gate.control(1)
+
+# Append to the main circuit:
+# qubit 0 = control, qubits 1 and 2 = targets
+qc.append(controlled_outer, [0, 1, 2])
+
+print(qc.draw())
+```
+
+4. **Version-specific notes**
+
+- In older or some intermediate Qiskit versions, `.control()` on a `QuantumCircuit` with nested appended circuits is less reliable.
+- Using `.to_instruction()` or `.to_gate()` explicitly is the most version-stable approach.
+- If your subcircuit contains only unitary operations, prefer `.to_gate()` before `.control()`. If it contains non-unitary operations (e.g. measurement/reset), it cannot be converted into a controlled gate.

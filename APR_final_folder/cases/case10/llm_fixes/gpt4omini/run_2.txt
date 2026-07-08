@@ -1,0 +1,18 @@
+1. **Root cause**  
+The code uses the `u1` gate, which has been deprecated in Qiskit in favor of `u` or `u3`. The `u1` gate was originally intended to be a single-qubit rotation around the Z-axis, but its functionality has been incorporated into the more general `u` gate.
+
+2. **Reasoning**  
+The `u1` gate is not supported in the latest versions of Qiskit. When you attempt to decompose the circuit containing `u1`, it may lead to an error or unexpected behavior since the gate is not recognized. Using the `u` gate, which takes three parameters (theta, phi, and lambda), is the appropriate replacement.
+
+3. **Corrected solution**  
+```python
+from qiskit import QuantumCircuit
+
+qc = QuantumCircuit(1)
+# Replace u1 with u (theta=0.24, phi=0, lambda=0)
+qc.u(0.24, 0, 0, 0)  # Using u with theta=0.24, phi=0, lambda=0
+print(qc.decompose())
+```
+
+4. **Version-specific notes**  
+This fix is applicable to Qiskit versions 0.23.0 and later, where `u1` has been deprecated and removed. Always ensure you are using the latest version of Qiskit to leverage the most up-to-date features and functionalities.

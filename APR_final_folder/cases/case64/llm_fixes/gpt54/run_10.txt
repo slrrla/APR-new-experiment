@@ -1,0 +1,55 @@
+1. **Root cause**
+
+`qc.control(4, ctrl_state=0)` is invalid in this context.
+
+- `QuantumCircuit.control(...)` creates a **controlled version of an entire circuit** and returns a **new circuit/instruction**.
+- It does **not** mean “make the previously added `ry` gate controlled in-place”.
+- Also, `ctrl_state=0` is not the right form here for a 4-control operation; the control state must match the number of control qubits.
+
+2. **Reasoning**
+
+Your circuit currently does:
+
+```python
+qc = QuantumCircuit(5)
+qc.ry(theta1, 4)
+```
+
+This adds a single-qubit `ry` rotation on qubit 4.
+
+Then:
+
+```python
+qc.control(4, ctrl_state=0)
+```
+
+attempts to create a controlled version of the **whole circuit** `qc`, not the `ry` gate you just added. Since the result is not assigned or appended anywhere, it does not modify `qc` as intended.
+
+If your goal is a 4-controlled `RY` acting on qubit 4 with qubits 0–3 as controls, you should explicitly use a multi-controlled `RY` gate, e.g. `mcry(...)`.
+
+Also, for an all-zero control state on 4 controls, use a 4-bit control state such as `'0000'` (or an equivalent integer with the expected width, depending on version/API behavior).
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit import Parameter
+
+theta1 = Parameter('θ1')
+
+qc = QuantumCircuit(5)
+
+# Apply a 4-controlled RY to target qubit 4, controlled by qubits 0,1,2,3
+qc.mcry(theta1, [0, 1, 2, 3], 4, None, ctrl_state='0000')
+
+qc.draw("mpl")
+```
+
+4. **Version-specific notes**
+
+- `QuantumCircuit.control()` returns a controlled version of the entire circuit; it does not retroactively control the last gate.
+- `mcry` is available in modern Qiskit versions and is the simplest fix for a multi-controlled `RY`.
+- Depending on Qiskit version, `ctrl_state` may accept:
+  - a bitstring like `'0000'`, or
+  - an integer, but it must correspond to the full control width.
+- If `mcry` is unavailable in your installed version, an alternative is to build a controlled `RYGate` and append it manually.

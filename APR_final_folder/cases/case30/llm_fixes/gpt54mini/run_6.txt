@@ -1,0 +1,116 @@
+1. **Root cause**
+
+The circuit is using the **wrong qubit as the Grover oracle/phase-flip target** and the ancilla workflow is inconsistent. In particular:
+
+- `m_qubit` is initialized as a **1-qubit register**, but it is used like an oracle flag qubit and then also as part of the diffusion operator.
+- The oracle is implemented with `ccx(..., m_qubit[0])`, but the code prepares `m_qubit` in `|-\rangle`-like fashion using `x; h`, which is not a reliable substitute for a proper phase-kickback oracle unless the rest of the construction is consistent.
+- The diffusion step is also incorrect: it uses `m_qubit[0]` as a target in a multi-controlled Toffoli, but the diffusion operator should be applied only to the search register, typically using an ancilla or an equivalent decomposition.
+- `reset(ancillaries)` is unnecessary and can be problematic in simulation/backends because it introduces mid-circuit reset behavior that is not needed here.
+
+2. **Reasoning**
+
+This code appears to be an attempt at a Grover search over 4 search qubits with an oracle marking states satisfying:
+
+- `S0 * S1`
+- `S1 * !S2 * S3`
+
+The intended pattern is likely:
+
+- prepare an oracle ancilla in `|-\rangle` for phase kickback,
+- compute the boolean condition into an ancilla,
+- flip phase via the `|-\rangle` target,
+- uncompute ancillas,
+- apply diffusion on the search register.
+
+However, the current implementation mixes these roles:
+
+- `m_qubit` is used as the oracle target and also appears in the diffusion construction.
+- The oracle is not cleanly separated from diffusion.
+- The “reset and reuse ancillas” approach makes the circuit harder to reason about and can break reversibility assumptions if not carefully uncomputed.
+- For Grover, the diffusion operator should reflect about the uniform superposition of the **search register only**. Using `m_qubit` in that step is conceptually wrong.
+
+A robust fix is to:
+- use a dedicated **phase ancilla** prepared in `|-\rangle`,
+- use separate work ancillas for the boolean logic,
+- explicitly **uncompute** all temporary ancillas,
+- implement diffusion only on the search register.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit_aer import Aer
+
+# Registers
+search_register = QuantumRegister(4, "s")
+phase_qubit = QuantumRegister(1, "phase")
+work = QuantumRegister(3, "work")
+result_register = ClassicalRegister(4, "c")
+
+circuit = QuantumCircuit(search_register, phase_qubit, work, result_register)
+
+# Prepare phase kickback qubit in |-> = (|0> - |1>)/sqrt(2)
+circuit.x(phase_qubit[0])
+circuit.h(phase_qubit[0])
+
+# Put search register into uniform superposition
+circuit.h(search_register)
+
+def oracle(qc):
+    # Compute term1 = S1 AND (NOT S2) AND S3 into work[1]
+    qc.x(search_register[2])
+    qc.ccx(search_register[1], search_register[2], work[0])
+    qc.ccx(search_register[3], work[0], work[1])
+    qc.x(search_register[2])
+
+    # Compute term2 = S0 AND S1 into work[2]
+    qc.ccx(search_register[0], search_register[1], work[2])
+
+    # OR the two terms into phase qubit via phase kickback
+    # Here we use the fact that the phase qubit is in |->, so X on it induces a phase flip.
+    qc.ccx(work[1], work[2], phase_qubit[0])
+
+    # Uncompute term2
+    qc.ccx(search_register[0], search_register[1], work[2])
+
+    # Uncompute term1
+    qc.x(search_register[2])
+    qc.ccx(search_register[3], work[0], work[1])
+    qc.ccx(search_register[1], search_register[2], work[0])
+    qc.x(search_register[2])
+
+def diffusion(qc):
+    # Standard diffusion operator on the 4-qubit search register
+    qc.h(search_register)
+    qc.x(search_register)
+
+    # Multi-controlled phase flip on |1111>
+    qc.h(search_register[3])
+    qc.mcx([search_register[0], search_register[1], search_register[2]], search_register[3])
+    qc.h(search_register[3])
+
+    qc.x(search_register)
+    qc.h(search_register)
+
+# Grover iterations
+for _ in range(2):
+    oracle(circuit)
+    diffusion(circuit)
+
+# Measure search register
+circuit.measure(search_register, result_register)
+
+# Simulate
+backend_sim = Aer.get_backend("qasm_simulator")
+job = backend_sim.run(circuit, shots=1024)
+result = job.result()
+
+print(result.get_counts(circuit))
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit, `Aer.get_backend("qasm_simulator")` via `qiskit_aer` is correct.
+- `execute(...)` is deprecated in newer Qiskit versions; using `backend.run(...)` is fine.
+- `mcx` behavior can vary depending on Qiskit version and available ancillas. For small circuits like this, the default decomposition is usually fine.
+- If you want a cleaner and more explicit oracle, you can also implement the boolean condition using a dedicated output ancilla and then apply a controlled-Z style phase flip, but the key fix remains: **do not use the phase qubit as part of the diffusion operator**, and **uncompute all work qubits**.

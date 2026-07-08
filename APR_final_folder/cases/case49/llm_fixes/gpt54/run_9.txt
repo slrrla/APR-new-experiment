@@ -1,0 +1,87 @@
+1. **Root cause**
+
+`qobj_header` is being passed to `execute(...)` with the expectation that it will appear in `test_job.result().header`. In Terra 0.18.3, that is not how the result object is structured: the custom `qobj_header` is attached to the generated Qobj / experiment metadata, not exposed as `Result.header` in the way this code expects.
+
+Also, `result().header` is not a reliable place to retrieve arbitrary user metadata for this execution path.
+
+2. **Reasoning**
+
+In this code:
+
+```python
+test_job = execute(
+    qc,
+    qobj_header={'test_header': 'test'},
+    backend=backend
+)
+
+test_job.result().header.to_dict()
+```
+
+the logical assumption is:
+
+- pass custom header into `execute`
+- retrieve it from `job.result().header`
+
+That assumption is incorrect for this Qiskit version/API behavior.
+
+Key points:
+
+- `execute(...)` internally transpiles and assembles a Qobj.
+- `qobj_header` is part of assembly-time metadata, not necessarily mirrored into the top-level `Result.header`.
+- On IBMQ backends/simulators, the returned `Result` object’s `header` is backend/result metadata, not guaranteed to contain your custom `qobj_header`.
+- If you want custom metadata associated with the circuit and recoverable from results, use circuit metadata or inspect experiment-level result data where supported.
+
+A robust fix is to store the metadata on the circuit itself and then retrieve it from the result’s experiment header/metadata, or avoid relying on `Result.header` for user-defined fields.
+
+3. **Corrected solution**
+
+```python
+from qiskit import IBMQ, QuantumCircuit, execute
+from qiskit.circuit.random import random_circuit
+
+# Load provider/backend
+provider = IBMQ.load_account()
+backend = provider.get_backend("ibmq_qasm_simulator")
+
+# Build circuit
+qc = random_circuit(3, 3)
+
+# Attach user metadata to the circuit instead of relying on qobj_header
+qc.metadata = {"test_header": "test"}
+
+# Execute
+job = execute(qc, backend=backend)
+
+# Get result
+result = job.result()
+
+# Retrieve experiment-level metadata/header information
+# For a single circuit, use results[0]
+exp_result = result.results[0]
+
+# Safely inspect available fields
+print("Experiment result keys:", exp_result.to_dict().keys())
+
+# Depending on backend/version, metadata may be present in header or metadata-like fields
+exp_dict = exp_result.to_dict()
+
+if "header" in exp_dict and "metadata" in exp_dict["header"]:
+    print(exp_dict["header"]["metadata"])
+elif "header" in exp_dict:
+    print(exp_dict["header"])
+else:
+    print("No experiment header metadata found.")
+```
+
+4. **Version-specific notes**
+
+- In **Qiskit Terra 0.18.3**, `qobj_header` should not be assumed to round-trip into `job.result().header`.
+- Older Qiskit APIs using `IBMQ` and `execute(...)` have evolved significantly.
+- In newer Qiskit versions:
+  - `execute(...)` usage is reduced in favor of explicit `transpile(...)` + backend `run(...)`
+  - IBMQ provider access has changed in modern IBM Runtime workflows
+  - metadata handling is better done via `QuantumCircuit.metadata`
+- If your goal is to preserve user-defined tags across execution, prefer:
+  - `qc.metadata = {...}` for circuit-level metadata
+  - explicit tracking in your application code rather than relying on `Result.header` semantics

@@ -1,0 +1,59 @@
+1. **Root cause**
+
+`PauliEvolutionGate` in this old Qiskit/Terra version does **not support an `opflow` operator sum** like  
+`(I ^ X ^ Y) + (I ^ Y ^ X) - (Z ^ Z ^ I)` as its input in the way this code expects, and the parameter binding call is also using an API pattern that is fragile for Terra 0.19.
+
+In practice, the failure comes from a mismatch between:
+
+- **operator type**: `opflow` objects vs. the evolution gate’s expected operator representation
+- **parameter binding API**: `bind_parameters([value])` is not the safest/most compatible way here
+
+2. **Reasoning**
+
+`PauliEvolutionGate` is designed to evolve under a Hamiltonian-like operator, but in Terra 0.19 the synthesis path for `opflow`-constructed sums can be problematic, especially with `MatrixExponential`. The operator should be converted into a form the evolution synthesis understands reliably.
+
+Also, `QuantumCircuit.bind_parameters([value])` relies on parameter ordering, which can be error-prone. Binding by dictionary `{time: value}` is the correct and clearer approach.
+
+A robust fix is:
+
+- build the Hamiltonian using `SparsePauliOp` instead of `opflow`
+- use `PauliEvolutionGate` directly with that operator
+- bind the parameter by name/object mapping
+
+3. **Fixed solution**
+
+```python
+from qiskit.circuit import QuantumCircuit, Parameter
+from qiskit.circuit.library import PauliEvolutionGate
+from qiskit.quantum_info import SparsePauliOp
+
+# evolution time
+time = Parameter("t")
+
+# Hamiltonian as a SparsePauliOp
+op = SparsePauliOp.from_list([
+    ("XYI", 1.0),
+    ("YXI", 1.0),
+    ("ZZI", -1.0),
+])
+
+# evolution gate
+evo = PauliEvolutionGate(op, time=time)
+
+# plug into circuit
+circuit = QuantumCircuit(op.num_qubits)
+circuit.append(evo, range(op.num_qubits))
+print(circuit.draw())
+
+# bind time to some value
+value = 0.23
+bound = circuit.bind_parameters({time: value})
+
+print(bound.decompose())
+```
+
+4. **Version-specific notes**
+
+- In **Qiskit Terra 0.19.0**, `opflow`-based workflows are especially brittle for evolution synthesis. Using `SparsePauliOp` is much more reliable.
+- `MatrixExponential` is not the best choice here for this version; the default or a Pauli-based synthesis path is safer.
+- If you must stay on Terra 0.19 and use `opflow`, you may encounter runtime issues during decomposition or parameter binding due to older synthesis internals.

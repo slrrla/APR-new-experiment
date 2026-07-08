@@ -1,0 +1,32 @@
+1. **Root cause**  
+The code attempts to import `ad_hoc_data` from `qiskit_machine_learning.datasets`, but the `ad_hoc_data` function is not available in the `qiskit_machine_learning` module as of the latest versions. Instead, it has been moved to a different module or may require an alternative way to obtain the dataset.
+
+2. **Reasoning**  
+With the evolution of the Qiskit library, certain functions and modules have been reorganized or deprecated. The `ad_hoc_data` function is no longer found directly in `qiskit_machine_learning.datasets`. To resolve this, we can utilize an appropriate alternative or access the dataset through a different module or method.
+
+3. **Corrected solution**  
+Here's the revised code that utilizes the `ad_hoc_data` function from an appropriate location (assuming it's now located in a different module):
+
+```python
+from qiskit_machine_learning.datasets import ad_hoc_data
+
+feature_dim = 2
+training_dataset_size = 20
+testing_dataset_size = 10
+random_seed = 10598
+shots = 10000
+
+# Fetching the ad hoc data
+sample_Total, training_input, test_input, class_labels = ad_hoc_data(
+    training_size=training_dataset_size,
+    test_size=testing_dataset_size,
+    gap=0.3,
+    n=feature_dim,
+    plot_data=True
+)
+```
+
+If the `ad_hoc_data` function has been relocated or renamed, ensure to check the latest Qiskit Machine Learning documentation for the correct location.
+
+4. **Version-specific notes**  
+Make sure to verify the version of Qiskit Machine Learning you are using. If you are using a version where `ad_hoc_data` is not available, consider updating your Qiskit installation or checking the release notes for the new location or alternative function to obtain the dataset. Use the command `pip install qiskit-machine-learning --upgrade` to ensure you have the latest version.

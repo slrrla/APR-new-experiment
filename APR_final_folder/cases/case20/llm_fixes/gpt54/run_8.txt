@@ -1,0 +1,81 @@
+1. **Root cause**
+
+There are two main bugs:
+
+- `measure_X` never adds any measurement operations, so `test_X` has no classical results.
+- `backend.run(..., backend='my_backend', shots=1000)` is incorrect: `run()` is already called on the backend object, so passing a `backend` keyword is invalid.
+
+There is also a logic issue:
+
+- `print(qc.h(qr[0]))` and `print(measure_Z.measure(qr,cr))` print instruction handles, not useful circuit output.
+
+2. **Reasoning**
+
+- In Qiskit, `qc.h(qr[0])` mutates the circuit in place and returns an `InstructionSet`, not the circuit itself.
+- `measure_Z.measure(qr, cr)` correctly appends Z-basis measurement to `measure_Z`.
+- `measure_X` is created but never modified. If the intent is X-basis measurement, you must apply `H` before measuring.
+- `compose()` is fine for combining circuits, but both circuits must contain the intended operations.
+- `Aer.get_backend("qasm_simulator")` returns a backend object. You should call:
+  ```python
+  my_backend.run([test_Z, test_X], shots=1000)
+  ```
+  not pass `backend=` again.
+- If you want counts for both circuits, retrieve both explicitly.
+
+3. **Corrected solution**
+
+```python
+import qiskit as qk
+from qiskit_aer import Aer
+
+# Backend
+my_backend = Aer.get_backend("qasm_simulator")
+
+# Registers and state-preparation circuit
+qr = qk.QuantumRegister(2, "q")
+cr = qk.ClassicalRegister(2, "c")
+qc = qk.QuantumCircuit(qr, cr)
+
+# Prepare state
+qc.h(qr[0])
+
+# Z-basis measurement circuit
+measure_Z = qk.QuantumCircuit(qr, cr)
+measure_Z.measure(qr, cr)
+
+# X-basis measurement circuit
+measure_X = qk.QuantumCircuit(qr, cr)
+measure_X.h(qr)          # rotate X basis to Z basis before measurement
+measure_X.measure(qr, cr)
+
+# Combine preparation + measurement
+test_Z = qc.compose(measure_Z)
+test_X = qc.compose(measure_X)
+
+# Execute
+job = my_backend.run([test_Z, test_X], shots=1000)
+result = job.result()
+
+# Results
+counts_Z = result.get_counts(test_Z)
+counts_X = result.get_counts(test_X)
+
+print("Circuit for Z measurement:")
+print(test_Z)
+print("Counts Z:", counts_Z)
+
+print("\nCircuit for X measurement:")
+print(test_X)
+print("Counts X:", counts_X)
+```
+
+4. **Version-specific notes**
+
+- For modern Qiskit versions, importing Aer via:
+  ```python
+  from qiskit_aer import Aer
+  ```
+  is correct.
+- The old `qiskit.execute(...)` workflow is deprecated/removed in newer versions; using `backend.run(...)` is the right approach.
+- `qc + other_circuit` is not supported in newer Qiskit versions; `compose()` is the correct replacement.
+- If you only need simple measurement on all qubits, `measure_all()` is also available, but here explicit registers are fine.

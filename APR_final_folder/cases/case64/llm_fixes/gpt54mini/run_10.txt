@@ -1,0 +1,44 @@
+1. **Root cause**
+
+`QuantumCircuit.control(...)` is not being used correctly. It is a method for creating a **controlled version of a gate/circuit**, not for retroactively “controlling” the whole circuit after adding operations. Also, `qc.control(4, ctrl_state=0)` is invalid here because:
+
+- `QuantumCircuit` itself is not a gate you can directly control in that way.
+- The `ry` gate was already appended to qubit 4 as an ordinary single-qubit rotation.
+- `ctrl_state=0` is only meaningful when controlling an existing gate/circuit object, not the circuit object in this context.
+
+2. **Reasoning**
+
+If the goal is to apply an `RY(θ1)` on a target qubit conditioned on four control qubits being in state `|0000⟩`, you must:
+
+- build the controlled gate from the `RY` gate itself, or
+- construct a controlled subcircuit and append it properly.
+
+The current code appends `ry(theta1)` directly to qubit 4, then calls `qc.control(4, ctrl_state=0)` without using the returned object. Even if it returned something, it would not modify `qc` in place.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit import Parameter
+
+theta1 = Parameter('θ1')
+
+# 4 controls + 1 target
+qc = QuantumCircuit(5)
+
+# Create a controlled-RY gate with 4 controls
+cry_gate = QuantumCircuit(1)
+cry_gate.ry(theta1, 0)
+cry_gate = cry_gate.to_gate().control(4, ctrl_state='0000')
+
+# Append it: qubits 0-3 are controls, qubit 4 is target
+qc.append(cry_gate, [0, 1, 2, 3, 4])
+
+qc.draw("mpl")
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, `ctrl_state` can be specified as an integer or bitstring, but for readability `'0000'` is often clearer.
+- `QuantumCircuit.draw("mpl")` requires `matplotlib` to be installed.
+- If you want a controlled `RY` without an ancilla-free decomposition, Qiskit may transpile it into a larger native gate set depending on the backend.

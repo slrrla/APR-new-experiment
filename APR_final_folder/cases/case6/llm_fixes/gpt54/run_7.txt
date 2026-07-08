@@ -1,0 +1,74 @@
+1. **Root cause**
+
+The circuit logic is valid, but the bug is in how the measurement results are interpreted. `get_counts()` returns bitstrings in Qiskit’s classical-bit display order, which is reversed relative to the qubit indices used in the circuit. Since all 36 qubits are measured, the printed strings can look “wrong” if you expect qubit 0 on the left and qubit 35 on the right.
+
+A secondary issue is API mixing: importing both `AerSimulator` and `Aer`, while only using `Aer.get_backend('qasm_simulator')`, is inconsistent and can cause portability/version issues depending on the installed Qiskit stack.
+
+2. **Reasoning**
+
+- Qubits `8,9,10,11` are put into superposition with `H`.
+- A 4-controlled `X` with control state `'1111'` targets qubit `4`, so qubit `4` flips only for the basis component where qubits `8..11` are all `1`.
+- Therefore, after measurement, there should be:
+  - 16 possible outcomes total from the 4 superposed control qubits,
+  - only 1 of those 16 outcomes has qubit `4 = 1`,
+  - all other qubits remain `0`.
+
+That part is correct.
+
+The confusion comes from this:
+- `qc.measure(i, i)` maps qubit `i` to classical bit `i`,
+- but Qiskit prints count keys with the highest-index classical bit on the left.
+- So the visible string order is `c35 ... c0`, not `c0 ... c35`.
+
+Thus, if you inspect the raw strings without reversing or decoding them, it appears as though the wrong qubits changed.
+
+3. **Corrected solution**
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, transpile
+from qiskit.circuit.library import XGate
+from qiskit_aer import AerSimulator
+
+# Create registers
+qr = QuantumRegister(36, "qr")
+cr = ClassicalRegister(36, "cr")
+qc = QuantumCircuit(qr, cr)
+
+# Put qubits 8,9,10,11 into superposition
+for i in range(8, 12):
+    qc.h(qr[i])
+
+# 4-controlled X on target qubit 4, active when controls are all |1>
+mcx = XGate().control(num_ctrl_qubits=4, ctrl_state='1111')
+qc.append(mcx, [qr[8], qr[9], qr[10], qr[11], qr[4]])
+
+qc.barrier()
+
+# Measure all qubits to matching classical bits
+qc.measure(qr, cr)
+
+# Optional drawing
+# qc.draw(output="mpl", filename="out")
+
+# Use AerSimulator consistently
+backend = AerSimulator()
+tqc = transpile(qc, backend)
+job = backend.run(tqc, shots=1024)
+result = job.result()
+counts = result.get_counts()
+
+print("Raw counts (Qiskit bitstring order: c35 ... c0):")
+for bitstring, count in counts.items():
+    print(bitstring, count)
+
+print("\nDecoded by qubit index order (q0 ... q35):")
+for bitstring, count in counts.items():
+    q_order = bitstring[::-1]  # reverse so index matches qubit/classical index
+    ones = [i for i, b in enumerate(q_order) if b == "1"]
+    print(f"{q_order}  count={count}  ones_at_qubits={ones}")
+```
+
+4. **Version-specific notes if relevant**
+
+- In newer Qiskit usage, prefer `backend.run(transpile(...))` or primitives over legacy `execute`.
+- `AerSimulator()` is the cleaner modern interface compared with `Aer.get_backend('qasm_simulator')`.
+- `get_counts()` bitstrings are displayed in classical-register order from most significant to least significant bit; for index-based inspection, reverse the string.

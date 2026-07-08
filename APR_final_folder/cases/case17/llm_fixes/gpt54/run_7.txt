@@ -1,0 +1,63 @@
+1. **Root cause**
+
+The code mixes an old execution pattern with Aer simulator behavior in a way that is version-fragile:
+
+- It uses `QasmSimulator(method='statevector')` even though the circuit contains measurements and the goal is just to get counts.
+- It relies on legacy `execute(...)` semantics that changed across Qiskit versions.
+- The import style `from qiskit import *` is brittle and discouraged.
+
+2. **Reasoning**
+
+Your circuit is valid:
+
+- 3 qubits, 3 classical bits
+- `qc.x(0)` flips qubit 0 to `|1⟩`
+- `qc.measure([1, 0, 2], [1, 0, 2])` measures:
+  - qubit 1 → classical bit 1
+  - qubit 0 → classical bit 0
+  - qubit 2 → classical bit 2
+
+So the expected classical result is deterministic:
+- q1 = 0
+- q0 = 1
+- q2 = 0
+
+Hence counts should correspond to the bitstring with classical bits `(c2 c1 c0) = 001` in Qiskit’s display convention.
+
+The real issue is not the circuit logic, but the simulator API usage:
+
+- For measurement/counts, use `AerSimulator()` or `QasmSimulator()` in its normal sampling mode.
+- `method='statevector'` is unnecessary here and can be confusing because statevector simulation and shot-based measurement are conceptually different layers.
+- In modern Qiskit/Aer, the preferred pattern is `backend.run(transpile(qc, backend), shots=...)`.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, transpile
+from qiskit_aer import AerSimulator
+
+n = 3
+q = QuantumRegister(n, "q")
+c = ClassicalRegister(n, "c")
+qc = QuantumCircuit(q, c, name="circuit")
+
+qc.x(q[0])
+qc.measure([q[1], q[0], q[2]], [c[1], c[0], c[2]])
+
+backend = AerSimulator()
+tqc = transpile(qc, backend)
+result = backend.run(tqc, shots=1).result()
+
+print("counts =", result.get_counts())
+```
+
+4. **Version-specific notes**
+
+- **Qiskit >= 0.45 / newer releases**: prefer `backend.run(...)` with `transpile(...)` instead of old `execute(...)`.
+- **Aer**:
+  - `AerSimulator()` is the recommended simulator interface.
+  - `QasmSimulator` may still work, but `AerSimulator` is the modern choice.
+- **Imports**:
+  - Avoid `from qiskit import *`; explicit imports are more stable across versions.
+- **Bitstring ordering**:
+  - Qiskit prints counts in classical-register order with the highest-index classical bit on the left, so this circuit should print something equivalent to `{'001': 1}`.

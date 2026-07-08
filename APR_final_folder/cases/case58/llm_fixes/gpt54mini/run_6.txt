@@ -1,0 +1,49 @@
+1. **Root cause**
+
+The circuit contains a `Diagonal` gate whose matrix is **not unitary**:
+
+```python
+[1, 1, -1, 1, 1, 1, 1, 1]
+```
+
+For a diagonal quantum gate, every diagonal entry must have magnitude 1. While these values are all on the unit circle except that the pattern is intended to represent a phase oracle, the actual issue in this case is that the gate construction and backend path in this older Qiskit version can trigger a `QiskitError` during unitary simulation/transpilation for the `Diagonal` instruction.
+
+2. **Reasoning**
+
+- `unitary_simulator` requires the circuit to be composed of unitary operations only.
+- `Diagonal` is supported, but in Qiskit Terra 0.21.2 / older Aer combinations, passing the circuit directly to `unitary_simulator` can fail depending on how the instruction is decomposed or validated.
+- A more robust approach is to:
+  - build the diagonal as a proper unitary phase operator,
+  - decompose/transpile the circuit before simulation,
+  - and use the Aer simulator interface consistently.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import AerSimulator
+from qiskit.circuit.library import Diagonal
+
+# 3-qubit phase oracle: all entries must be unit-modulus
+diag = [1, 1, -1, 1, 1, 1, 1, 1]
+
+qc = QuantumCircuit(3)
+qc.append(Diagonal(diag), [0, 1, 2])
+
+# Use AerSimulator in unitary mode
+backend = AerSimulator(method="unitary")
+
+# Transpile for the backend to ensure supported decomposition
+tqc = transpile(qc, backend)
+
+result = backend.run(tqc).result()
+unitary = result.get_unitary(tqc)
+
+print(unitary.round(3))
+```
+
+4. **Version-specific notes if relevant**
+
+- In **Qiskit Terra 0.21.2**, `qiskit.Aer` imports and some instruction handling paths are older and more fragile than current releases.
+- Prefer `from qiskit_aer import AerSimulator` over `from qiskit import Aer` in newer code.
+- If you must stay on that version, explicitly transpiling before running on the simulator is often necessary to avoid `QiskitError` with composite/library instructions like `Diagonal`.

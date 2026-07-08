@@ -1,0 +1,54 @@
+1. **Root cause**
+
+`get_counts(circuit)` is the likely source of the bug. After `transpile(circuit, backend)`, the executed circuit is a different circuit object than the original `circuit`. In many Qiskit versions, passing the original circuit object to `result.get_counts(...)` can fail or behave inconsistently because the result is indexed by the executed experiment, not necessarily by the pre-transpiled circuit object.
+
+2. **Reasoning**
+
+- `backend.run(transpile(circuit, backend), shots=1024)` executes the **transpiled** circuit.
+- `result_sim.get_counts(circuit)` asks for counts using the **original** circuit object.
+- Depending on Qiskit version, `get_counts` works best with:
+  - no argument, if only one circuit was run, or
+  - the exact transpiled circuit object returned by `transpile(...)`, or
+  - an experiment index like `0`.
+
+Also:
+- `measure_all()` is fine here; it automatically adds a classical register.
+- `from qiskit import *` is discouraged and can be brittle across versions.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import QasmSimulator
+
+# Build circuit
+circuit = QuantumCircuit(2)
+circuit.h(0)
+circuit.h(1)
+circuit.cx(0, 1)
+circuit.measure_all()
+
+# Backend
+backend = QasmSimulator()
+
+# Transpile and run
+tcircuit = transpile(circuit, backend)
+job = backend.run(tcircuit, shots=1024)
+result = job.result()
+
+# Since only one circuit was executed, get_counts() with no argument is safest
+counts = result.get_counts()
+
+print(counts)
+print(circuit)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit, prefer explicit imports:
+  - `from qiskit import QuantumCircuit, transpile`
+  - `from qiskit_aer import QasmSimulator`
+- If you run multiple circuits, use:
+  - `result.get_counts(0)` for the first experiment, or
+  - `result.get_counts(tcircuit)` using the transpiled circuit object.
+- Older examples may use `Aer.get_backend("qasm_simulator")`; with newer packaging, `qiskit_aer.QasmSimulator` is valid and explicit.

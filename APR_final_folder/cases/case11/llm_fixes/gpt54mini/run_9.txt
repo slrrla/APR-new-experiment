@@ -1,0 +1,33 @@
+1. **Root cause**
+
+`EfficientSU2(1)` creates a **parameterized gate/circuit object** whose `global_phase` is not meant to be parameterized in the same way as normal circuit parameters. In many Qiskit versions, setting `circuit.global_phase = x` leaves a symbolic expression in the phase, but `assign_parameters(...)` does **not reliably bind `global_phase`** when it is a standalone `Parameter` expression. This can result in the parameter remaining unbound or in inconsistent behavior depending on the Qiskit version.
+
+2. **Reasoning**
+
+- `circuit.parameters` tracks parameters used in instructions, not necessarily all symbolic expressions attached to circuit metadata.
+- `global_phase` is a circuit-level attribute, and parameter binding support for it has changed across Qiskit versions.
+- If you want a numeric global phase, it is safer to assign a **float** directly or use an explicit phase expression that is supported by the installed version.
+- Also, `EfficientSU2(1)` may return a circuit-like object with its own parameter handling semantics, so mutating it in place can be version-sensitive.
+
+3. **Fixed solution**
+
+```python
+from qiskit.circuit import Parameter
+from qiskit.circuit.library import EfficientSU2
+
+circuit = EfficientSU2(1)
+
+# Use a numeric global phase directly instead of a symbolic Parameter.
+circuit.global_phase = 0.001
+
+print(circuit.parameters)
+print(circuit.global_phase)
+```
+
+If you specifically need a parameterized phase, bind it through a circuit expression only if your Qiskit version supports it; otherwise construct the phase numerically before assignment.
+
+4. **Version-specific notes**
+
+- In older Qiskit versions, `assign_parameters()` may not bind `global_phase` at all.
+- In newer versions, support for parameter expressions in `global_phase` is improved, but behavior can still differ between `QuantumCircuit` and library circuit classes like `EfficientSU2`.
+- Best practice for portability: keep `global_phase` numeric unless you have verified parameter binding support in your exact Qiskit release.

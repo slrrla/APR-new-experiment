@@ -1,0 +1,114 @@
+1. **Root cause**
+
+`ProcessTomography` is being constructed with the **wrong preparation basis**:
+
+```python
+preparation_basis=PauliMeasurementBasis()
+```
+
+For process tomography, the **input state preparation basis** must be a **preparation basis**, not a measurement basis. This mismatch can let circuit generation run, but the **analysis step** fails because the tomography model is inconsistent.
+
+---
+
+2. **Reasoning**
+
+Process tomography reconstructs a quantum channel by:
+
+- preparing a set of known input states,
+- applying the circuit under test,
+- measuring in a set of measurement bases,
+- fitting the resulting data to a process matrix.
+
+In your code:
+
+- `measurement_basis=PauliMeasurementBasis()` is fine.
+- `preparation_basis=PauliMeasurementBasis()` is incorrect.
+
+`PauliMeasurementBasis` defines how to measure Pauli observables, not how to prepare tomography input states. The correct basis is a preparation basis such as `PauliPreparationBasis` (or `Pauli6PreparationBasis` if you want the 6-state overcomplete basis).
+
+Why does `analysis=False` work?
+- Because it only generates and runs circuits.
+- No tomography reconstruction is attempted.
+
+Why does `analysis=True` fail?
+- The analysis tries to interpret the preparation settings as valid preparation states.
+- Since the basis object is wrong, the experiment metadata/data cannot be analyzed consistently.
+
+There is also a minor API concern: depending on your `qiskit-experiments` version, the constructor arguments are typically `measurement_indices`, `preparation_indices`, and `physical_qubits` or older names like `measurement_qubits`, `preparation_qubits`, `qubits`. But the main bug is the basis mismatch.
+
+---
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import AerSimulator
+from qiskit_ibm_runtime.fake_provider import FakeParisV2 as FakeParis
+
+from qiskit_experiments.library import ProcessTomography
+from qiskit_experiments.library.tomography.basis.pauli_basis import (
+    PauliMeasurementBasis,
+    PauliPreparationBasis,
+)
+
+# Create simulator from a fake backend
+backend = AerSimulator.from_backend(FakeParis())
+
+# Simple 1-qubit X gate circuit
+circ = QuantumCircuit(1)
+circ.x(0)
+
+# Correct tomography experiment:
+# - measurement basis: PauliMeasurementBasis
+# - preparation basis: PauliPreparationBasis
+tomo = ProcessTomography(
+    circuit=circ,
+    measurement_basis=PauliMeasurementBasis(),
+    measurement_indices=None,
+    preparation_basis=PauliPreparationBasis(),
+    preparation_indices=None,
+    basis_indices=None,
+    physical_qubits=None,
+)
+
+print(f"There are {len(tomo.circuits())} circuits to run")
+
+# Run without analysis
+data_no_analysis = tomo.run(analysis=False, backend=backend).block_for_results()
+print("Run without analysis completed.")
+
+# Run with analysis
+data_with_analysis = tomo.run(analysis=True, backend=backend).block_for_results()
+print("Run with analysis completed.")
+print(data_with_analysis.analysis_results())
+```
+
+If you want a more overcomplete preparation set, you can use:
+
+```python
+Pauli6PreparationBasis()
+```
+
+instead of `PauliPreparationBasis()`.
+
+---
+
+4. **Version-specific notes**
+
+- In newer `qiskit-experiments` versions, the tomography constructor uses names like:
+  - `measurement_indices`
+  - `preparation_indices`
+  - `physical_qubits`
+- Older versions may use:
+  - `measurement_qubits`
+  - `preparation_qubits`
+  - `qubits`
+
+So if you still see constructor errors after fixing the basis type, check your installed `qiskit-experiments` version and align the argument names accordingly.
+
+Also:
+
+- `QuantumCircuit(1, 1)` is unnecessary for tomography and can be simplified to `QuantumCircuit(1)`.
+- For tomography experiments, classical bits are usually handled internally by the experiment-generated circuits.
+
+If you want, I can also provide a version-guarded snippet that works across multiple `qiskit-experiments` releases.

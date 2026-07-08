@@ -1,0 +1,46 @@
+1. **Root cause**
+
+`outer_level.control()` creates a **controlled version of a 2-qubit circuit**, which is a **3-qubit gate**.  
+However, the code appends it using only **3 qubits total**: `[0, 1, 2]`.
+
+The deeper issue is that `outer_level` is built from a 2-qubit subcircuit (`inner_level`) and then turned into a controlled operation. In Qiskit, controlled composite circuits can be finicky depending on how they are defined and appended, especially when the controlled gate’s qubit count does not match the target wire mapping expectations.
+
+2. **Reasoning**
+
+- `inner_level` is a 2-qubit circuit and is appended to `outer_level` on qubits `[0, 1]`.
+- `outer_level` therefore acts on 2 qubits.
+- `outer_level.control()` adds one control qubit, so the controlled operation acts on **3 qubits** total.
+- Appending it to `qc` with `[0, 1, 2]` is only valid if the controlled instruction is correctly formed and the qubit order matches the expected layout.
+- In practice, for nested subcircuits, it is safer to:
+  - convert the subcircuit to an `Instruction`/`Gate`,
+  - then control that gate,
+  - and append it with the correct number/order of qubits.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+
+# Base circuit
+qc = QuantumCircuit(3)
+
+# Define the inner 2-qubit circuit
+inner_level = QuantumCircuit(2, name="inner")
+inner_level.x(0)
+
+# Build the outer 2-qubit circuit using the inner circuit as an instruction
+outer_level = QuantumCircuit(2, name="outer")
+outer_level.append(inner_level.to_instruction(), [0, 1])
+
+# Convert outer circuit to a gate, then create its controlled version
+controlled_outer = outer_level.to_gate().control(1)
+
+# Append controlled gate to 3 qubits: 1 control + 2 target qubits
+qc.append(controlled_outer, [0, 1, 2])
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, using `to_gate()` before `.control()` is generally more robust than controlling a raw `QuantumCircuit`.
+- `append(inner_level, ...)` may work in some versions, but `append(inner_level.to_instruction(), ...)` is more explicit and stable.
+- If you are working with older Qiskit releases, controlled composite circuits may require decomposition or conversion to a gate/instruction before control is applied.

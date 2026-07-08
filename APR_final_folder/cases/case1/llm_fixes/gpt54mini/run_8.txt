@@ -1,0 +1,55 @@
+1. **Root cause**
+
+`cx` and `ccx` do **not** accept both `label` and `ctrl_state` in the way shown.  
+In Qiskit, the standard methods are:
+
+- `qc.cx(control, target)` for a normal controlled-X
+- `qc.ccx(control1, control2, target)` for a Toffoli gate
+
+If you need a custom control state or label, you typically construct a gate object and append it, rather than passing unsupported keyword arguments directly to these convenience methods.
+
+2. **Reasoning**
+
+The buggy code tries to use `ctrl_state` and `label` as if they were valid parameters to `QuantumCircuit.cx()` and `QuantumCircuit.ccx()`. These convenience methods are meant for direct gate insertion and generally do not expose those customization options.
+
+Also, `ctrl_state` is only meaningful for controlled gates with explicit control-state configuration. For a plain `cx`, the control state is implicitly `1` unless you build a custom controlled gate. For `ccx`, the equivalent is a doubly controlled X gate, but again custom control-state handling requires gate construction, not the shorthand circuit methods.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import CXGate, CCXGate
+
+qc = QuantumCircuit(3)
+
+# Standard CX and CCX usage
+qc.cx(0, 1)
+qc.ccx(0, 1, 2)
+
+print(qc)
+```
+
+If you specifically want a custom label, use gate objects and append them:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import CXGate, CCXGate
+
+qc = QuantumCircuit(3)
+
+cx_gate = CXGate().to_mutable()
+cx_gate.label = "Label"
+qc.append(cx_gate, [0, 1])
+
+ccx_gate = CCXGate().to_mutable()
+ccx_gate.label = "Label"
+qc.append(ccx_gate, [0, 1, 2])
+
+print(qc)
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, some gate customization is more strictly separated between **circuit methods** and **gate objects**.
+- `ctrl_state` is typically used when creating controlled versions of gates via `.control(...)`, not as a keyword to `qc.cx()` / `qc.ccx()`.
+- If you need non-default control states, prefer constructing a controlled gate explicitly and appending it to the circuit.

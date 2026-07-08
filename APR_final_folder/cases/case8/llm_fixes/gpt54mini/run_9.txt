@@ -1,0 +1,68 @@
+1. **Root cause**
+
+`Operator(qc)` is being constructed from a circuit that contains **uninitialized quantum registers** but no explicit qubit order handling for the intended 3-qubit unitary. More importantly, the code builds `U` from `circ` on 3 qubits, then appends it to a different circuit using qubits `[qae[0], reg_b[0], reg_b[1]]`, which is valid only if the qubit mapping matches the original gate ordering. The main bug is that the circuit-to-operator construction is being used in a way that is easy to mis-map and can produce the wrong unitary interpretation; additionally, `qc.draw('mpl')` returns a figure and may not display in some environments unless explicitly shown.
+
+2. **Reasoning**
+
+- `circ.crz(pi/2, 2, 0)` and `circ.crz(pi/4, 2, 1)` define a 3-qubit circuit whose operator acts on qubit indices `[0,1,2]` in Qiskit’s internal ordering.
+- When appending `U` to `qc` with `[qae[0], reg_b[0], reg_b[1]]`, you are mapping the operator’s qubits onto a different register layout. If that mapping is not exactly what you intend, the resulting unitary matrix will not correspond to the intended gate placement.
+- The code also mixes `from qiskit import *` with direct `Operator` usage; in modern Qiskit versions, explicit imports are preferred, and some visualization behavior differs.
+- For a clean and reliable unitary construction, define the circuit on the same qubit layout you want to embed, then convert to `Operator`.
+
+3. **Fixed solution**
+
+```python
+from math import pi
+import numpy as np
+from qiskit import QuantumCircuit, QuantumRegister
+from qiskit.quantum_info import Operator
+
+# Build the 3-qubit unitary directly on the intended qubit layout
+qae = QuantumRegister(2, 'qae')
+reg_b = QuantumRegister(2, 'b')
+
+qc = QuantumCircuit(qae, reg_b)
+
+# Use the same qubit indices consistently.
+# Here we define the unitary on qubits [qae[0], reg_b[0], reg_b[1]]
+qc.crz(pi/2, qae[0], reg_b[1])
+qc.crz(pi/4, qae[0], reg_b[0])
+
+uni = Operator(qc)
+
+print(np.round(uni.data, 1))
+print(qc.draw('text'))
+```
+
+If you want to preserve the original “build then append” style, make the mapping explicit and consistent:
+
+```python
+from math import pi
+import numpy as np
+from qiskit import QuantumCircuit, QuantumRegister
+from qiskit.quantum_info import Operator
+
+circ = QuantumCircuit(3)
+circ.crz(pi/2, 2, 0)
+circ.crz(pi/4, 2, 1)
+U = Operator(circ)
+
+qae = QuantumRegister(2, 'qae')
+reg_b = QuantumRegister(2, 'b')
+qc = QuantumCircuit(qae, reg_b)
+
+# Append U onto the exact 3-qubit subset in the same order as circ
+qc.append(U, [qae[0], reg_b[1], reg_b[0]])
+
+uni = Operator(qc)
+print(np.round(uni.data, 1))
+print(qc.draw('text'))
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, prefer:
+  - `from qiskit import QuantumCircuit, QuantumRegister`
+  - `from qiskit.quantum_info import Operator`
+- `qc.draw('mpl')` returns a Matplotlib figure; in notebooks it usually displays automatically, but in scripts you may need `import matplotlib.pyplot as plt; plt.show()`.
+- Qiskit qubit ordering can be unintuitive when converting circuits to matrices. Always verify the qubit order used in `append()` matches the order assumed when the `Operator` was created.

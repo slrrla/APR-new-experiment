@@ -1,0 +1,51 @@
+1. **Root cause**
+
+`qc.qasm(filename="qpe.qasm")` is invalid for the Qiskit version shown. In Terra 0.19.0, `QuantumCircuit.qasm()` returns the OpenQASM string and does **not** accept a `filename` keyword argument, so this raises a `TypeError`.
+
+2. **Reasoning**
+
+The circuit construction is fine:
+
+- `CPhase(...)` builds a 1-qubit phase gate using `p(...)`
+- `.control(1)` turns it into a 2-qubit controlled gate
+- `qc.append(cu, [j, 3])` correctly applies the controlled gate with qubit `j` as control and qubit `3` as target
+
+The failure happens only at export time. In this Qiskit release, QASM export is done by:
+
+- calling `qc.qasm()` to get a string
+- then writing that string to a file manually
+
+There is also a minor cleanup opportunity: `ClassicalRegister` and `QuantumRegister` are imported but unused.
+
+3. **Corrected solution**
+
+```python
+import math
+from qiskit import QuantumCircuit
+
+def CPhase(angle, exponent):
+    qc = QuantumCircuit(1, name=f"U^{exponent}")
+    qc.p(angle * exponent, 0)
+    phase_gate = qc.to_gate().control(1)
+    phase_gate.name = f"controlled_phase_{angle}_{exponent}"
+    return phase_gate, qc
+
+qc = QuantumCircuit(4)
+
+repetition = 1
+for j in range(3):
+    cu, Pgate = CPhase(2 * math.pi * (1 / 8), repetition)
+    qc.append(cu, [j, 3])
+    repetition *= 2
+
+# Export QASM in Terra 0.19.0
+qasm_str = qc.qasm()
+with open("qpe.qasm", "w", encoding="utf-8") as f:
+    f.write(qasm_str)
+```
+
+4. **Version-specific notes**
+
+- **Qiskit Terra 0.19.0**: `QuantumCircuit.qasm()` returns a string and does not support `filename=...`.
+- In newer Qiskit versions, QASM export APIs have changed significantly, and `qasm()` behavior may differ or be deprecated depending on the installed package set.
+- If portability across versions matters, check the installed Qiskit/Terra version before choosing the export method.

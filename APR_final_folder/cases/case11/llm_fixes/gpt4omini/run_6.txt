@@ -1,0 +1,32 @@
+1. **Root cause**  
+The issue arises because the `global_phase` attribute is not a parameterized attribute in the `QuantumCircuit` class. Assigning a `Parameter` directly to `global_phase` does not behave as expected, since `global_phase` cannot be parameterized like circuit gates.
+
+2. **Reasoning**  
+In Qiskit, the `global_phase` is a fixed value that can be set but does not accept parameters or allow for parametrization in the same way that gates and other circuit elements do. As a result, attempting to assign a `Parameter` to `global_phase` will not work and will not produce the intended behavior.
+
+3. **Corrected solution**  
+To properly work with a parameterized global phase, we can use a workaround by introducing a rotation gate (like `RZ`) conditioned on the parameter instead of attempting to set the `global_phase` directly. Here's how to do that:
+
+```python
+from qiskit.circuit import QuantumCircuit, Parameter
+from qiskit.circuit.library import EfficientSU2
+
+# Create a parameter
+x = Parameter("x")
+
+# Create an EfficientSU2 circuit
+circuit = EfficientSU2(1)
+
+# Add a rotation gate to emulate a global phase
+circuit.rz(x, 0)
+
+# Assign a value to the parameter
+circuit.assign_parameters({x: 0.001}, inplace=True)
+
+# Output the parameters and the circuit
+print(circuit.parameters)
+print(circuit.draw())
+```
+
+4. **Version-specific notes**  
+This solution is applicable to Qiskit versions up to October 2023. If any changes to the `EfficientSU2` implementation or parameter handling occur in future versions, it may require adjustments. Always check the latest Qiskit documentation for updates regarding circuit construction and parameterization.

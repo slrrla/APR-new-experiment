@@ -1,0 +1,69 @@
+1. **Root cause**
+
+`qc.append(cu, [j, 3])` is passing the qubits in the wrong order for a controlled gate created with `.control(1)`.  
+For a controlled gate, Qiskit expects the **control qubit first** and the **target qubit second**. In this code, the gate is built from a 1-qubit phase gate and then controlled, but the append call is ambiguous and can trigger errors in older Terra versions when the gate object / qargs do not match what `append` expects.
+
+There is also a secondary issue: `qc.qasm(filename="qpe.qasm")` is not the correct API usage in Terra 0.19; `qasm()` returns a string and does not write to a file via `filename=`.
+
+---
+
+2. **Reasoning**
+
+- `CPhase()` creates a 1-qubit phase circuit, converts it to a gate, then applies `.control(1)`, producing a 2-qubit controlled gate.
+- A controlled gate’s qubit order is:
+  - first qubit: control
+  - second qubit: target
+- In the loop, the intent is to apply a controlled phase from qubit `j` onto qubit `3`, so the qargs should be `[control, target] = [j, 3]`. That part is logically correct, but older Qiskit versions are sensitive to the exact gate object returned and how it is appended.
+- The more reliable approach is to build the controlled-phase gate directly using `cp`, which is the native Qiskit gate for this operation.
+- Also, exporting QASM in Terra 0.19 should be done by capturing the string from `qc.qasm()` and writing it manually to a file.
+
+---
+
+3. **Fixed solution**
+
+```python
+import math
+from qiskit import QuantumCircuit
+
+qc = QuantumCircuit(4)
+
+repetition = 1
+for j in range(3):
+    angle = 2 * math.pi * (1 / 8)
+    qc.cp(angle * repetition, j, 3)   # control = j, target = 3
+    repetition *= 2
+
+# Terra 0.19: qasm() returns a string; write it manually
+with open("qpe.qasm", "w") as f:
+    f.write(qc.qasm())
+```
+
+If you want to keep the helper function:
+
+```python
+import math
+from qiskit import QuantumCircuit
+
+def CPhase(angle, exponent):
+    return QuantumCircuit(1).p(angle * exponent, 0)
+
+qc = QuantumCircuit(4)
+
+repetition = 1
+for j in range(3):
+    qc.cp(2 * math.pi * (1 / 8) * repetition, j, 3)
+    repetition *= 2
+
+with open("qpe.qasm", "w") as f:
+    f.write(qc.qasm())
+```
+
+---
+
+4. **Version-specific notes**
+
+- **Qiskit Terra 0.19.0**:
+  - `QuantumCircuit.qasm()` returns a string.
+  - `filename=` is not a valid argument for `qasm()`.
+  - Prefer `qc.cp(theta, control, target)` over manually constructing a controlled phase gate when possible.
+- In newer Qiskit versions, APIs around circuit export and gate construction have evolved, but `cp` remains the cleanest and most robust solution here.

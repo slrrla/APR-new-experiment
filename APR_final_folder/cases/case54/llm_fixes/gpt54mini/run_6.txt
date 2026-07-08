@@ -1,0 +1,67 @@
+1. **Root cause**
+
+`QuantumCircuit.initialize()` does **not** accept the string `'+++'` as a valid state specification.  
+`initialize` expects either:
+
+- a statevector/amplitude list, or
+- a label string over the basis characters `0`, `1`, `+`, `-`, `r`, `l` **in contexts where the label length matches and is interpreted correctly**.
+
+In Qiskit Terra 0.19.1, using `initialize('+++')` on a 3-qubit circuit triggers a `QiskitError` because the initializer path cannot properly interpret that string as a valid normalized initialization target for the full register.
+
+---
+
+2. **Reasoning**
+
+If the goal is to prepare the 3-qubit state \(|+\rangle^{\otimes 3}\), the safest and most idiomatic way is to apply Hadamard gates to each qubit:
+
+- \(|0\rangle \xrightarrow{H} |+\rangle\)
+- so 3 qubits in \(|000\rangle\) become \(|+++\rangle\) after `H` on all qubits.
+
+Also, when using `AerSimulator(method='statevector')`, the circuit should either:
+
+- use `save_statevector()` and then retrieve the saved statevector, or
+- directly compute the statevector with `Statevector.from_instruction(...)`.
+
+The original code mixes initialization with a label-based shortcut that is not reliable in this version.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.providers.aer import AerSimulator
+
+sim = AerSimulator(method='statevector')
+
+# Prepare |+++> = H^{\otimes 3} |000>
+circ = QuantumCircuit(3)
+circ.h([0, 1, 2])
+circ.save_statevector()
+
+result = sim.run(circ).result()
+sv = result.get_statevector(circ)
+
+print(sv)
+```
+
+If you want a version that avoids simulation entirely:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import Statevector
+
+circ = QuantumCircuit(3)
+circ.h([0, 1, 2])
+
+sv = Statevector.from_instruction(circ)
+print(sv)
+```
+
+---
+
+4. **Version-specific notes**
+
+- In **Qiskit Terra 0.19.1**, `initialize('+++')` is not a robust way to prepare this state and can raise `QiskitError`.
+- The `save_statevector()` / `get_statevector()` workflow is supported with Aer, but in older versions you may need to ensure the circuit is run on an Aer backend that supports state saving.
+- For portability across Qiskit versions, using explicit `h` gates is the most stable approach for preparing \(|+\rangle^{\otimes n}\).

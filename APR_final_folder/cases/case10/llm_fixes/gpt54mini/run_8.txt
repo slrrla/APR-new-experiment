@@ -1,0 +1,30 @@
+1. **Root cause**
+
+`qc.p(0.24, 0)` is not the same as the old `u1(0.24, 0)` in all Qiskit versions and transpilation contexts. The code is also incomplete for actually inspecting the circuit because `decompose()` is not needed here and may not show anything meaningful for a single-phase gate.
+
+2. **Reasoning**
+
+- In modern Qiskit, `u1(λ)` was deprecated/removed in favor of `p(λ)` as the phase gate.
+- However, the bug is typically caused by **version mismatch**: code written for older Qiskit may still expect `u1`, while newer Qiskit uses `p`.
+- For a one-qubit circuit with only a phase gate, `decompose()` will usually not add value; the circuit is already elementary.
+- If the goal is to print the circuit, `draw()` or `print(qc)` is more appropriate than `decompose()`.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+
+qc = QuantumCircuit(1)
+qc.p(0.24, 0)   # modern replacement for u1
+
+print(qc)
+# or, if you want a visual representation:
+# print(qc.draw())
+```
+
+4. **Version-specific notes**
+
+- **Qiskit 0.23+ / Terra 0.17+**: `u1` is deprecated in favor of `p`.
+- In newer versions, `qc.p(theta, q)` is the correct gate for a phase rotation.
+- If you need compatibility with older codebases, you may still encounter `u1`, but it is not recommended for new code.
+- `decompose()` is mainly useful when a gate is defined as a composite instruction; for a simple `p` gate, it usually has no effect.

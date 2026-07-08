@@ -1,0 +1,89 @@
+1. **Root cause**
+
+`MaximumLikelihoodAmplitudeEstimation` is being instantiated with an invalid first argument:
+
+```python
+MaximumLikelihoodAmplitudeEstimation(7, quantum_instance=backend)
+```
+
+For MLAE, the first positional argument is **not** the number of evaluation qubits. It is the **schedule of Grover powers / evaluation schedule**. Passing the integer `7` makes the algorithm use the wrong experiment configuration, which leads to an incorrect estimate.
+
+---
+
+2. **Reasoning**
+
+There are two different amplitude estimation variants here:
+
+- `AmplitudeEstimation(m, ...)`
+  - `m` = number of evaluation qubits.
+- `MaximumLikelihoodAmplitudeEstimation(evaluation_schedule, ...)`
+  - expects a list/range of Grover power exponents, not an AE qubit count.
+
+So these two constructors do **not** interpret `7` the same way.
+
+Your `EstimationProblem` itself is structurally fine:
+
+- `state_prep` prepares a uniform superposition on 3 qubits.
+- `objective_qubits=[0,1,2]` means “good” states are identified by the oracle phase action over those qubits.
+- `grover_operator=grover_op` is supplied.
+
+The logical bug is specifically the misuse of the MLAE API. To fix it, provide a proper evaluation schedule, e.g. `range(7)` or an explicit list such as `[0, 1, 2, 4, 8, 16, 32]`, depending on the intended sampling strategy.
+
+Also, for this Qiskit era, using `QasmSimulator` via `quantum_instance` is valid, but MLAE relies on repeated Grover applications according to that schedule, so the schedule must be correct.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.algorithms import EstimationProblem
+from qiskit.algorithms import AmplitudeEstimation, MaximumLikelihoodAmplitudeEstimation
+from qiskit.circuit.library import PhaseOracle, GroverOperator
+from qiskit.providers.aer import QasmSimulator
+
+backend = QasmSimulator()
+n = 3
+
+# State preparation
+state_prep = QuantumCircuit(n)
+state_prep.h(range(n))
+
+# Oracle and Grover operator
+oracle = PhaseOracle.from_dimacs_file("examples/3sat.dimacs")
+grover_op = GroverOperator(oracle)
+
+# Amplitude estimation problem
+problem = EstimationProblem(
+    state_preparation=state_prep,
+    objective_qubits=list(range(n)),
+    grover_operator=grover_op,
+)
+
+# Canonical amplitude estimation: first arg = number of evaluation qubits
+ae = AmplitudeEstimation(num_eval_qubits=7, quantum_instance=backend)
+ae_result = ae.estimate(problem)
+print("AE estimation:", ae_result.estimation)
+
+# Maximum-likelihood amplitude estimation:
+# first arg = evaluation schedule, NOT number of evaluation qubits
+mlae = MaximumLikelihoodAmplitudeEstimation(
+    evaluation_schedule=list(range(7)),
+    quantum_instance=backend,
+)
+mlae_result = mlae.estimate(problem)
+print("MLAE estimation:", mlae_result.estimation)
+```
+
+---
+
+4. **Version-specific notes**
+
+- In older Qiskit versions such as Terra `0.18.x`, this API distinction is easy to miss:
+  - `AmplitudeEstimation(num_eval_qubits, ...)`
+  - `MaximumLikelihoodAmplitudeEstimation(evaluation_schedule, ...)`
+- In newer Qiskit releases, algorithms and simulators have been reorganized:
+  - `qiskit.algorithms` moved to `qiskit_algorithms`
+  - Aer imports typically use `qiskit_aer`
+  - `quantum_instance` has been deprecated/replaced by primitives in newer stacks
+- If you port this code to a newer version, the import paths and execution model will need updating, but the core fix remains the same: **pass a valid evaluation schedule to MLAE**.

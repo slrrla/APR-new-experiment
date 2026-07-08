@@ -1,0 +1,56 @@
+1. **Root cause**
+
+- The circuit is not prepared as intended: both qubits are initialized to `|0⟩` because `qc.initialize(0,0)` is used twice.
+- `initialize(0, ...)` is not the right way to set a qubit to `|0⟩`; qubits already start in `|0⟩` by default.
+- The code also uses a legacy simulation workflow (`assemble`, `Aer.get_backend('unitary_simulator')`) that may fail or be deprecated depending on the Qiskit version.
+
+2. **Reasoning**
+
+- If the goal is to start with qubit 0 in `|0⟩` and qubit 1 in `|1⟩`, only the second qubit should be flipped with `X`.
+- `initialize` expects a statevector-like specification, not a scalar `0` to “set” a basis state in the way this code intends.
+- Since `QuantumCircuit(2)` already initializes all qubits in `|0⟩`, the correct preparation is simply:
+  - do nothing for qubit 0
+  - apply `qc.x(1)` for qubit 1
+- The rest of the circuit is valid: `H` on both qubits, then `CX(0,1)`, then `H` on both qubits.
+- For unitary extraction, modern Qiskit versions typically use `backend.run(qc)` directly rather than `assemble(qc)`.
+
+3. **Fixed solution**
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import Aer
+from qiskit.visualization import array_to_latex
+
+# Create a 2-qubit quantum circuit
+qc = QuantumCircuit(2)
+
+# Qubit 0 is already in |0>
+# Prepare qubit 1 in |1>
+qc.x(1)
+
+# Apply Hadamard to both qubits
+qc.h(0)
+qc.h(1)
+
+# Apply CNOT: control = qubit 0, target = qubit 1
+qc.cx(0, 1)
+
+# Apply Hadamard to both qubits
+qc.h(0)
+qc.h(1)
+
+# Draw the circuit if desired
+# print(qc.draw())
+
+# Compute the unitary
+backend = Aer.get_backend("unitary_simulator")
+result = backend.run(qc).result()
+unitary = result.get_unitary(qc)
+
+array_to_latex(unitary, pretext="\\text{Circuit = }\n")
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit/Aer versions, `from qiskit import *` and `assemble(qc)` are often unnecessary or discouraged.
+- If `qiskit_aer` is not installed, use the appropriate Aer import for your environment, but `qiskit_aer.Aer` is the current common pattern.
+- `qc.initialize(...)` is not needed here and is best avoided unless you explicitly want arbitrary state preparation.

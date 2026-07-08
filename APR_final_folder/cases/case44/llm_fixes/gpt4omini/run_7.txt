@@ -1,0 +1,38 @@
+1. **Root cause**  
+The main issue in the buggy code arises from the incorrect usage of the `StateFn` and the operator `~` to indicate the expectation value calculation. The operator `~` is not a proper way to create a state function for the observable in the context of expectation value computations.
+
+2. **Reasoning**  
+In Qiskit's `opflow`, the expectation value is calculated by using `StateFn` to represent the quantum state and the observable. To compute the expectation value, we correctly need to use the `@` operator to apply the observable to the quantum state and then provide the necessary backend to compute that expectation value. The current implementation fails to do so, causing an incorrect evaluation.
+
+3. **Corrected solution**  
+Here is the corrected code that properly sets up the observable and computes its expectation value:
+
+```python
+from qiskit import Aer, QuantumCircuit
+from qiskit.opflow import CircuitSampler, StateFn, Z, Y, I
+from qiskit.utils import QuantumInstance
+
+# Create the quantum circuit
+state = QuantumCircuit(2)
+state.h(1)
+state.sdg(1)
+state.cz(0, 1)
+state.h(1)
+
+# Define the observable
+obs = (Z ^ I) - 1j * (Y ^ I)
+
+# Create a StateFn from the circuit
+state_fn = StateFn(state)
+
+# Compute the expectation value
+exp_val = state_fn.adjoint() @ obs @ state_fn
+
+# Print the results
+print('Eval:', exp_val.eval())  # Should return a complex number
+print('Qasm:', CircuitSampler(QuantumInstance(Aer.get_backend('qasm_simulator'),
+                               shots=100000)).convert(exp_val).eval())  # Should return an estimate based on shots
+```
+
+4. **Version-specific notes**  
+This corrected code is compatible with Qiskit version 0.22.0 and later, where the operators and the `StateFn` class are implemented in a way to support the adjoint operation and proper expectation value calculations. Make sure to check for any changes in the API if you are using a version prior to this.

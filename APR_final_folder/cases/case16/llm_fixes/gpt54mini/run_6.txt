@@ -1,0 +1,55 @@
+1. **Root cause**
+
+The circuit is being converted into a **statevector simulation after adding measurements**.  
+In Qiskit Aer, a circuit containing `measure` is no longer a pure unitary statevector circuit, so `save_statevector()` / `get_statevector()` can fail or return unexpected results unless measurements are removed or the simulation is configured appropriately.
+
+2. **Reasoning**
+
+- `ghz.measure(qr, cr)` collapses the quantum state and makes the circuit non-unitary.
+- `AerSimulator(method='statevector')` is fine for state evolution, but if you want the final statevector, the circuit should not include measurements.
+- If the goal is to inspect the GHZ state, simulate the **unmeasured** circuit and use `save_statevector()`.
+- If the goal is to obtain measurement statistics, then keep measurements but use `shots` and read counts instead of statevector.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
+from qiskit_aer import AerSimulator
+
+# Build GHZ circuit without measurements for statevector simulation
+qr = QuantumRegister(5, 'qr')
+ghz = QuantumCircuit(qr)
+
+ghz.h(qr[0])
+ghz.cx(qr[0], qr[1])
+ghz.cx(qr[1], qr[2])
+ghz.cx(qr[2], qr[3])
+ghz.cx(qr[3], qr[4])
+
+# Save and simulate statevector
+ghz.save_statevector()
+sim_backend = AerSimulator(method='statevector')
+sim_result = sim_backend.run(ghz).result()
+
+statevector = sim_result.get_statevector()
+print(statevector)
+
+# If you also want measurement statistics, use a separate circuit:
+cr = ClassicalRegister(5, 'cr')
+ghz_meas = QuantumCircuit(qr, cr)
+ghz_meas.h(qr[0])
+ghz_meas.cx(qr[0], qr[1])
+ghz_meas.cx(qr[1], qr[2])
+ghz_meas.cx(qr[2], qr[3])
+ghz_meas.cx(qr[3], qr[4])
+ghz_meas.measure(qr, cr)
+
+counts = AerSimulator().run(ghz_meas, shots=1024).result().get_counts()
+print(counts)
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit/Aer versions, `BasicAer` is deprecated/removed in favor of `qiskit_aer.AerSimulator`.
+- `get_statevector(0)` is not the preferred form with `save_statevector()`; use `get_statevector()` on the result.
+- If you want to keep measurements in the same circuit, do **not** expect a usable statevector from that circuit; use counts instead.

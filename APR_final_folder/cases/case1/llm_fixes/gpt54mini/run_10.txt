@@ -1,0 +1,53 @@
+1. **Root cause**
+
+`QuantumCircuit.cx()` and `QuantumCircuit.ccx()` do **not** accept `label` or `ctrl_state` keyword arguments in the form used here.
+
+- `cx()` is a convenience method for a standard CNOT and does not support `ctrl_state` directly.
+- `ccx()` is a convenience method for a standard Toffoli and also does not support `ctrl_state` directly.
+- `label` is not a valid keyword for these circuit-builder methods in the way shown.
+
+2. **Reasoning**
+
+In Qiskit, `cx` and `ccx` create fixed, predefined controlled gates:
+- `cx(control, target)` → standard controlled-X
+- `ccx(control1, control2, target)` → standard doubly-controlled-X
+
+If you need:
+- a custom label, or
+- a non-default control state such as an open control,
+
+you should construct the corresponding gate object explicitly, set its label if supported, and append it to the circuit. For open controls, you can use `XGate().control(...)` or `CXGate().control(...)`/`CCXGate().control(...)` depending on the intended operation, then append the controlled gate.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import XGate
+
+qc = QuantumCircuit(3)
+
+# Open-controlled X on qubits 0 -> 1 (control state 0 means control-on-|0>)
+cx_open = XGate().control(1, ctrl_state=0)
+cx_open.label = "Label"
+qc.append(cx_open, [0, 1])
+
+# Standard Toffoli on qubits 0,1 -> 2
+ccx = XGate().control(2)
+ccx.label = "Label"
+qc.append(ccx, [0, 1, 2])
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, control-state customization is generally done via `Gate.control(...)` plus `append()`, not via `qc.cx(...)` / `qc.ccx(...)`.
+- If you only want the standard gates, the simplest valid code is:
+
+```python
+from qiskit import QuantumCircuit
+
+qc = QuantumCircuit(3)
+qc.cx(0, 1)
+qc.ccx(0, 1, 2)
+```
+
+- Exact support for labels and controlled-gate construction details can vary slightly across Qiskit releases, but the key point remains: `cx()` and `ccx()` are not the right APIs for `ctrl_state` customization.

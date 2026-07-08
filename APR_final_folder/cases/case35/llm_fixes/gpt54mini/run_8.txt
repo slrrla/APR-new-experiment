@@ -1,0 +1,75 @@
+1. **Root cause**
+
+`initial_layout` is being given a **dictionary with duplicate physical qubits**:
+
+- `qreg[0] -> 12`
+- `qreg[5] -> 12`
+
+In Qiskit, an `initial_layout` must map each virtual qubit to a **unique** physical qubit. Reusing physical qubit `12` makes the layout invalid.
+
+There is also a second issue: the code uses `complete_meas_cal` from **Ignis**, which is deprecated/removed in modern Qiskit versions.
+
+---
+
+2. **Reasoning**
+
+`complete_meas_cal(...)` generates measurement calibration circuits for the qubits listed in `qubit_list`. If you transpile those circuits with an `initial_layout`, Qiskit checks that the layout is valid.
+
+A valid layout must satisfy:
+
+- every virtual qubit maps to one physical qubit
+- no two virtual qubits map to the same physical qubit
+- the physical qubits must exist on the target backend/device
+
+Your layout violates uniqueness because two virtual qubits are assigned to physical qubit `12`.
+
+Also, `complete_meas_cal` is an Ignis utility. In current Qiskit releases, mitigation workflows have moved away from Ignis, so importing from `qiskit.ignis.mitigation` may fail depending on version.
+
+---
+
+3. **Fixed solution**
+
+```python
+import qiskit as qk
+
+# Use a valid, one-to-one initial layout
+qreg = qk.QuantumRegister(7)
+
+layout = {
+    qreg[0]: 12,
+    qreg[1]: 11,
+    qreg[2]: 13,
+    qreg[3]: 17,
+    qreg[4]: 14,
+    qreg[5]: 15,   # changed from 12 to a unique physical qubit
+    qreg[6]: 6
+}
+
+# If you are on an older Qiskit version with Ignis available:
+from qiskit.ignis.mitigation.measurement import complete_meas_cal
+
+meas_calibs, state_labels = complete_meas_cal(
+    qubit_list=[0, 1, 2],
+    qr=qreg,
+    circlabel='mcal'
+)
+
+print(meas_calibs[0])
+
+# Transpile with the valid initial_layout
+transpiled_cals = qk.compiler.transpile(meas_calibs, initial_layout=layout)
+
+print(transpiled_cals[0])
+```
+
+If you are using a modern Qiskit version, replace the Ignis-based measurement mitigation workflow with the current Qiskit Experiments / mitigation tooling rather than `complete_meas_cal`.
+
+---
+
+4. **Version-specific notes**
+
+- **Qiskit < 1.0 / older environments**: `qiskit.ignis.mitigation.measurement.complete_meas_cal` may still work.
+- **Qiskit 1.x and newer**: `qiskit.ignis` is typically unavailable or unsupported. You should use newer mitigation APIs instead.
+- The `initial_layout` issue is version-independent: the layout must always be one-to-one and valid for the backend.
+
+If you want, I can also rewrite this into a **modern Qiskit 1.x-compatible** measurement calibration approach.

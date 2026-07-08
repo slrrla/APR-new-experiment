@@ -1,0 +1,25 @@
+1. **Root cause**  
+The issue in the buggy code arises from the use of the `measure` statement in the QASM string. The syntax `measure q -> c;` is incorrect for QASM version 2.0. The correct syntax should specify the individual qubit and classical bit for measurement.
+
+2. **Reasoning**  
+In QASM 2.0, the measurement instruction requires specifying the qubit and classical bit separately. The correct syntax for the measurement should be `measure q[0] -> c[0];`, which indicates that the first qubit in the quantum register `q` is to be measured and the result stored in the first classical bit in the classical register `c`.
+
+3. **Corrected solution**  
+Here is the corrected code with the proper measurement syntax:
+
+```python
+from qiskit import *
+
+qasm = '''OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[1];
+creg c[1];
+measure q[0] -> c[0];'''
+qc = QuantumCircuit()
+qc.from_qasm_str(qasm)
+
+print(qc.qasm())
+```
+
+4. **Version-specific notes if relevant**  
+This correction is applicable to Qiskit versions supporting QASM 2.0. Ensure that you are using a compatible version of Qiskit to execute this code correctly, as older versions may not support the `from_qasm_str` method or may have different requirements for QASM syntax.

@@ -1,0 +1,55 @@
+1. **Root cause**
+
+The code builds a 3-qubit gate `U`, but then appends it to a different circuit using a qubit order that does not match the intended register layout. More importantly, `Operator(qc)` is being formed from a circuit where the `U` gate acts only on a subset of the 4 qubits, so the resulting unitary is not the same as the standalone 3-qubit `U` unless the qubit mapping is handled explicitly.
+
+2. **Reasoning**
+
+- `circ` defines a 3-qubit unitary:
+  - `crz(pi/2, 2, 0)`
+  - `crz(pi/4, 2, 1)`
+- `U = Operator(circ)` therefore represents a 3-qubit operator on qubits `[0,1,2]` in that circuit’s internal ordering.
+- In the second circuit:
+  - `qae` has 2 qubits
+  - `reg_b` has 2 qubits
+  - `qc.append(U, [qae[0], reg_b[0], reg_b[1]])` maps the 3-qubit operator onto qubits `[qae[0], reg_b[0], reg_b[1]]`
+- This is legal only if that specific ordering is intended. If the goal is to place the operator on the full 4-qubit space or to preserve the original semantic role of qubits, the mapping must be made explicit and consistent.
+- Also, importing everything with `from qiskit import *` is fragile in newer Qiskit versions; explicit imports are preferred.
+
+3. **Fixed solution**
+
+```python
+from math import pi
+import numpy as np
+
+from qiskit import QuantumCircuit, QuantumRegister
+from qiskit.quantum_info import Operator
+
+# Build the 3-qubit unitary
+circ = QuantumCircuit(3, name="U")
+circ.crz(pi / 2, 2, 0)
+circ.crz(pi / 4, 2, 1)
+U = Operator(circ)
+
+# Create the target circuit
+qae = QuantumRegister(2, "qae")
+reg_b = QuantumRegister(2, "b")
+qc = QuantumCircuit(qae, reg_b)
+
+# Apply U to the intended 3 qubits explicitly
+qc.append(U, [qae[0], reg_b[0], reg_b[1]])
+
+# Get the operator of the full circuit
+uni = Operator(qc)
+
+print(np.round(uni.data, 1))
+print(qc.draw("mpl"))
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, prefer:
+  - `from qiskit import QuantumCircuit, QuantumRegister`
+  - `from qiskit.quantum_info import Operator`
+- Avoid `from qiskit import *`, since it is discouraged and can break across versions.
+- `qc.draw('mpl')` returns a Matplotlib figure; in scripts, you may need `import matplotlib.pyplot as plt; plt.show()` to display it.
+- If you intended a different qubit order for `U`, you must reorder the argument list in `append(...)` accordingly, because `Operator` preserves circuit qubit order exactly.

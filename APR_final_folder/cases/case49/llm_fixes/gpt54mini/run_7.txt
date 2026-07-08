@@ -1,0 +1,41 @@
+1. **Root cause**
+
+`execute()` is being called with `qobj_header=...`, but in Qiskit Terra 0.18.3 that header is not reliably propagated to the result the way the code expects. Also, `test_job.result().header` is not the right place to look for the Qobj-level header; the header is associated with the compiled Qobj / job metadata, not the final `Result.header` in this usage pattern.
+
+2. **Reasoning**
+
+- `random_circuit(3, 3)` generates a circuit, but the issue is not the circuit itself.
+- The `qobj_header` argument is meant for Qobj construction/serialization paths and is easy to misuse through `execute()`.
+- In Terra 0.18.x, the `Result` object returned by `.result()` does not expose the submitted `qobj_header` via `result().header.to_dict()` in the way this code assumes.
+- If the goal is to attach and inspect metadata, the safer approach is to use circuit metadata or inspect the job/Qobj before execution, rather than expecting it in `Result.header`.
+
+3. **Corrected solution**
+
+```python
+from qiskit import IBMQ, execute
+from qiskit.circuit.random import random_circuit
+
+# Load account and backend
+provider = IBMQ.load_account()
+backend = provider.get_backend('ibmq_qasm_simulator')
+
+# Create circuit and attach metadata to the circuit itself
+qc = random_circuit(3, 3)
+qc.metadata = {"test_header": "test"}
+
+# Execute the circuit
+test_job = execute(qc, backend=backend)
+
+# Retrieve results
+result = test_job.result()
+
+# Access circuit metadata from the submitted experiment data
+# (Result stores per-experiment data; metadata is not in result.header for this use case)
+print(result.results[0].header.to_dict())
+```
+
+4. **Version-specific notes**
+
+- In **Qiskit Terra 0.18.3**, `IBMQ.load_account()` and `execute()` are valid, but metadata/header handling is limited and somewhat inconsistent across Qobj/result paths.
+- If you specifically need a custom header, prefer attaching `qc.metadata` or building a `Qobj` explicitly rather than relying on `qobj_header` through `execute()`.
+- In newer Qiskit versions, `IBMQ`-based workflows are deprecated in favor of `qiskit_ibm_provider`, and result/header APIs have changed.

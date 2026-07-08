@@ -1,0 +1,66 @@
+1. **Root cause**
+
+`qc.qasm(filename="qpe.qasm")` is invalid for the Qiskit Terra version shown. In that API, `QuantumCircuit.qasm()` returns a QASM string and does **not** accept a `filename` keyword argument. Passing `filename` raises a `TypeError`.
+
+2. **Reasoning**
+
+The circuit construction is mostly fine:
+
+- `CPhase(...)` builds a 1-qubit phase gate and converts it to a controlled gate.
+- `qc.append(cu, [j, 3])` correctly applies the 2-qubit controlled gate to control qubit `j` and target qubit `3`.
+- The loop doubles `repetition` as expected.
+
+The failure occurs at export time, not during circuit creation. In Terra 0.19.0:
+
+- `qc.qasm()` returns the OpenQASM 2 string.
+- To save it to a file, you must manually write that returned string.
+
+So the fix is to replace:
+
+```python
+qc.qasm(filename = "qpe.qasm")
+```
+
+with:
+
+```python
+with open("qpe.qasm", "w") as f:
+    f.write(qc.qasm())
+```
+
+3. **Corrected solution**
+
+```python
+import math
+from qiskit import QuantumCircuit
+
+def CPhase(angle, exponent):
+    qc = QuantumCircuit(1, name=f"U^{exponent}")
+    qc.p(angle * exponent, 0)
+
+    phase_gate = qc.to_gate().control(1)
+    phase_gate.name = f"controlled_phase_{angle}_{exponent}"
+
+    return phase_gate
+
+qc = QuantumCircuit(4)
+
+repetition = 1
+for j in range(3):
+    cu = CPhase(2 * math.pi * (1 / 8), repetition)
+    qc.append(cu, [j, 3])
+    repetition *= 2
+
+# Export OpenQASM to a file
+qasm_str = qc.qasm()
+with open("qpe.qasm", "w", encoding="utf-8") as f:
+    f.write(qasm_str)
+```
+
+4. **Version-specific notes**
+
+- In **Qiskit Terra 0.19.0**, `QuantumCircuit.qasm()` returns a string; it does not write directly to a file.
+- In newer Qiskit versions, QASM export APIs have changed significantly, and OpenQASM 2/3 export may use different modules/utilities rather than `QuantumCircuit.qasm()`.
+- Also note:
+  - `ClassicalRegister` and `QuantumRegister` imports are unused here.
+  - Returning `qc` from `CPhase` is unnecessary unless you explicitly need the underlying 1-qubit subcircuit.

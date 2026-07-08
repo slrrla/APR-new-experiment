@@ -1,0 +1,13 @@
+from qiskit import *
+from qiskit.providers.aer import Aer
+
+n = 3
+q = QuantumRegister(n)
+c = ClassicalRegister(n)
+qc = QuantumCircuit(q, c, name="circuit")
+qc.x(0)
+qc.measure([1, 0, 2], [1, 0, 2])
+
+# Use the QasmSimulator without backend options
+res_SV = execute(qc, Aer.get_backend('qasm_simulator'), shots=1).result()
+print("counts = " + str(res_SV.get_counts()))

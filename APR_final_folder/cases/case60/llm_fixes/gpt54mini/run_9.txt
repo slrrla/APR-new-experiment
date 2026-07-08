@@ -1,0 +1,37 @@
+1. **Root cause**
+
+- `cnot` is not the correct Qiskit circuit method in modern versions; use `cx`.
+- The transpiler is not being given the coupling map in the right way for a routing-constrained transpilation.
+- Because the circuit is not explicitly routed to the target connectivity, `final_layout` may remain `None` unless the transpiler is forced to perform layout/routing with the correct arguments.
+
+2. **Reasoning**
+
+- In Qiskit, `QuantumCircuit.cnot(...)` is deprecated/removed in favor of `QuantumCircuit.cx(...)`.
+- To make the transpiler respect a device topology, the connectivity should be passed as a `coupling_map` argument to `transpile`.
+- If you want a non-`None` `final_layout`, you should also ensure the transpilation actually performs a layout/routing pass that changes the qubit placement. Using a constrained coupling map for a 0→2 CNOT on a linear chain `[0-1-2]` forces routing through an intermediate qubit, which should produce a routed circuit and an associated final layout.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit.transpiler import CouplingMap
+
+# Build the circuit
+c1 = QuantumCircuit(3)
+c1.cx(0, 2)
+
+# Linear hardware connectivity: 0 -- 1 -- 2
+coupling_map = CouplingMap([[0, 1], [1, 2]])
+
+# Transpile with the coupling map
+c2 = transpile(c1, coupling_map=coupling_map, optimization_level=0)
+
+print(c2.layout.final_layout is None)  # Expected: False
+print(c2)
+```
+
+4. **Version-specific notes if relevant**
+
+- In modern Qiskit versions, `QuantumCircuit.cx` is the standard controlled-NOT method.
+- `transpile(..., coupling_map=...)` is the correct interface; older code may differ if using very old Qiskit releases.
+- `final_layout` is part of the transpiler layout metadata and may only be populated when routing/layout is actually applied and preserved in the returned circuit object.

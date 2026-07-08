@@ -1,0 +1,44 @@
+1. **Root cause**
+
+`outer_level.control()` is being applied to a `QuantumCircuit` that contains another appended `QuantumCircuit` (`inner_level`) which has not been converted into a gate/instruction first. In Qiskit, creating a controlled version of a circuit generally requires the circuit contents to be representable as instructions/gates with a valid controlled form. Appending a raw `QuantumCircuit` inside another circuit can lead to unsupported nested control behavior.
+
+2. **Reasoning**
+
+- `inner_level` is a `QuantumCircuit`, not a `Gate`.
+- `outer_level.append(inner_level, [0,1])` creates a nested circuit instruction structure.
+- When `outer_level.control()` is called, Qiskit must synthesize a controlled version of everything inside `outer_level`.
+- A nested raw circuit may not be directly controllable in this form, depending on the Qiskit version and instruction decomposition path.
+- The robust fix is to convert subcircuits to gates explicitly with `.to_gate()` before appending and controlling them.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+
+# Main circuit: 1 control + 2 target qubits
+qc = QuantumCircuit(3)
+
+# Define the inner subcircuit and convert it to a gate
+inner_level = QuantumCircuit(2, name='inner')
+inner_level.x(0)
+inner_gate = inner_level.to_gate()
+
+# Define the outer subcircuit and append the inner gate
+outer_level = QuantumCircuit(2, name='outer')
+outer_level.append(inner_gate, [0, 1])
+
+# Convert outer subcircuit to a gate, then control it
+outer_gate = outer_level.to_gate()
+controlled_outer = outer_gate.control(1)
+
+# Apply to main circuit: control on qubit 0, targets on qubits 1 and 2
+qc.append(controlled_outer, [0, 1, 2])
+
+print(qc)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, `.to_gate()` is the safest way to make subcircuits composable and controllable.
+- Some versions may allow certain circuit-to-instruction coercions implicitly, but nested controlled subcircuits are more reliable when explicitly converted to gates.
+- If `.control()` fails on more complex subcircuits, ensure all internal operations are unitary and convertible to `Gate` objects.

@@ -1,0 +1,34 @@
+1. **Root cause**
+
+`EvolvedOp.to_instruction()` is being called on an `opflow` object that is not a valid, fully supported conversion target in this Qiskit Terra version. In Terra `0.19.1`, `EvolvedOp`/`opflow` conversion to circuit instructions is fragile and can raise `ExtensionError` during operator-to-circuit translation.
+
+2. **Reasoning**
+
+- `EvolvedOp(0.5 * X)` represents time evolution under an operator, but `to_instruction()` requires Qiskit to synthesize a circuit instruction from the operator.
+- In Terra `0.19.1`, `opflow`’s instruction generation path is not robust for this usage and may fail when converting the evolved operator into a backend-instruction form.
+- The practical fix is to avoid relying on `opflow`’s `to_instruction()` here and instead use the circuit-level evolution tooling directly, which is the intended stable path for generating instructions from Pauli evolution.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import PauliEvolutionGate
+from qiskit.quantum_info import SparsePauliOp
+
+# Build the operator explicitly as a Pauli operator
+operator = SparsePauliOp.from_list([("X", 0.5)])
+
+# Create a circuit and append the evolution gate
+qc = QuantumCircuit(1)
+qc.append(PauliEvolutionGate(operator, time=1.0), [0])
+
+# If you need an instruction object:
+instruction = qc.to_instruction()
+print(instruction)
+```
+
+4. **Version-specific notes**
+
+- In **Qiskit Terra 0.19.1**, `opflow` is still present but its conversion utilities are prone to `ExtensionError` in cases like this.
+- `PauliEvolutionGate` and `SparsePauliOp` are the safer modern approach for constructing evolution circuits.
+- If you must stay on Terra `0.19.1`, avoid `EvolvedOp.to_instruction()` for this use case and build the evolution at the circuit level instead.

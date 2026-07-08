@@ -1,0 +1,57 @@
+1. **Root cause**
+
+- The code uses deprecated/removed Qiskit APIs:
+  - `from qiskit import Aer, compile`
+  - `from qiskit.backends.jobstatus import JOB_FINAL_STATES`
+- `compile()` is obsolete in modern Qiskit; circuits should be submitted with `transpile(...)/backend.run(...)` or `execute(...)` in older versions.
+- Mutating `job_list` while iterating over it is unsafe and can skip jobs.
+- Polling job status is unnecessary for local Aer simulator jobs; results can be retrieved directly.
+
+2. **Reasoning**
+
+- In current Qiskit versions, `compile` is no longer part of the public workflow. The standard pattern is:
+  1. build circuits
+  2. transpile for the backend
+  3. run them
+- `JOB_FINAL_STATES` import paths changed across versions and may not exist. For a simulator, waiting on asynchronous status is overcomplicated anyway.
+- Removing items from a list during `for job in job_list:` iteration can cause elements to be missed because the iterator index advances while the list shrinks.
+- Since each circuit is independent and small, the cleanest fix is to transpile and run each circuit, then directly fetch counts.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, transpile
+from qiskit_aer import Aer
+
+n_qubits = 5
+qc_list = []
+
+for i in range(n_qubits):
+    qr = QuantumRegister(n_qubits, "q")
+    cr = ClassicalRegister(n_qubits, "c")
+    qc = QuantumCircuit(qr, cr)
+    qc.x(qr[i])
+    qc.measure(qr, cr)
+    qc_list.append(qc)
+
+backend = Aer.get_backend("aer_simulator")
+
+for qc in qc_list:
+    tqc = transpile(qc, backend)
+    job = backend.run(tqc, shots=1024)
+    result = job.result()
+    print(result.get_counts())
+```
+
+4. **Version-specific notes**
+
+- **Modern Qiskit**:
+  - Use `from qiskit_aer import Aer`
+  - Use `transpile(...)` + `backend.run(...)`
+- **Older Qiskit versions** may still support `execute`, e.g.:
+  ```python
+  from qiskit import execute
+  job = execute(qc, backend, shots=1024)
+  ```
+  but `compile` should still be avoided.
+- If you truly need job polling for remote backends, use `job.wait_for_final_state()` or poll without modifying the list in-place.

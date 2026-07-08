@@ -1,0 +1,43 @@
+1. **Root cause**  
+The code attempts to create and manipulate a `DAGCircuit` from the `circuit` object, but it incorrectly handles the addition of quantum registers and the controlled gate substitution. Specifically, when creating the `unctl_dag`, it doesn't correctly handle the gate parameters and the substitution logic may lead to inconsistent states in the `dag`.
+
+2. **Reasoning**  
+The main issue arises from how `DAGCircuit` is constructed and how controlled gates are handled. The `apply_operation_back` method is used, but the parameters passed to the operation might not align properly with the intended operation of the controlled gate. Additionally, the code redundantly initializes `unctl_dag`, which is unnecessary. The substitution of the node with a new `DAGCircuit` must maintain the integrity of the original circuit structure.
+
+3. **Corrected solution**  
+Here is the corrected code that properly constructs the `unctl_dag` and substitutes the nodes correctly without redundancy:
+
+```python
+from qiskit import QuantumRegister, QuantumCircuit
+from qiskit.converters import dag_to_circuit, circuit_to_dag
+from qiskit.circuit import ControlledGate
+from qiskit.dagcircuit import DAGCircuit
+
+qr = QuantumRegister(4, 'qr')
+ghz_circuit = QuantumCircuit(3, name='ghz')
+ghz_circuit.h(0)
+ghz_circuit.cx(0, 1)
+ghz_circuit.cx(1, 2)
+ghz = ghz_circuit.to_gate()
+cghz = ghz.control(1)
+circuit = QuantumCircuit(qr)
+circuit.append(cghz, [3, 1, 0, 2])
+
+dag = circuit_to_dag(circuit)
+for node in dag.topological_op_nodes():
+    if isinstance(node.op, ControlledGate):
+        controlled_qubits = node.qargs[:node.op.num_ctrl_qubits]
+        unctl_dag = DAGCircuit()
+        for qreg in dag.qregs.values():
+            unctl_dag.add_qreg(qreg)
+
+        unctl_dag.apply_operation_back(node.op.base_gate,
+                                       node.qargs[node.op.num_ctrl_qubits:],
+                                       node.op.params)
+        dag.substitute_node_with_dag(node, unctl_dag)
+
+print(dag_to_circuit(dag))
+```
+
+4. **Version-specific notes if relevant**  
+This code should work with Qiskit versions that include the `DAGCircuit` and controlled gate functionalities. Ensure that your Qiskit version is up-to-date, as APIs can change. The use of `dag_to_circuit` and `circuit_to_dag` is stable across recent versions, but always check the latest documentation for any newly introduced features or changes.

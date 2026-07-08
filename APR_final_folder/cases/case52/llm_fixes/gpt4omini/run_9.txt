@@ -1,0 +1,22 @@
+1. **Root cause**: The issue arises from the use of the `tensor` method with the `inplace=True` flag. In Qiskit, using `inplace=True` on the `tensor` method can lead to unexpected behavior, particularly with ancilla qubits, as it may duplicate them rather than properly merging the quantum circuits.
+
+2. **Reasoning**: The `tensor` operation is intended to combine two quantum circuits. However, with the `inplace=True` option, it modifies the existing circuit by adding additional ancilla qubits corresponding to those in the `bell` circuit, which results in the duplication of ancilla qubits instead of integrating them into the original circuit. To properly add the `bell` circuit to `c`, the `inplace` option should be avoided, or the circuits should be combined in a manner that correctly manages the ancillas.
+
+3. **Corrected solution**:
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, AncillaRegister
+
+bell = QuantumCircuit(2)
+bell.h(0)
+bell.cx(0, 1)
+
+# Create the main circuit with ancillas
+c = QuantumCircuit(QuantumRegister(2), ClassicalRegister(2), AncillaRegister(2))
+print(c.ancillas)
+
+# Combining circuits without in-place modification
+c = c.compose(bell, inplace=False)
+print(c.ancillas)
+```
+
+4. **Version-specific notes if relevant**: This issue is specific to Qiskit Terra version 0.19.1, where the behavior of `inplace=True` on the `tensor` method leads to logical errors in circuit construction. In later versions, this behavior might be addressed, so always check the current documentation for updates or changes in function behavior.

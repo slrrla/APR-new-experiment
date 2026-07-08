@@ -1,0 +1,83 @@
+1. Root cause
+
+The circuit logic is valid, but the bug is in how the measurement results are interpreted. Qiskit returns count bitstrings in little-endian/display-reversed order relative to qubit indices, so directly printing `counts.keys()` makes the output look incorrect. With 36 measured qubits, the controlled-X target on qubit 4 appears near the right side of the bitstring, not where many users expect.
+
+A secondary issue is API inconsistency: the code mixes `AerSimulator` and `Aer.get_backend('qasm_simulator')`, and uses broad wildcard imports.
+
+2. Reasoning
+
+- Qubits 8, 9, 10, 11 are put into superposition with `H`.
+- A 4-controlled `X` with control state `1111` flips qubit 4 only for the branch where all four controls are 1.
+- Therefore, after measurement:
+  - There should be 16 outcomes total from the 4 superposed control qubits.
+  - Exactly one of those 16 outcomes has qubit 4 = 1.
+  - All other uninitialized qubits remain 0.
+
+So the simulation itself is fine. The common confusion is that:
+- `measure(i, i)` maps qubit `i` to classical bit `i`,
+- but `get_counts()` prints bitstrings with the highest classical bit on the left and bit 0 on the right.
+
+Thus, if you inspect raw strings without accounting for ordering, the result appears buggy.
+
+3. Corrected solution
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, transpile
+from qiskit.circuit.library import XGate
+from qiskit_aer import AerSimulator
+
+# Registers
+qr = QuantumRegister(36, "qr")
+cr = ClassicalRegister(36, "cr")
+qc = QuantumCircuit(qr, cr)
+
+# Put qubits 8,9,10,11 into superposition
+for i in range(8, 12):
+    qc.h(qr[i])
+
+# 4-controlled X on target qubit 4, active when controls are 1111
+mcx = XGate().control(num_ctrl_qubits=4, ctrl_state="1111")
+qc.append(mcx, [qr[8], qr[9], qr[10], qr[11], qr[4]])
+
+qc.barrier()
+
+# Measure all qubits
+qc.measure(qr, cr)
+
+# Optional drawing
+qc.draw(output="mpl", filename="out")
+
+# Simulate
+backend = AerSimulator()
+tqc = transpile(qc, backend)
+job = backend.run(tqc, shots=1024)
+result = job.result()
+counts = result.get_counts()
+
+# Print raw counts
+print("Raw counts:")
+for bitstring, count in sorted(counts.items()):
+    print(bitstring, count)
+
+# Helper: decode bitstring into qubit-indexed values
+def bitstring_to_qubit_map(bitstring):
+    # Rightmost character is classical bit 0, which stores qubit 0 here
+    return {i: int(bitstring[::-1][i]) for i in range(len(bitstring))}
+
+print("\nDecoded nonzero qubits per outcome:")
+for bitstring in sorted(counts):
+    qubits = bitstring_to_qubit_map(bitstring)
+    active = [i for i, v in qubits.items() if v == 1]
+    print(f"{bitstring} -> qubits with value 1: {active}")
+```
+
+4. Version-specific notes if relevant
+
+- In modern Qiskit, prefer:
+  - `from qiskit_aer import AerSimulator`
+  - `backend.run(transpile(circuit, backend), shots=...)`
+- Older examples often use:
+  - `from qiskit import Aer, execute`
+  - `execute(qc, backend, shots=...)`
+- Avoid `from qiskit import *` because it obscures imports and can lead to compatibility confusion across versions.
+- `result.get_counts()` is sufficient here; passing `qc` is optional when only one circuit is run.

@@ -1,0 +1,37 @@
+1. **Root cause**: The issue in the provided code lies in the way the `StateFn` and the observable `obs` are being used together for measurement and expectation value calculation. The observable `obs` is being incorrectly combined with `StateFn(state)` using the `@` operator, which is not the correct way to compute expectation values in Qiskit. Additionally, the `CircuitSampler` is not used correctly to sample the expectation value.
+
+2. **Reasoning**: In Qiskit, to compute the expectation value of an observable on a quantum state, we need to use the `CircuitSampler` properly and ensure that the observable is represented correctly as a `StateFn`. The expectation value should be computed using the correct method for evaluating the observable with respect to the quantum circuit.
+
+3. **Fixed solution**:
+```python
+from qiskit import Aer, QuantumCircuit
+from qiskit.opflow import CircuitSampler, StateFn, Z, Y, I, PauliSumOp
+from qiskit.utils import QuantumInstance
+
+# Creating the quantum circuit
+state = QuantumCircuit(2)
+
+state.h(1)
+state.sdg(1)
+state.cz(0, 1)
+state.h(1)
+print(state)
+
+# Define the observable
+obs = PauliSumOp.from_list([('ZI', 1), ('-iYI', 1)])  # Correct observable representation
+
+# Create a StateFn from the circuit
+state_fn = StateFn(state)
+
+# Create a CircuitSampler
+backend = Aer.get_backend('qasm_simulator')
+quantum_instance = QuantumInstance(backend, shots=100000)
+sampler = CircuitSampler(quantum_instance)
+
+# Calculate the expectation value
+exp_val = sampler.eval(~state_fn @ obs)
+
+print('Eval ', exp_val)  # Expectation value
+```
+
+4. **Version-specific notes**: Ensure you are using Qiskit version 0.25.0 or later, as earlier versions may not support the `PauliSumOp` class and the new operator functionalities. The use of `from_list` method for defining observables was introduced in later versions, so make sure your Qiskit installation is up to date.

@@ -1,0 +1,23 @@
+1. **Root cause**: The code attempts to execute a `QuantumCircuit` using the `QasmSimulator`, but it incorrectly specifies the backend as `QasmSimulator()` while trying to use statevector options. The `QasmSimulator` does not support the `statevector` method; instead, it is meant for simulating quantum circuits in terms of measurement outcomes (i.e., counts). The execution should be performed with the appropriate backend for the desired method.
+
+2. **Reasoning**: The `QasmSimulator` is designed to simulate quantum circuits by returning counts of measurement outcomes, while the `StatevectorSimulator` is designed to return the state vector of the quantum system. Since we are trying to use statevector-related options (specifying method as "statevector") with `QasmSimulator`, it leads to a mismatch, causing the execution to fail.
+
+3. **Corrected solution**:
+```python
+from qiskit import *
+from qiskit.providers.aer import Aer
+
+n = 3
+q = QuantumRegister(n)
+c = ClassicalRegister(n)
+qc = QuantumCircuit(q, c, name="circuit")
+qc.x(0)
+qc.measure([1, 0, 2], [1, 0, 2])
+
+# Use the StatevectorSimulator for statevector method
+backend = Aer.get_backend('statevector_simulator')
+res_SV = execute(qc, backend, shots=1).result()
+print("statevector = " + str(res_SV.get_statevector()))
+```
+
+4. **Version-specific notes**: Ensure you're using a version of Qiskit that supports the `statevector_simulator` in the `Aer` provider, which is available in Qiskit versions that include the Aer module (typically version 0.18.0 and later). The method of obtaining backends via `Aer.get_backend()` is consistent across recent Qiskit versions, but always check for any changes in future releases for backend availability.

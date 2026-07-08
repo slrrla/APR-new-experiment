@@ -1,0 +1,31 @@
+1. **Root cause**  
+The error arises because the `from_label` method of `qi.Operator` is not capable of directly converting the 'CX' string into a quantum operator since 'CX' is a composite gate and requires a specific representation (in terms of its matrix) to be created.
+
+2. **Reasoning**  
+The 'CX' gate (CNOT gate) does not have a single label representation like 'H' (Hadamard gate). In Qiskit, the CNOT gate is represented as a specific matrix operation, which is not directly convertible from the label 'CX' using the `from_label` method. The correct approach would be to use the `Operator` class constructor with the actual gate's matrix or retrieve it from the Qiskit library.
+
+3. **Corrected solution**  
+To fix the issue, we will create the CNOT gate using the `QuantumCircuit` and then extract its unitary matrix representation. Here’s the corrected code:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import Operator
+
+qc = QuantumCircuit(2)
+qc.h(0)
+qc.cx(0, 1)
+
+qc.draw('mpl')
+
+# no issues with the below line
+qi_operator_h = Operator.from_label('H')
+
+# Create the CNOT gate and get its matrix
+cnot_gate = Operator(qc.to_gate('cx', [0, 1]).to_matrix())
+
+# Now, use the cnot_gate
+print(cnot_gate)
+```
+
+4. **Version-specific notes if relevant**  
+This fix is relevant for Qiskit versions where `to_gate()` and `to_matrix()` methods are available on QuantumCircuit objects. As of Qiskit 0.24 and later, these methods function correctly, ensuring that you can retrieve the correct matrix representation of gates. Always ensure you have the latest version of Qiskit for compatibility and access to the latest features.

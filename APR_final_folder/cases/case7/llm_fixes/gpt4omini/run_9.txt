@@ -1,0 +1,48 @@
+1. **Root cause**  
+The primary issue with the provided code is that it attempts to handle `ControlledGate` incorrectly. The `ControlledGate` class is used incorrectly within the context of the DAG circuit handling. Specifically, the code is trying to access attributes and methods from `ControlledGate` that do not exist or are not appropriate for the `node.op` object, which is an instance of `ControlledGate`.
+
+2. **Reasoning**  
+When dealing with controlled gates in a DAG, the `ControlledGate` class is a wrapper, and the base gate should be used directly when applying operations back to the DAG. Instead of trying to access `node.op.base_gate` and `node.qargs`, the code should directly use the correct method of accessing the control and target qubits. Also, the `DAGCircuit` should not be reinitialized unnecessarily.
+
+3. **Fixed solution**  
+Here is the corrected code:
+
+```python
+from qiskit import QuantumRegister, QuantumCircuit
+from qiskit.converters import dag_to_circuit, circuit_to_dag
+from qiskit.circuit import ControlledGate
+from qiskit.dagcircuit import DAGCircuit
+
+qr = QuantumRegister(4, 'qr')
+ghz_circuit = QuantumCircuit(3, name='ghz')
+ghz_circuit.h(0)
+ghz_circuit.cx(0, 1)
+ghz_circuit.cx(1, 2)
+ghz = ghz_circuit.to_gate()
+cghz = ghz.control(1)
+circuit = QuantumCircuit(qr)
+circuit.append(cghz, [3, 1, 0, 2])
+
+print(circuit)
+
+dag = circuit_to_dag(circuit)
+for node in dag.topological_op_nodes():
+    if isinstance(node.op, ControlledGate):
+        controlled_qubits = node.qargs[:node.op.num_ctrl_qubits]
+        target_qubits = node.qargs[node.op.num_ctrl_qubits:]
+        unctl_dag = DAGCircuit()
+        for qreg in dag.qregs.values():
+            unctl_dag.add_qreg(qreg)
+
+        # Apply the base operation without the control
+        unctl_dag.apply_operation_back(node.op.base_gate,
+                                       target_qubits,
+                                       node.op.params)
+        print(dag_to_circuit(unctl_dag))
+        dag.substitute_node_with_dag(node, unctl_dag)
+
+print(dag_to_circuit(dag))
+```
+
+4. **Version-specific notes if relevant**  
+This solution is compatible with Qiskit versions up to October 2023. Ensure you have the latest version to avoid any deprecated features or methods. If using older versions, some methods or classes might behave differently, and it may be necessary to check the Qiskit documentation for your specific version.

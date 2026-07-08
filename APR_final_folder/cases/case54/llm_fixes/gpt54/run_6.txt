@@ -1,0 +1,80 @@
+1. **Root cause**
+
+`QuantumCircuit.initialize('+++')` is invalid in the stated Qiskit version.  
+`initialize()` expects either:
+
+- a numeric statevector / amplitude list, or
+- a valid basis-label string supported by Qiskit initialization logic,
+
+but `'+'` repeated as `'+++'` is not accepted there in Terra 0.19.1, which leads to a `QiskitError`.
+
+---
+
+2. **Reasoning**
+
+The code is trying to prepare the 3-qubit state:
+
+\[
+|+\rangle^{\otimes 3}
+\]
+
+There are two correct ways to do that:
+
+- apply `H` to each qubit starting from `|000⟩`, or
+- provide the explicit statevector to `initialize()`.
+
+Using `initialize('+++')` is the problematic part, not `save_statevector()` or `AerSimulator(method='statevector')`.
+
+Also, when using Aer’s saved state, it is more robust to retrieve it from the result data via `result.data(0)['statevector']` rather than relying on `get_statevector(circ)` across versions.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.providers.aer import AerSimulator
+from qiskit.quantum_info import Statevector
+
+sim = AerSimulator(method="statevector")
+
+# Prepare |+++> correctly using H gates
+circ = QuantumCircuit(3)
+circ.h([0, 1, 2])
+circ.save_statevector()
+
+result = sim.run(circ).result()
+sv = result.data(0)["statevector"]
+
+print(sv)
+```
+
+If you specifically want to use `initialize()`, use an explicit statevector:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.providers.aer import AerSimulator
+from qiskit.quantum_info import Statevector
+
+sim = AerSimulator(method="statevector")
+
+# Explicit |+++> statevector
+plus = Statevector.from_label("+++").data
+
+circ = QuantumCircuit(3)
+circ.initialize(plus, [0, 1, 2])
+circ.save_statevector()
+
+result = sim.run(circ).result()
+sv = result.data(0)["statevector"]
+
+print(sv)
+```
+
+---
+
+4. **Version-specific notes**
+
+- In **Qiskit Terra 0.19.1**, `initialize('+++')` is not a valid way to prepare `|+\rangle^{\otimes 3}`.
+- `Statevector.from_label("+++")` is the appropriate label-based API if you want a statevector from symbolic labels.
+- Accessing simulator-saved state via `result.data(0)["statevector"]` is often more version-stable than `get_statevector(circ)`.

@@ -1,0 +1,157 @@
+1. **Root cause**
+
+The circuit uses `reset(ancillaries)` inside the Grover iteration. `reset` is a **non-unitary** operation that measures/discards state and reinitializes qubits to `|0⟩`. In Grover’s algorithm, the oracle and diffuser must remain coherent and reversible. Resetting ancillas in the middle of the iteration destroys phase information and breaks the algorithm.
+
+There is also a logic bug in the oracle construction: the code tries to encode  
+\[
+(S0 \land S1)\ \lor\ (S1 \land \neg S2 \land S3)
+\]
+but the implemented sequence with `x(ancillaries)` and a `ccx` does **not** correctly compute the OR into the phase ancilla.
+
+---
+
+2. **Reasoning**
+
+### Why `reset` is wrong here
+Grover amplification relies on:
+- a **phase oracle** that flips the phase of marked states,
+- a **diffuser** that reflects amplitudes about the mean.
+
+Both must be implemented as coherent unitary transformations. `reset` is equivalent to throwing away quantum information. If ancillas are used to compute helper predicates, they must be **uncomputed** by reversing the computation, not reset.
+
+### Oracle issue
+The intended marked states satisfy:
+- `S0 * S1`, or
+- `S1 * !S2 * S3`.
+
+The clean way is:
+1. Compute each clause into ancillas.
+2. Compute their OR into another ancilla.
+3. Use that ancilla to phase-flip the `|-⟩` qubit.
+4. Uncompute everything.
+
+The original code instead does:
+```python
+circuit.x(ancillaries)
+circuit.ccx(ancillaries[1], ancillaries[2], m_qubit[0])
+circuit.x(ancillaries)
+circuit.x(m_qubit)
+```
+This does not implement `a OR b`; it effectively uses transformed ancilla values in a way that does not match the desired Boolean function.
+
+### Diffuser issue
+The diffuser should apply a multi-controlled phase flip on `|1111⟩` (equivalently on `|0000⟩` after surrounding `X` gates), then undo. Ancillas used for the multi-controlled construction must also be uncomputed, not reset.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, transpile
+from qiskit_aer import Aer
+
+# Registers
+search = QuantumRegister(4, "s")      # s[0], s[1], s[2], s[3]
+phase = QuantumRegister(1, "m")       # phase kickback qubit
+anc = QuantumRegister(3, "anc")       # anc[0]=term1, anc[1]=term2, anc[2]=work/oracle
+creg = ClassicalRegister(4, "c")
+
+qc = QuantumCircuit(search, phase, anc, creg)
+
+# Phase ancilla in |->
+qc.x(phase[0])
+qc.h(phase[0])
+
+# Uniform superposition over search space
+qc.h(search)
+
+def oracle(qc, search, phase, anc):
+    """
+    Mark states satisfying:
+        (S0 AND S1) OR (S1 AND NOT S2 AND S3)
+    using phase kickback on phase[0], then uncompute ancillas.
+    """
+
+    # term1 = S0 AND S1  -> anc[0]
+    qc.ccx(search[0], search[1], anc[0])
+
+    # term2 = S1 AND NOT S2 AND S3 -> anc[1]
+    qc.x(search[2])
+    qc.ccx(search[1], search[2], anc[1])   # anc[1] = S1 AND NOT S2
+    qc.ccx(search[3], anc[1], anc[2])      # anc[2] = S3 AND anc[1] = S1 AND NOT S2 AND S3
+    qc.ccx(search[1], search[2], anc[1])   # uncompute helper anc[1]
+    qc.x(search[2])
+
+    # Reuse anc[1] as OR result:
+    # anc[1] = term1 OR term2
+    # OR(a,b) = a XOR b XOR (a AND b)
+    qc.cx(anc[0], anc[1])
+    qc.cx(anc[2], anc[1])
+    qc.ccx(anc[0], anc[2], anc[1])
+
+    # Phase flip marked states via |->
+    qc.cx(anc[1], phase[0])
+
+    # Uncompute OR
+    qc.ccx(anc[0], anc[2], anc[1])
+    qc.cx(anc[2], anc[1])
+    qc.cx(anc[0], anc[1])
+
+    # Uncompute term2 and term1
+    qc.ccx(search[3], anc[1], anc[2])  # note anc[1] is back to 0 here, so this would be wrong
+    # Recompute helper for proper uncomputation of anc[2]
+    qc.x(search[2])
+    qc.ccx(search[1], search[2], anc[1])
+    qc.ccx(search[3], anc[1], anc[2])
+    qc.ccx(search[1], search[2], anc[1])
+    qc.x(search[2])
+
+    qc.ccx(search[0], search[1], anc[0])
+
+def diffuser_4q(qc, search, anc, phase):
+    """
+    Standard 4-qubit Grover diffuser using ancillas and the phase qubit as target.
+    """
+    qc.h(search)
+    qc.x(search)
+
+    # Multi-controlled Z via phase ancilla prepared in |->
+    qc.ccx(search[0], search[1], anc[0])
+    qc.ccx(search[2], anc[0], anc[1])
+    qc.ccx(search[3], anc[1], phase[0])
+    qc.ccx(search[2], anc[0], anc[1])
+    qc.ccx(search[0], search[1], anc[0])
+
+    qc.x(search)
+    qc.h(search)
+
+# For N=16 and 5 marked states, ~1 Grover iteration is near-optimal.
+iterations = 1
+
+for _ in range(iterations):
+    oracle(qc, search, phase, anc)
+    diffuser_4q(qc, search, anc, phase)
+
+qc.measure(search, creg)
+
+backend = Aer.get_backend("qasm_simulator")
+tqc = transpile(qc, backend)
+job = backend.run(tqc, shots=1024)
+result = job.result()
+
+print(result.get_counts())
+```
+
+---
+
+4. **Version-specific notes**
+
+- In modern Qiskit:
+  - `Aer` is imported from `qiskit_aer`, not `qiskit`.
+  - `execute(...)` is often replaced by:
+    ```python
+    tqc = transpile(circuit, backend)
+    job = backend.run(tqc, shots=...)
+    ```
+- `reset()` is syntactically valid, but it is not appropriate inside Grover oracle/diffuser logic unless you intentionally want non-unitary behavior.
+- If your Qiskit version supports `mcx`, you could simplify the diffuser and oracle helper logic using multi-controlled gates instead of chained `ccx` constructions.

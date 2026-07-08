@@ -1,0 +1,46 @@
+1. **Root cause**
+
+`plot_state_qsphere` expects a quantum state object in supported form, and passing `new_sv.data` gives it a raw NumPy array instead of the `Statevector` object. This can cause type/interpretation issues depending on the Qiskit version.
+
+2. **Reasoning**
+
+- `Statevector.from_label('01')` creates a valid 2-qubit state.
+- `mycircuit` is also valid: `H` on qubit 0 followed by `CX(0,1)`.
+- `sv.evolve(mycircuit)` correctly returns a `Statevector`.
+- The bug is in:
+  ```python
+  plot_state_qsphere(new_sv.data)
+  ```
+  `new_sv.data` is just the amplitude array. While some visualization functions may accept array-like inputs in some versions, the reliable and intended usage is to pass the `Statevector` directly:
+  ```python
+  plot_state_qsphere(new_sv)
+  ```
+
+3. **Corrected solution**
+```python
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import Statevector
+from qiskit.visualization import plot_state_qsphere
+import matplotlib.pyplot as plt
+
+# Initial 2-qubit state |01>
+sv = Statevector.from_label('01')
+
+# Build circuit
+mycircuit = QuantumCircuit(2)
+mycircuit.h(0)
+mycircuit.cx(0, 1)
+
+# Evolve the statevector through the circuit
+new_sv = sv.evolve(mycircuit)
+
+# Plot the resulting state on the qsphere
+fig = plot_state_qsphere(new_sv)
+plt.show()
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, avoid `from qiskit import *`; explicit imports are more robust.
+- Visualization behavior can vary slightly by version, but passing the `Statevector` object itself is the safest approach.
+- In notebook environments, `plt.show()` may be optional, but in scripts it is usually needed to display the figure.

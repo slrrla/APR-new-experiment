@@ -1,0 +1,77 @@
+1. **Root cause**
+
+`PassManager.run_passes(dag)` is not a valid way to execute passes in standard Qiskit pass-manager APIs. The pass manager should be run with `pm.run(...)`, typically on a `QuantumCircuit` or DAG. Also, `Decompose(SwapGate)` is often incorrect for current Qiskit versions because `Decompose` expects a gate/class pattern differently than shown, and decomposing swaps is usually better handled by transpilation or basis translation passes.
+
+2. **Reasoning**
+
+The code builds a valid Bell-state circuit and converts it to a DAG. The failure is in the transformation stage:
+
+- `circuit_to_dag(qc)` is fine.
+- `CouplingMap(backend.configuration().coupling_map)` is fine if `backend` exists and exposes `configuration()`.
+- `DenseLayout` and `StochasticSwap` are legitimate routing/layout passes.
+- The main API issue is:
+  - `pm.run_passes(dag)` is not the normal public execution method.
+  - Use `pm.run(qc)` or `pm.run(dag)` depending on Qiskit version/support.
+- `Decompose(SwapGate)` is fragile/wrong across versions. If the goal is to eliminate inserted SWAPs into basis gates, use transpilation with basis gates or a translation pass sequence instead.
+
+A robust fix is to run the pass manager directly on the circuit and then convert to DAG only if needed afterward.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
+from qiskit.converters import circuit_to_dag
+from qiskit.transpiler import CouplingMap, PassManager
+from qiskit.transpiler.passes import DenseLayout, StochasticSwap
+
+# Example: backend must already be defined
+# coupling map from backend
+coupling = CouplingMap(backend.configuration().coupling_map)
+
+# Build circuit
+q = QuantumRegister(2, 'q')
+c = ClassicalRegister(2, 'c')
+qc = QuantumCircuit(q, c)
+qc.h(q[0])
+qc.cx(q[0], q[1])
+qc.measure(q[0], c[0])
+qc.measure(q[1], c[1])
+
+# Build pass manager
+pm = PassManager([
+    DenseLayout(coupling),
+    StochasticSwap(coupling),
+])
+
+# Run passes on the circuit
+new_qc = pm.run(qc)
+
+# Optional: convert result to DAG if needed later
+new_dag = circuit_to_dag(new_qc)
+
+print(new_qc)
+```
+
+If you specifically want decomposition to backend basis gates, use transpile instead:
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, transpile
+
+q = QuantumRegister(2, 'q')
+c = ClassicalRegister(2, 'c')
+qc = QuantumCircuit(q, c)
+qc.h(q[0])
+qc.cx(q[0], q[1])
+qc.measure(q[0], c[0])
+qc.measure(q[1], c[1])
+
+new_qc = transpile(qc, backend=backend, optimization_level=1)
+print(new_qc)
+```
+
+4. **Version-specific notes if relevant**
+
+- In modern Qiskit, `PassManager.run(...)` is the supported way to execute passes.
+- `run_passes(...)` is not part of the typical public API and will fail in many versions.
+- `Decompose(SwapGate)` usage is version-sensitive and often unnecessary; basis translation via `transpile(...)` is more stable.
+- On newer backend APIs, `backend.configuration().coupling_map` may be replaced by `backend.coupling_map` or `backend.target`; adapt accordingly if using newer provider/backends.

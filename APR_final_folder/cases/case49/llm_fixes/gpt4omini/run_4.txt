@@ -1,0 +1,30 @@
+1. **Root cause**  
+The `execute` function in Qiskit version 0.18.3 does not support the `qobj_header` parameter as it has been deprecated. Instead, the execution context is set up differently in newer versions. Attempting to use `qobj_header` will lead to an error.
+
+2. **Reasoning**  
+In Qiskit, the execution model has evolved, and certain parameters like `qobj_header` have been removed or replaced with other ways to specify job metadata. As of version 0.18.3, the `execute` function needs to be called without `qobj_header` to avoid compatibility issues. The job metadata can now be specified through job properties or directly in the circuit.
+
+3. **Fixed solution**  
+Here’s the corrected version of the code without the deprecated `qobj_header` parameter:
+
+```python
+from qiskit import IBMQ, QuantumCircuit, execute
+from qiskit.circuit.random import random_circuit
+
+# Load IBMQ account
+provider = IBMQ.load_account()
+backend = provider.get_backend('ibmq_qasm_simulator')
+
+# Create a random quantum circuit
+qc = random_circuit(3, 3)
+
+# Execute the quantum circuit without qobj_header
+test_job = execute(qc, backend=backend)
+
+# Retrieve and display the result header
+result_header = test_job.result().header.to_dict()
+print(result_header)
+```
+
+4. **Version-specific notes**  
+In Qiskit version 0.18.3, the handling of job metadata has changed compared to earlier versions. Always check the official Qiskit documentation for the version you are using to ensure compatibility with function parameters and their expected usage.

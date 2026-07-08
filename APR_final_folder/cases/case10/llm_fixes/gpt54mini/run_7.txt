@@ -1,0 +1,38 @@
+1. **Root cause**
+
+The code is using `qc.p(...)` as a replacement for `qc.u1(...)`, but `p` is not the same gate in all Qiskit versions. In older Qiskit releases, `p` may not exist, while in newer releases `u1` is deprecated/removed in favor of phase-related gates like `p` or `rz` depending on intent.
+
+2. **Reasoning**
+
+- `u1(λ)` was the old single-qubit phase gate in Qiskit.
+- In modern Qiskit, the equivalent phase gate is usually `p(λ)`.
+- However, the code should be written in a version-compatible way and should import the needed classes explicitly rather than using `from qiskit import *`.
+- `decompose()` is fine here, but if the environment is old, `qc.p(...)` will fail because the method does not exist.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+
+qc = QuantumCircuit(1)
+qc.p(0.24, 0)
+
+print(qc.decompose())
+```
+
+If you need compatibility with older Qiskit versions that still expect `u1`, use:
+
+```python
+from qiskit import QuantumCircuit
+
+qc = QuantumCircuit(1)
+qc.u1(0.24, 0)
+
+print(qc.decompose())
+```
+
+4. **Version-specific notes**
+
+- **Qiskit Terra 0.19+ / modern Qiskit**: `qc.p(theta, qubit)` is the preferred phase gate API.
+- **Older Qiskit versions**: `qc.u1(theta, qubit)` may be available, while `qc.p(...)` may not.
+- If you want broad compatibility, check your installed Qiskit version and use the gate name supported by that release.

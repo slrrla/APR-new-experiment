@@ -1,0 +1,47 @@
+1. **Root cause**: The code attempts to run the quantum circuit twice without properly resetting or reinitializing the circuit between runs. Additionally, the `assemble` function is called on the same circuit object for both the statevector and QASM simulations, which results in incorrect behavior due to the measurement being applied in the first run.
+
+2. **Reasoning**: After the first execution of the circuit, the measurements will collapse the state of the qubits, making it impossible to retrieve the statevector correctly in the second execution. Each run of the circuit should be independent, and thus a new circuit should be created for the second backend. Furthermore, the `measure` method modifies the state of the circuit, which should not be reused for a second simulation without being reinitialized.
+
+3. **Corrected solution**:
+```python
+from qiskit import QuantumCircuit, assemble
+from qiskit import Aer, execute
+from qiskit.tools.visualization import plot_histogram
+
+bit = 3
+bit_lst = list(range(bit))
+
+# Create and initialize the circuit
+circuit = QuantumCircuit(bit, bit)
+circuit.reset(bit_lst)  # Reset all qubits
+circuit.x(0)
+circuit.x(1)    
+circuit.ccx(0, 1, 2)
+circuit.barrier()
+circuit.measure(bit_lst, bit_lst)
+
+# Statevector simulation
+backend_sv = Aer.get_backend('statevector_simulator')
+statevector = backend_sv.run(assemble(circuit)).result().get_statevector()
+print(statevector)
+
+# QASM simulation
+circuit_qasm = QuantumCircuit(bit, bit)  # Create a new circuit for QASM
+circuit_qasm.reset(bit_lst)  # Reset all qubits
+circuit_qasm.x(0)
+circuit_qasm.x(1)    
+circuit_qasm.ccx(0, 1, 2)
+circuit_qasm.barrier()
+circuit_qasm.measure(bit_lst, bit_lst)
+
+backend_qasm = Aer.get_backend('qasm_simulator')
+counts1 = backend_qasm.run(assemble(circuit_qasm)).result().get_counts()
+print(counts1)
+
+with open('result.txt', 'a') as f:
+    print(f'011 - {statevector} - {counts1}', file=f)
+
+plot_histogram([counts1], legend=['Simulator'])
+```
+
+4. **Version-specific notes**: This solution is compatible with Qiskit versions 0.23.0 and later, where the `assemble` function has been commonly used with circuits. Ensure to use consistent backend names and check for deprecations in future releases of Qiskit that might affect how circuits and backends are handled.

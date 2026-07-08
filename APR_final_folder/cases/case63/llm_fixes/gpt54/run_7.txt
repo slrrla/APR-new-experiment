@@ -1,0 +1,59 @@
+1. **Root cause**
+
+`c_if(cr1, 4)` is applied using a classical register `cr1` that is never written to before the conditional gate is evaluated. Also, the code assumes legacy `execute`/`Aer` imports that may not exist in newer Qiskit versions.
+
+2. **Reasoning**
+
+A classically conditioned gate in Qiskit uses the current value of a classical register or bit at runtime. In this circuit:
+
+- `qr[0]` is flipped to `|1⟩`
+- `ref.x(qr[0]).c_if(cr1, 4)` says: apply `X` only if register `cr1 == 4`
+- but `cr1` is never populated by any measurement or initialization step in the circuit
+
+So the condition is never meaningfully driven by circuit data. On a simulator, classical bits start at `0`, so `cr1 == 4` is false and the conditional `X` does not fire. The circuit then just measures the qubit into `cr0[0]`, producing a deterministic result corresponding to the first `X`.
+
+If the intent is to use a conditional operation, you must first measure into `cr1` (or otherwise set the controlling classical data), then apply the conditional gate after that measurement.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, transpile
+
+# Use Aer import compatible with modern Qiskit setups
+try:
+    from qiskit_aer import Aer
+except ImportError:
+    from qiskit import Aer
+
+qr = QuantumRegister(1, "q")
+cr0 = ClassicalRegister(4, "c0")
+cr1 = ClassicalRegister(4, "c1")
+qc = QuantumCircuit(qr, cr0, cr1)
+
+# Prepare |1>
+qc.x(qr[0])
+
+# Measure first so cr1 has a defined runtime value
+qc.measure(qr[0], cr1[2])   # sets cr1 to 4 (binary 0100) when qubit is 1
+
+# Apply X only if cr1 == 4
+qc.x(qr[0]).c_if(cr1, 4)
+
+# Final measurement
+qc.measure(qr[0], cr0[0])
+
+backend = Aer.get_backend("qasm_simulator")
+tqc = transpile(qc, backend)
+result = backend.run(tqc, shots=1024).result()
+counts = result.get_counts()
+
+print(counts)
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, `execute` is deprecated/removed in common workflows. Prefer:
+  - `transpile(circuit, backend)`
+  - `backend.run(transpiled_circuit, shots=...)`
+- `Aer` is often imported from `qiskit_aer` instead of `qiskit`.
+- Classical conditions with `.c_if(...)` are supported in older-style APIs, but dynamic-circuit behavior can vary by backend and Qiskit version. If targeting modern hardware features, newer control-flow APIs may be preferred.

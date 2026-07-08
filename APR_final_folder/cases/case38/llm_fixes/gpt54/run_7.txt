@@ -1,0 +1,48 @@
+1. **Root cause**
+
+`get_statevector()` is being used incorrectly for a circuit that contains multiple `save_statevector()` instructions. Each `save_statevector()` stores simulator data under an internal label, so the result is not a single unnamed final statevector. Also, the simulator backend import/API in the snippet is version-sensitive.
+
+2. **Reasoning**
+
+- `save_statevector()` is an Aer simulator instruction that records the state at that point in the circuit.
+- When you call it multiple times, Aer stores multiple snapshots/results, not one plain final statevector.
+- `result().get_statevector()` is intended for retrieving a single final statevector result, typically when the circuit is run in statevector mode or when there is only one relevant saved state.
+- With multiple saves, you should retrieve the saved data via:
+  - explicit labels, and
+  - `result().data(...)`
+- It is also better to use the Aer simulator directly and fetch the saved snapshots from the result data dictionary.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import AerSimulator
+
+# Build circuit
+qc = QuantumCircuit(2)
+qc.save_statevector(label="initial")
+qc.h(0)
+qc.save_statevector(label="after_h")
+qc.cx(0, 1)
+qc.save_statevector(label="final")
+
+# Run on Aer simulator
+backend = AerSimulator()
+result = backend.run(qc).result()
+
+# Retrieve all saved statevectors
+data = result.data(0)
+sv_initial = data["initial"]
+sv_after_h = data["after_h"]
+sv_final = data["final"]
+
+print("Initial statevector:", sv_initial)
+print("After H on qubit 0:", sv_after_h)
+print("Final statevector:", sv_final)
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, Aer is typically imported from `qiskit_aer`, not `qiskit.providers.aer`.
+- `execute(...)` is older-style usage; `backend.run(circuit)` is the preferred modern pattern.
+- If you want only the final statevector, you can omit all `save_statevector()` calls except the last one, or use a statevector simulation workflow designed for final-state retrieval.

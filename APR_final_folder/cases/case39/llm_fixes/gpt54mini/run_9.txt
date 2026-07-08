@@ -1,0 +1,52 @@
+1. **Root cause**
+
+- `plot_histogram` is imported from the wrong module.
+- `qiskit_ibm_runtime.visualization` is not the standard place for histogram plotting in Qiskit; the usual import is from `qiskit.visualization`.
+- The backend call is also fragile across Qiskit versions: `Aer.get_backend(...).run(qc, shots=1024)` may work in some setups, but the more compatible pattern is to use `backend.run(...)` after selecting the backend, or `backend = AerSimulator()`.
+
+2. **Reasoning**
+
+- Histogram plotting is a visualization utility, not an IBM Runtime utility. Importing it from `qiskit_ibm_runtime.visualization` can fail depending on installed versions.
+- `qiskit_aer.Aer.get_backend('qasm_simulator')` is legacy-style usage. In newer Qiskit/Aer releases, `AerSimulator` is the preferred simulator backend.
+- The circuit itself is syntactically valid; the main issue is compatibility/import correctness rather than quantum logic.
+- Measurement order is consistent with the 4 classical bits, so no correction is needed there.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.visualization import plot_histogram
+from qiskit_aer import AerSimulator
+
+qc = QuantumCircuit(4, 4)
+
+qc.cx(3, 1)
+qc.cx(1, 0)
+qc.cx(0, 1)
+qc.ccx(3, 2, 1)
+qc.cx(1, 2)
+qc.cx(3, 2)
+
+qc.measure(0, 0)
+qc.measure(1, 1)
+qc.measure(2, 2)
+qc.measure(3, 3)
+
+backend = AerSimulator()
+job = backend.run(qc, shots=1024)
+result = job.result()
+counts = result.get_counts()
+
+plot_histogram(counts)
+```
+
+4. **Version-specific notes**
+
+- **Qiskit ≥ 1.0 / modern Aer**: prefer `AerSimulator()` over `Aer.get_backend('qasm_simulator')`.
+- **Visualization**: use `from qiskit.visualization import plot_histogram`.
+- If running in a notebook, you may also need:
+  ```python
+  import matplotlib.pyplot as plt
+  plt.show()
+  ```
+  after `plot_histogram(counts)` depending on the environment.

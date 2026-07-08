@@ -1,0 +1,85 @@
+1. **Root cause**
+
+There are two actual bugs and one logical issue:
+
+- `measure_X` never gets any measurement operations, so `test_X` has no classical results.
+- `backend.run(..., backend='my_backend', ...)` is invalid: once you call `my_backend.run(...)`, you should not pass a `backend` keyword.
+- `print(qc.h(...))` and `print(measure_Z.measure(...))` print `InstructionSet`/`None`, not useful circuit output.
+
+Also, if the intent is to measure in the X basis, `measure_X` is incomplete: you must apply `H` before measurement.
+
+---
+
+2. **Reasoning**
+
+- `qc.h(qr[0])` modifies `qc` in place and returns an instruction handle, not a circuit. Printing it is misleading but not fatal.
+- `measure_Z.measure(qr, cr)` correctly adds Z-basis measurements to `measure_Z`.
+- `measure_X = qk.QuantumCircuit(qr, cr)` creates an empty circuit. Since no `H` gates or `measure(...)` calls are added, `test_X = qc.compose(measure_X)` is effectively just `qc`, with no measurements.
+- Aer’s `qasm_simulator` requires measured classical bits to produce counts. Calling `get_counts(test_X)` would fail or be meaningless.
+- In modern Qiskit/Aer usage, `backend.run(circuits, shots=...)` is correct. Passing `backend='my_backend'` is not.
+
+---
+
+3. **Corrected solution**
+
+```python
+import qiskit as qk
+from qiskit_aer import Aer
+
+# Backend
+my_backend = Aer.get_backend("qasm_simulator")
+
+# Registers and state-preparation circuit
+qr = qk.QuantumRegister(2, "q")
+cr = qk.ClassicalRegister(2, "c")
+qc = qk.QuantumCircuit(qr, cr)
+qc.h(qr[0])
+
+# Z-basis measurement circuit
+measure_Z = qk.QuantumCircuit(qr, cr)
+measure_Z.measure(qr, cr)
+
+# X-basis measurement circuit
+measure_X = qk.QuantumCircuit(qr, cr)
+measure_X.h(qr)          # rotate X basis to Z basis before measuring
+measure_X.measure(qr, cr)
+
+# Combine preparation + measurement
+test_Z = qc.compose(measure_Z)
+test_X = qc.compose(measure_X)
+
+# Run both circuits
+job = my_backend.run([test_Z, test_X], shots=1000)
+result = job.result()
+
+# Retrieve counts
+counts_Z = result.get_counts(test_Z)
+counts_X = result.get_counts(test_X)
+
+print("Z-basis counts:", counts_Z)
+print("X-basis counts:", counts_X)
+
+# Optional: inspect circuits
+print("\nCircuit measured in Z basis:")
+print(test_Z.draw())
+
+print("\nCircuit measured in X basis:")
+print(test_X.draw())
+```
+
+---
+
+4. **Version-specific notes**
+
+- **Qiskit 1.x / Aer package split**: `Aer` is imported from `qiskit_aer`, not `qiskit`.
+- **Circuit addition (`qc + measure_Z`)** is no longer the preferred approach; `compose()` is correct.
+- **`execute(...)`** is deprecated/less preferred in newer versions. Use `backend.run(...)`.
+- If you want broader backend compatibility, you may transpile first:
+
+```python
+from qiskit import transpile
+circuits = transpile([test_Z, test_X], my_backend)
+job = my_backend.run(circuits, shots=1000)
+```
+
+This is not strictly required for Aer, but is good practice.

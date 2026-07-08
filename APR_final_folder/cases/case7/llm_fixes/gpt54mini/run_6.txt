@@ -1,0 +1,91 @@
+1. **Root cause**
+
+The code tries to replace a `ControlledGate` node with a DAG that contains only the gate’s **base gate**, but it constructs the replacement DAG incorrectly:
+
+- It **drops the control qubits entirely** when building `unctl_dag`.
+- It uses `apply_operation_back` on `node.op.base_gate` with only the target qubits, which is not a valid substitution for a controlled operation in the DAG.
+- The replacement DAG also needs to preserve the original qubit mapping structure expected by `substitute_node_with_dag`.
+
+2. **Reasoning**
+
+A `ControlledGate` like `cghz` acts on:
+
+- control qubits: the first `num_ctrl_qubits`
+- target qubits: the remaining qubits
+
+When substituting a node in a DAG, the replacement DAG must be compatible with the original node’s qubits. If you want to decompose a controlled gate, you cannot just insert the base gate on the target qubits and ignore the controls; that changes the circuit semantics.
+
+In your code, the line:
+
+```python
+unctl_dag.apply_operation_back(node.op.base_gate,
+                               node.qargs[node.op.num_ctrl_qubits:],
+                               node.op.params)
+```
+
+applies only the underlying gate (`ghz`) to the target wires, but the controlled gate’s behavior depends on the control qubit. That makes the substitute DAG semantically wrong.
+
+Also, the duplicate creation of `unctl_dag` is unnecessary.
+
+If the intent is to replace the controlled gate with its **definition**, the correct approach is to use the gate’s decomposition and map it onto the node’s full qubit set, or simply rely on Qiskit’s decomposition methods.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumRegister, QuantumCircuit
+from qiskit.converters import dag_to_circuit, circuit_to_dag
+from qiskit.circuit import ControlledGate
+from qiskit.dagcircuit import DAGCircuit
+
+qr = QuantumRegister(4, 'qr')
+
+# Build GHZ gate and its controlled version
+ghz_circuit = QuantumCircuit(3, name='ghz')
+ghz_circuit.h(0)
+ghz_circuit.cx(0, 1)
+ghz_circuit.cx(1, 2)
+
+ghz_gate = ghz_circuit.to_gate()
+cghz_gate = ghz_gate.control(1)
+
+# Circuit with the controlled GHZ gate
+circuit = QuantumCircuit(qr)
+circuit.append(cghz_gate, [3, 1, 0, 2])
+
+print("Original circuit:")
+print(circuit)
+
+dag = circuit_to_dag(circuit)
+
+for node in list(dag.topological_op_nodes()):
+    if isinstance(node.op, ControlledGate):
+        # Use the controlled gate's definition if available
+        replacement = DAGCircuit()
+        for qreg in dag.qregs.values():
+            replacement.add_qreg(qreg)
+
+        # Map the controlled gate's definition onto the same qubits
+        # If definition is unavailable, fall back to the base gate decomposition is not valid here.
+        if node.op.definition is None:
+            raise ValueError("Controlled gate has no definition available for substitution.")
+
+        # Build a circuit from the controlled gate definition and convert it to DAG
+        def_circuit = QuantumCircuit(*node.op.definition.qregs, name=node.op.name)
+        def_circuit.data = node.op.definition.data
+        def_dag = circuit_to_dag(def_circuit)
+
+        # Substitute using the gate's full definition
+        dag.substitute_node_with_dag(node, def_dag)
+
+print("Decomposed circuit:")
+print(dag_to_circuit(dag))
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, `ControlledGate.definition` is the right object to use for controlled-gate decomposition.
+- `ControlledGate.base_gate` is **not** a substitute for the full controlled operation.
+- Depending on Qiskit version, direct manipulation of `DAGCircuit` internals and `definition.data` may differ slightly; if `definition` handling is awkward, an easier alternative is:
+  - `circuit.decompose(reps=...)`
+  - or `transpile(circuit, basis_gates=...)`
+- If you only want to inspect the controlled gate’s structure, prefer `cghz_gate.definition.draw()` or `QuantumCircuit.decompose()` rather than manual DAG substitution.

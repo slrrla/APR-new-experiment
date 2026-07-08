@@ -1,0 +1,138 @@
+1. **Root cause**
+
+The main bug is that the circuit includes **measurements** and is then executed on the **`statevector_simulator`** with `get_statevector()`. A measured circuit is not appropriate for retrieving a clean final statevector in the intended way. In modern Qiskit/Aer usage, you should either:
+
+- get the statevector from a circuit **without measurements**, or
+- save the state explicitly using `save_statevector()`.
+
+There is also a likely **bitstring expectation mismatch**: for this circuit, the output is **`111`**, not `011`.
+
+---
+
+2. **Reasoning**
+
+Your circuit does:
+
+- start in `|000⟩`
+- `x(0)` → `|001⟩` in Qiskit’s displayed bit ordering logic
+- `x(1)` → both qubits 0 and 1 are `1`
+- `ccx(0,1,2)` flips qubit 2 because controls 0 and 1 are both `1`
+
+So the final computational basis state is:
+
+- **q2 q1 q0 = 111**
+
+Therefore the measurement counts should be approximately:
+
+```python
+{'111': shots}
+```
+
+not `011`.
+
+### Why `statevector_simulator` is problematic here
+The circuit contains:
+
+```python
+circuit.measure(bit_lst, bit_lst)
+```
+
+Measurement collapses the quantum state and introduces classical outcomes. If your goal is to inspect the coherent final quantum state before measurement, you should use a separate circuit without measurements.
+
+### Best practice
+Use two circuits:
+
+- one for **statevector**
+- one for **sampling counts**
+
+This avoids ambiguity and works reliably across Qiskit versions.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import Aer
+from qiskit.visualization import plot_histogram
+import matplotlib.pyplot as plt
+
+bit = 3
+bit_lst = list(range(bit))
+
+# -------------------------
+# Circuit for statevector
+# -------------------------
+sv_circuit = QuantumCircuit(bit)
+sv_circuit.reset(0)
+sv_circuit.reset(1)
+sv_circuit.reset(2)
+sv_circuit.x(0)
+sv_circuit.x(1)
+sv_circuit.ccx(0, 1, 2)
+
+# Get statevector from circuit without measurement
+sv_backend = Aer.get_backend('statevector_simulator')
+sv_result = sv_backend.run(sv_circuit).result()
+statevector = sv_result.get_statevector()
+
+print("Statevector:", statevector)
+
+# -------------------------
+# Circuit for counts
+# -------------------------
+meas_circuit = QuantumCircuit(bit, bit)
+meas_circuit.reset(0)
+meas_circuit.reset(1)
+meas_circuit.reset(2)
+meas_circuit.x(0)
+meas_circuit.x(1)
+meas_circuit.ccx(0, 1, 2)
+meas_circuit.barrier()
+meas_circuit.measure(bit_lst, bit_lst)
+
+qasm_backend = Aer.get_backend('qasm_simulator')
+qasm_result = qasm_backend.run(meas_circuit, shots=1024).result()
+counts1 = qasm_result.get_counts()
+
+print("Counts:", counts1)
+
+with open('result.txt', 'a') as f:
+    print(f'111 - {statevector} - {counts1}', file=f)
+
+plot_histogram([counts1], legend=['Simulator'])
+plt.show()
+```
+
+---
+
+4. **Version-specific notes**
+
+- **Qiskit Aer import**:  
+  In newer setups, this is correct:
+  ```python
+  from qiskit_aer import Aer
+  ```
+  Older code often used:
+  ```python
+  from qiskit import Aer
+  ```
+
+- **`assemble()` / `execute()`**:  
+  Older examples used `assemble()` and `execute()`. In current usage, directly calling:
+  ```python
+  backend.run(circuit)
+  ```
+  is standard and usually sufficient.
+
+- **Statevector retrieval**:  
+  In newer Qiskit/Aer versions, if you want robust simulator-state extraction, another good pattern is:
+  ```python
+  circuit.save_statevector()
+  result = backend.run(circuit).result()
+  statevector = result.get_statevector()
+  ```
+  But you still should avoid mixing that with terminal measurement unless you explicitly want post-measurement behavior.
+
+- **Bit ordering**:  
+  Qiskit count strings are shown in **classical bit order**, typically with the highest-index bit on the left. For this circuit, the correct final measured string is **`111`**.

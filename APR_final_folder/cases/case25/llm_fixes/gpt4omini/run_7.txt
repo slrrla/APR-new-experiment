@@ -1,0 +1,57 @@
+1. **Root cause**  
+The root cause of the error in the provided code is that the `QuantumCircuit` object is being executed multiple times without resetting the circuit between executions. The circuit is measuring the qubits after they have been modified, and the `assemble(circuit)` function is being called on the same circuit object for both the statevector and QASM simulator runs. This leads to inconsistent results because the measurements and operations are not independent.
+
+2. **Reasoning**  
+When using quantum circuits, each execution should ideally start from a fresh state, especially when measuring. In this code, the state of the circuit is altered after the first execution, which affects the second execution. Furthermore, the `execute` function requires the circuit to be assembled into a quantum job, and if the same circuit object is referenced without resetting it, the state can be corrupted. 
+
+3. **Corrected solution**  
+To fix the issue, we need to create a new instance of the circuit for each execution. Here is the corrected code:
+
+```python
+from qiskit import QuantumCircuit, assemble
+from qiskit import Aer, execute
+from qiskit.tools.visualization import plot_histogram
+
+bit = 3
+bit_lst = list(range(bit))
+
+# Create a new instance for the first execution
+circuit1 = QuantumCircuit(bit, bit)
+circuit1.reset(0)
+circuit1.reset(1)
+circuit1.reset(2)
+circuit1.x(0)
+circuit1.x(1)    
+circuit1.ccx(0,1,2)
+circuit1.barrier()
+circuit1.measure(bit_lst, bit_lst)
+
+# Run statevector simulator
+backend = Aer.get_backend('statevector_simulator')
+statevector = backend.run(assemble(circuit1)).result().get_statevector()
+print(statevector)
+
+# Create a new instance for the QASM simulator
+circuit2 = QuantumCircuit(bit, bit)
+circuit2.reset(0)
+circuit2.reset(1)
+circuit2.reset(2)
+circuit2.x(0)
+circuit2.x(1)    
+circuit2.ccx(0,1,2)
+circuit2.barrier()
+circuit2.measure(bit_lst, bit_lst)
+
+# Run QASM simulator
+backend = Aer.get_backend('qasm_simulator')
+counts1 = backend.run(assemble(circuit2)).result().get_counts()
+print(counts1)
+
+with open('result.txt', 'a') as f:
+    print(f'011 - {statevector} - {counts1}', file=f)
+
+plot_histogram([counts1], legend=['Simulator'])
+```
+
+4. **Version-specific notes if relevant**  
+This solution is compatible with Qiskit versions available as of October 2023. Make sure to check if any specific version has deprecated or changed the behavior of quantum circuit assembly or execution methods. In recent versions, the `assemble` function is expected to work seamlessly with the `QuantumCircuit` object, but it's always best to be aware of any updates in the documentation.

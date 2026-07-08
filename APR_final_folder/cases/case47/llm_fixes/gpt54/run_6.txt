@@ -1,0 +1,63 @@
+1. **Root cause**
+
+`PassManager.run_passes(dag)` is not the correct API. In Qiskit, a `PassManager` should be executed with `pm.run(...)`, and it expects a `QuantumCircuit` or DAG depending on version/internal use. The code is mixing lower-level DAG handling with an invalid execution call.
+
+There is also a likely issue with `Decompose(SwapGate)`: `Decompose` expects a gate/class in a version-sensitive way, and `SwapGate` may need to be instantiated or imported appropriately depending on Qiskit version.
+
+2. **Reasoning**
+
+- `circuit_to_dag(qc)` correctly converts the circuit to a DAG.
+- `DenseLayout`, `StochasticSwap`, and `Decompose` are transpiler passes and can be added to a `PassManager`.
+- However, `run_passes` is not the public method used to execute the pass manager.
+- The standard usage is:
+  - `pm.run(qc)` for a circuit input, or
+  - in some lower-level workflows, operate on DAGs through internal APIs, but not `run_passes`.
+- Using `pm.run(qc)` is the most robust fix.
+- If you want a DAG output, convert the resulting circuit back with `circuit_to_dag(...)`.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
+from qiskit.transpiler import PassManager, CouplingMap
+from qiskit.transpiler.passes import DenseLayout, StochasticSwap, Decompose
+from qiskit.circuit.library.standard_gates import SwapGate
+
+# Assume 'backend' is already defined
+
+q = QuantumRegister(2, 'q')
+c = ClassicalRegister(2, 'c')
+qc = QuantumCircuit(q, c)
+
+qc.h(q[0])
+qc.cx(q[0], q[1])
+qc.measure(q[0], c[0])
+qc.measure(q[1], c[1])
+
+coupling = CouplingMap(backend.configuration().coupling_map)
+
+pm = PassManager([
+    DenseLayout(coupling),
+    StochasticSwap(coupling),
+    Decompose(SwapGate())
+])
+
+new_circuit = pm.run(qc)
+
+print(new_circuit)
+```
+
+If you specifically need a DAG at the end:
+
+```python
+from qiskit.converters import circuit_to_dag
+
+new_dag = circuit_to_dag(new_circuit)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit, `PassManager.run(...)` is the correct public API.
+- `backend.configuration().coupling_map` works for older backend interfaces; newer backend APIs may expose coupling information differently.
+- `Decompose(SwapGate())` vs `Decompose(SwapGate)` can vary by version. If one fails, try the other form.
+- In newer Qiskit releases, higher-level `transpile(...)` is often preferred unless you specifically need custom pass-manager control.

@@ -1,0 +1,85 @@
+1. **Root cause**
+
+The bug is in the inverse QFT implementation:
+
+```python
+circuit.cp(-pi / pow(2, j - i), j, i)
+```
+
+`cp` expects **qubit objects or qubit indices from the circuit register**, not plain integer positions `j` and `i` as used here. In this context, the correct operands are `qin[j]` and `qin[i]`.
+
+There is also a conceptual issue: the inverse QFT is typically implemented with the controlled-phase gate applied from the higher-index qubit onto the current qubit, i.e. `cp(..., qin[j], qin[i])`.
+
+---
+
+2. **Reasoning**
+
+Inside the nested loop, `i` and `j` are loop counters, not qubit references. Qiskit gate methods operate on qubit operands, so passing raw integers can produce incorrect behavior or an error depending on the version and circuit object handling.
+
+The intended logic is:
+
+- swap qubits to reverse order,
+- apply Hadamards,
+- apply controlled phase rotations between the correct qubits.
+
+So the controlled-phase gate should be:
+
+```python
+circuit.cp(-pi / pow(2, j - i), qin[j], qin[i])
+```
+
+not:
+
+```python
+circuit.cp(-pi / pow(2, j - i), j, i)
+```
+
+---
+
+3. **Fixed solution**
+
+```python
+from math import pi, pow
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit_aer import AerSimulator
+
+def IQFT(circuit, qin, n):
+    # Reverse qubit order
+    for i in range(n // 2):
+        circuit.swap(qin[i], qin[n - 1 - i])
+
+    # Apply inverse QFT
+    for i in range(n):
+        circuit.h(qin[i])
+        for j in range(i + 1, n):
+            circuit.cp(-pi / pow(2, j - i), qin[j], qin[i])
+
+n = 3
+qin = QuantumRegister(n, name="q")
+cr = ClassicalRegister(n, name="c")
+circuit = QuantumCircuit(qin, cr, name="Inverse_Quantum_Fourier_Transform")
+
+circuit.h(qin)
+circuit.z(qin[2])
+circuit.s(qin[1])
+circuit.z(qin[0])
+circuit.t(qin[0])
+
+IQFT(circuit, qin, n)
+circuit.measure(qin, cr)
+
+backend = AerSimulator()
+result = backend.run(circuit, shots=500).result()
+
+counts = result.get_counts(circuit)
+print(counts)
+```
+
+---
+
+4. **Version-specific notes**
+
+- `cu1` is deprecated in modern Qiskit; `cp` is the correct replacement.
+- In current Qiskit versions, always pass **qubit operands** like `qin[i]`, not bare loop indices.
+- `AerSimulator().run(circuit, shots=...)` is the preferred execution style; `execute(...)` is legacy.
+- `result.get_counts(circuit)` is fine, though `result.get_counts()` also often works for a single circuit.

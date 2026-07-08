@@ -1,0 +1,37 @@
+1. **Root cause**
+
+The code mixes an **Aer simulator backend** with a **measurement-based circuit** but uses a simulator configuration that is not the right fit for the intended output. The main practical issue is that `QasmSimulator(method='statevector')` is not the recommended/portable way to configure Aer in newer versions, and the circuit is also built using the older `QuantumRegister`/`ClassicalRegister` style without any need for it here. The measurement order itself is valid, but the backend invocation is version-sensitive and can fail depending on Qiskit Aer/Qiskit versions.
+
+2. **Reasoning**
+
+- `qc.measure([1, 0, 2], [1, 0, 2])` is syntactically valid and will measure qubits into matching classical bits.
+- The circuit applies `x(0)`, so qubit 0 should be `|1⟩`, and the expected count key should reflect that after measurement.
+- The bigger issue is backend usage:
+  - `QasmSimulator(method='statevector')` is not the most stable API across Aer versions.
+  - In newer Qiskit Aer, simulator options are usually set via `.set_options(method=...)` or passed through `run(...)` depending on version.
+- Since this is a shot-based measurement circuit, a **qasm-style simulator** is appropriate; using a statevector method here is unnecessary and can be confusing.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import AerSimulator
+
+# Build circuit
+qc = QuantumCircuit(3, 3, name="circuit")
+qc.x(0)
+qc.measure([1, 0, 2], [1, 0, 2])
+
+# Use a shot-based simulator backend
+backend = AerSimulator()
+result = backend.run(qc, shots=1).result()
+
+print("counts =", result.get_counts())
+```
+
+4. **Version-specific notes**
+
+- For **Qiskit Aer 0.45+**, `AerSimulator` is the preferred backend interface.
+- Avoid relying on deprecated `execute(...)` patterns for Aer workflows.
+- If you specifically want a statevector simulation, use a statevector simulator method only when you need amplitudes, not counts from measurements.
+- The output count bitstring ordering follows classical-bit endianness conventions in Qiskit, so the printed key may look reversed relative to qubit indices.

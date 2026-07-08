@@ -1,0 +1,30 @@
+1. **Root cause**  
+The issue arises from the way `global_phase` is used in the `QuantumCircuit` constructor. The `global_phase` parameter is not meant to be assigned a `Parameter` type directly. Instead, it should be set as a float or used in a way that does not directly associate it with a `Parameter`. 
+
+2. **Reasoning**  
+In Qiskit, the `global_phase` is a property that defines the overall phase of the quantum circuit but does not participate in the circuit operations. Assigning a `Parameter` directly to `global_phase` results in an invalid operation. The `Operator` function expects a valid quantum circuit, and since the `custom` gate is improperly defined, it leads to an error when trying to create the operator.
+
+3. **Corrected solution**  
+To fix the code, we need to create a valid circuit without using a `Parameter` for `global_phase`. Instead, we can define the phase as a fixed value when we create the operator. Here is the corrected code:
+
+```python
+import math
+from qiskit.circuit import QuantumCircuit
+from qiskit.quantum_info import Operator
+
+# Define the fixed global phase
+global_phase_value = math.pi
+
+# Create a quantum circuit with the fixed global phase
+base = QuantumCircuit(1)
+base.global_phase = global_phase_value  # Set the global phase directly
+
+# Create the operator using the updated circuit
+custom_operator = Operator(base)
+
+# The custom operator is now ready to be used
+print(custom_operator)
+```
+
+4. **Version-specific notes if relevant**  
+This code is compatible with Qiskit versions as of October 2023. Be sure to check if any future versions may change how global phases or parameterized circuits work, as these functionalities can evolve.

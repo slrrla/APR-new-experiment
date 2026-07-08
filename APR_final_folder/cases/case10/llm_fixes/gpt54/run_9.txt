@@ -1,0 +1,63 @@
+1. **Root cause**
+
+`qc.p(0.24, 0)` is not the bug. The likely issue is the import style and version compatibility around `decompose()` output / gate availability across Qiskit versions.
+
+In older Qiskit versions:
+- `QuantumCircuit.p(...)` may not exist.
+- `u1(...)` existed and was later deprecated in favor of `p(...)`.
+
+In newer Qiskit versions:
+- `p(...)` is correct.
+- `u1(...)` is deprecated or removed.
+
+2. **Reasoning**
+
+`p(λ)` is the modern phase gate replacement for `u1(λ)` in Qiskit. So this line:
+
+```python
+qc.p(0.24, 0)
+```
+
+is valid in modern Qiskit.
+
+However:
+- `from qiskit import *` is discouraged and can be fragile.
+- If the environment is using an older Qiskit release, `p` may not be available on `QuantumCircuit`.
+- `decompose()` only expands composite instructions; for a primitive gate like `p`, it may print essentially the same circuit, which is expected and not an error.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+
+qc = QuantumCircuit(1)
+
+# Use the modern phase gate in current Qiskit versions
+qc.p(0.24, 0)
+
+print(qc)
+print(qc.decompose())
+```
+
+If you need compatibility with older Qiskit versions:
+
+```python
+from qiskit import QuantumCircuit
+
+qc = QuantumCircuit(1)
+
+try:
+    qc.p(0.24, 0)   # modern Qiskit
+except AttributeError:
+    qc.u1(0.24, 0)  # older Qiskit fallback
+
+print(qc)
+print(qc.decompose())
+```
+
+4. **Version-specific notes**
+
+- **Qiskit Terra older versions**: `u1(theta, qubit)` exists; `p(theta, qubit)` may not.
+- **Modern Qiskit**: `p(theta, qubit)` replaces `u1(...)`.
+- `decompose()` does **not** guarantee a different-looking circuit for basis gates; seeing no meaningful change is normal.
+- Prefer explicit imports like `from qiskit import QuantumCircuit` instead of `from qiskit import *`.

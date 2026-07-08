@@ -1,0 +1,73 @@
+1. **Root cause**
+
+The code builds a 3-qubit operator `U`, but then tries to append it to a circuit using only **three qubits in total**: `qae[0]`, `reg_b[0]`, `reg_b[1]`. This is logically inconsistent with the intended structure and can also be fragile because `Operator(circ)` is only valid if the circuit’s qubit ordering and target wire list exactly match the operator’s expected dimension and order.
+
+More importantly, the code creates `qc = QuantumCircuit(qae, reg_b)` and then appends `U` to a subset of its qubits, but later converts the whole `qc` to an `Operator`. If the intent is to represent the same 3-qubit unitary, the circuit should be defined explicitly on the same 3 qubits in the same order. The current naming (`qae`, `reg_b`) suggests confusion about which qubits the operator acts on.
+
+2. **Reasoning**
+
+- `circ` is a 3-qubit circuit, so `Operator(circ)` is a `8x8` unitary.
+- `qc.append(U, [qae[0], reg_b[0], reg_b[1]])` is valid only if those three qubits are the exact intended wire order for the operator.
+- But the circuit is constructed from two registers (`qae` and `reg_b`), and only one qubit from `qae` is used. This makes the circuit structure misleading and easy to misapply.
+- Also, `qc.draw('mpl')` will require a matplotlib-capable environment; that is not a bug in the quantum logic, but it can fail in headless environments.
+
+A cleaner fix is to define the circuit directly on three qubits in the intended order, or if the goal is to use two registers, ensure the operator wires correspond exactly to the same qubit ordering used when the operator was created.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister
+from qiskit.quantum_info import Operator
+from math import pi
+import numpy as np
+
+# Build the 3-qubit unitary
+circ = QuantumCircuit(3)
+circ.crz(pi / 2, 2, 0)
+circ.crz(pi / 4, 2, 1)
+U = Operator(circ)
+
+# Apply the same 3-qubit operator on an explicit 3-qubit circuit
+q = QuantumRegister(3, "q")
+qc = QuantumCircuit(q)
+qc.append(U, [q[0], q[1], q[2]])
+
+uni = Operator(qc)
+print(np.round(uni.data, 1))
+
+# Optional visualization
+# qc.draw("mpl")
+```
+
+If you want to keep the two-register layout, use it only if the wire order is intentional and consistent:
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister
+from qiskit.quantum_info import Operator
+from math import pi
+import numpy as np
+
+circ = QuantumCircuit(3)
+circ.crz(pi / 2, 2, 0)
+circ.crz(pi / 4, 2, 1)
+U = Operator(circ)
+
+qae = QuantumRegister(1, "qae")
+reg_b = QuantumRegister(2, "b")
+qc = QuantumCircuit(qae, reg_b)
+
+# Wire order must match the operator's 3-qubit ordering
+qc.append(U, [qae[0], reg_b[0], reg_b[1]])
+
+uni = Operator(qc)
+print(np.round(uni.data, 1))
+
+# qc.draw("mpl")
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, prefer explicit imports like `from qiskit import QuantumCircuit, QuantumRegister` instead of `from qiskit import *`.
+- `Operator(circuit)` works across recent Qiskit releases, but wire ordering matters: the first qubit in the appended list corresponds to the first wire of the operator construction.
+- `qc.draw("mpl")` requires `matplotlib`; if unavailable, use `qc.draw()` or `qc.draw("text")`.
+- If you are on newer Qiskit versions and encounter import issues, `qiskit.quantum_info import Operator` is the correct import path.

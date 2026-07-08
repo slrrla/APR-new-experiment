@@ -1,0 +1,26 @@
+1. **Root cause**  
+The issue arises from the line `qc.h(qr)`, which attempts to apply a Hadamard gate to the entire quantum register `qr`. However, the `h` method expects a single qubit or a list of qubits, not a quantum register. In this context, you need to apply the Hadamard gate to each qubit individually.
+
+2. **Reasoning**  
+In Qiskit, when applying gates to multiple qubits, you cannot pass a QuantumRegister directly to the gate method. Instead, you must specify the individual qubits or use a loop to apply the gate to each qubit in the register. The usage of `measure_all` is correct, but the application of the Hadamard gate needs to be adjusted.
+
+3. **Fixed solution**  
+```python
+from qiskit import *
+qr = QuantumRegister(2, name='qreg')
+cr = ClassicalRegister(2, name='creg')
+qc = QuantumCircuit(qr, cr)
+
+# Apply Hadamard gate to each qubit individually
+qc.h(qr[0])
+qc.h(qr[1])
+
+qc.measure_all()
+
+bkd = Aer.get_backend('qasm_simulator')
+res = execute(qc, backend=bkd).result()
+print(res.get_counts())
+```
+
+4. **Version-specific notes if relevant**  
+This fix is compatible with Qiskit versions up to the latest available (as of October 2023). Ensure that you have the correct version installed to avoid any deprecation issues with the `measure_all` method or any other functions used in the code.

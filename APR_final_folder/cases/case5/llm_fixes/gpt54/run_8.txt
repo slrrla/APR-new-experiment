@@ -1,0 +1,36 @@
+1. **Root cause**
+
+`QuantumCircuit.from_qasm_str` is being used incorrectly as if it mutates an existing circuit instance. In Qiskit, `from_qasm_str` is a constructor-style method that returns a new `QuantumCircuit`. Because its return value is ignored, `qc` remains an empty circuit, so `dumps(qc)` serializes an empty circuit instead of the parsed QASM circuit.
+
+2. **Reasoning**
+
+- `qc = QuantumCircuit()` creates an empty circuit with no registers.
+- `qc.from_qasm_str(qasm)` does **not** populate `qc` in place.
+- The parsed circuit must be captured:
+  ```python
+  qc = QuantumCircuit.from_qasm_str(qasm)
+  ```
+- Then `qiskit.qasm2.dumps(qc)` will correctly emit OpenQASM 2 for that circuit.
+
+3. **Corrected solution**
+```python
+from qiskit import QuantumCircuit
+from qiskit.qasm2 import dumps
+
+qasm = '''OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[1];
+creg c[1];
+measure q -> c;'''
+
+# Correct: capture the returned circuit
+qc = QuantumCircuit.from_qasm_str(qasm)
+
+print(dumps(qc))
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, `qc.qasm()` is deprecated/removed; `qiskit.qasm2.dumps(qc)` is the correct replacement for OpenQASM 2 export.
+- `from qiskit import *` is discouraged; use explicit imports like `from qiskit import QuantumCircuit`.
+- If using older Qiskit releases, `qiskit.qasm2` may not exist yet, and `qc.qasm()` may still be the available API.

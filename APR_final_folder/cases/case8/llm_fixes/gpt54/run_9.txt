@@ -1,0 +1,131 @@
+1. **Root cause**
+
+`Operator(circ)` is created from a **3-qubit** circuit, but it is appended to `qc` using only **3 target qubits in a different register layout than intended**, while `qc` itself has **4 qubits total**. The likely bug is a mismatch between the intended qubit mapping and the actual operator embedding/order in Qiskit.
+
+More concretely:
+- `circ` is defined on qubits `[0,1,2]`.
+- Its controlled-RZ gates use qubit `2` as control and qubits `0,1` as targets.
+- Then `U` is appended to `qc` on `[qae[0], reg_b[0], reg_b[1]]`, which means:
+  - `circ` qubit 0 → `qae[0]`
+  - `circ` qubit 1 → `reg_b[0]`
+  - `circ` qubit 2 → `reg_b[1]`
+
+So the control is actually `reg_b[1]`, not a `qae` qubit. If the intent was to have a phase-estimation/control register qubit control rotations on `b`, the qubit ordering is wrong.
+
+---
+
+2. **Reasoning**
+
+In Qiskit, when you do:
+
+```python
+qc.append(U, [a, b, c])
+```
+
+the operator’s internal qubits map positionally:
+- operator qubit 0 → `a`
+- operator qubit 1 → `b`
+- operator qubit 2 → `c`
+
+Your original subcircuit is:
+
+```python
+circ.crz(pi/2, 2, 0)
+circ.crz(pi/4, 2, 1)
+```
+
+That means qubit 2 is the control. After appending with:
+
+```python
+[qae[0], reg_b[0], reg_b[1]]
+```
+
+the control becomes `reg_b[1]`, because `circ` qubit 2 maps to the third qubit in that list.
+
+This is usually not what is intended when using a register named `qae` as the control/estimation register.
+
+Also, `Operator(qc)` on a 4-qubit circuit is valid, but the resulting matrix may look wrong if the qubit placement is not what you meant. The code is syntactically legal; the bug is semantic: **incorrect qubit mapping/order**.
+
+---
+
+3. **Corrected solution**
+
+```python
+from math import pi
+import numpy as np
+from qiskit import QuantumCircuit, QuantumRegister
+from qiskit.quantum_info import Operator
+
+# Define the 3-qubit unitary with the intended logical layout:
+# qubit 0 = control, qubit 1 = target b[0], qubit 2 = target b[1]
+circ = QuantumCircuit(3)
+circ.crz(pi / 2, 0, 1)
+circ.crz(pi / 4, 0, 2)
+U = Operator(circ)
+
+# Main circuit: 2 qae qubits + 2 b qubits
+qae = QuantumRegister(2, 'qae')
+reg_b = QuantumRegister(2, 'b')
+qc = QuantumCircuit(qae, reg_b)
+
+# Apply the 3-qubit operator to the intended qubits:
+# control = qae[0], targets = b[0], b[1]
+qc.append(U, [qae[0], reg_b[0], reg_b[1]])
+
+# Get the full 4-qubit operator
+uni = Operator(qc)
+print(np.round(uni.data, 3))
+
+# Optional drawing
+print(qc.draw())
+```
+
+If instead you want to keep the original `circ` definition unchanged, then fix the append order to preserve the original control-on-qubit-2 meaning:
+
+```python
+from math import pi
+import numpy as np
+from qiskit import QuantumCircuit, QuantumRegister
+from qiskit.quantum_info import Operator
+
+# Original subcircuit: qubit 2 controls qubits 0 and 1
+circ = QuantumCircuit(3)
+circ.crz(pi / 2, 2, 0)
+circ.crz(pi / 4, 2, 1)
+U = Operator(circ)
+
+qae = QuantumRegister(2, 'qae')
+reg_b = QuantumRegister(2, 'b')
+qc = QuantumCircuit(qae, reg_b)
+
+# Map circ qubits [0,1,2] -> [b[0], b[1], qae[0]]
+# so the control remains qae[0]
+qc.append(U, [reg_b[0], reg_b[1], qae[0]])
+
+uni = Operator(qc)
+print(np.round(uni.data, 3))
+
+print(qc.draw())
+```
+
+---
+
+4. **Version-specific notes**
+
+- In modern Qiskit, prefer:
+  ```python
+  from qiskit.quantum_info import Operator
+  ```
+  instead of:
+  ```python
+  from qiskit.quantum_info.operators import Operator
+  ```
+  though the older import may still work in some versions.
+
+- `qc.draw('mpl')` requires Matplotlib and appropriate notebook/display support. If plotting fails, use:
+  ```python
+  print(qc.draw())
+  ```
+  for text output.
+
+- `from qiskit import *` is discouraged in newer Qiskit versions. Explicit imports are more robust and clearer.

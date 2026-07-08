@@ -1,0 +1,112 @@
+1. **Root cause**
+
+`U` is a **3-qubit operator**, but it is appended to the circuit using only **3 specific qubits in a different register layout than intended**, causing a qubit-ordering mismatch. The main bug is not syntax, but **incorrect interpretation of qubit ordering when converting a circuit to an `Operator` and then appending it to another circuit**.
+
+2. **Reasoning**
+
+In Qiskit:
+
+- `Operator(circ)` stores the unitary using Qiskit’s qubit ordering conventions.
+- Your original circuit `circ` is built on qubits:
+  - `circ[0]`
+  - `circ[1]`
+  - `circ[2]`
+- The gates are:
+  - `crz(pi/2, 2, 0)` → control qubit 2, target qubit 0
+  - `crz(pi/4, 2, 1)` → control qubit 2, target qubit 1
+
+So qubit 2 is the control for both controlled-RZ gates.
+
+Then you do:
+
+```python
+qc.append(U,[qae[0],reg_b[0],reg_b[1]])
+```
+
+This maps:
+- `circ[0] -> qae[0]`
+- `circ[1] -> reg_b[0]`
+- `circ[2] -> reg_b[1]`
+
+That means the control qubit from the original circuit (`circ[2]`) becomes `reg_b[1]`, not `qae[0]`. If your intent was for `qae[0]` to be the control, this is wrong.
+
+So the code is buggy because the embedded operator acts on the wrong logical qubits due to **positional qubit mapping**.
+
+3. **Corrected solution**
+
+```python
+from math import pi
+import numpy as np
+from qiskit import QuantumCircuit, QuantumRegister
+from qiskit.quantum_info import Operator
+
+# Build the intended 3-qubit unitary:
+# Let qubit 0 be the control, and qubits 1 and 2 be the targets.
+base = QuantumCircuit(3)
+base.crz(pi / 2, 0, 1)
+base.crz(pi / 4, 0, 2)
+U = Operator(base)
+
+# Create the larger circuit
+qae = QuantumRegister(2, 'qae')
+reg_b = QuantumRegister(2, 'b')
+qc = QuantumCircuit(qae, reg_b)
+
+# Append the 3-qubit operator with the intended mapping:
+# base qubit 0 -> qae[0]   (control)
+# base qubit 1 -> reg_b[0]
+# base qubit 2 -> reg_b[1]
+qc.append(U, [qae[0], reg_b[0], reg_b[1]])
+
+# Inspect the full 4-qubit unitary
+uni = Operator(qc)
+print(np.round(uni.data, 3))
+
+# Optional: draw the circuit
+print(qc.draw())
+```
+
+If instead your original `circ` definition is the one you want to preserve exactly, then you must map qubits consistently with that ordering. In that case:
+
+```python
+from math import pi
+import numpy as np
+from qiskit import QuantumCircuit, QuantumRegister
+from qiskit.quantum_info import Operator
+
+# Original circuit preserved exactly
+circ = QuantumCircuit(3)
+circ.crz(pi / 2, 2, 0)
+circ.crz(pi / 4, 2, 1)
+U = Operator(circ)
+
+qae = QuantumRegister(2, 'qae')
+reg_b = QuantumRegister(2, 'b')
+qc = QuantumCircuit(qae, reg_b)
+
+# Correct mapping if you want qae[0] to play the role of original qubit 2 (the control):
+# original qubit 0 -> reg_b[0]
+# original qubit 1 -> reg_b[1]
+# original qubit 2 -> qae[0]
+qc.append(U, [reg_b[0], reg_b[1], qae[0]])
+
+uni = Operator(qc)
+print(np.round(uni.data, 3))
+print(qc.draw())
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit, prefer:
+  ```python
+  from qiskit.quantum_info import Operator
+  ```
+  instead of:
+  ```python
+  from qiskit.quantum_info.operators import Operator
+  ```
+- `qc.draw('mpl')` requires Matplotlib and a display-capable environment. If running headless, use:
+  ```python
+  print(qc.draw())
+  ```
+- `from qiskit import *` is discouraged. Explicit imports are more robust across versions.

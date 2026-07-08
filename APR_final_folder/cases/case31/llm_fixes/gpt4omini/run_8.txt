@@ -1,0 +1,52 @@
+1. **Root cause**  
+The root cause of the issue is that the code attempts to measure qubit 2, which has not been manipulated or initialized. In Qiskit, if a qubit is measured without being initialized, it can lead to unexpected results since its state may default to |0⟩.
+
+2. **Reasoning**  
+In a quantum circuit, each qubit should be initialized or manipulated to a specific state before measurement to ensure that the measurement reflects meaningful results. If qubit 2 remains in its default state and is measured, it contributes to the measurement outcomes but does not provide any useful information about the operations performed on the other qubits.
+
+3. **Fixed solution**  
+To resolve the issue, we can either initialize qubit 2 with an operation (e.g., applying an X gate) or remove it from the measurement if it is not needed. Below is the corrected solution where we initialize qubit 2 with an X gate:
+
+```python
+from qiskit import (
+    QuantumCircuit,
+    execute,
+    Aer
+)
+from qiskit.visualization import plot_histogram
+
+# Use Aer's qasm_simulator
+simulator = Aer.get_backend('qasm_simulator')
+
+# Create a Quantum Circuit acting on the q register
+circuit = QuantumCircuit(3, 3)
+
+# Add a X gate on qubit 0
+circuit.x(0)
+
+# Add a CX (CNOT) gate on control qubit 0 and target qubit 1
+circuit.cx(0, 1)
+
+# Optionally initialize qubit 2, for example using an X gate
+circuit.x(2)  # Initialize qubit 2 to |1⟩ state
+
+circuit.barrier()
+# Map the quantum measurement to the classical bits
+circuit.measure([0, 1, 2], [0, 1, 2])
+
+# Execute the circuit on the qasm simulator
+job = execute(circuit, simulator, shots=1000)
+
+# Grab results from the job
+result = job.result()
+
+# Returns counts
+counts = result.get_counts(circuit)
+print("\nTotal count:", counts)
+
+# Draw the circuit
+circuit.draw()
+```
+
+4. **Version-specific notes if relevant**  
+This solution is compatible with Qiskit versions up to 0.31.0. Ensure to install the latest version of Qiskit to take advantage of any new features or bug fixes. If using older versions, check the compatibility of the `execute` function and the simulation backend.

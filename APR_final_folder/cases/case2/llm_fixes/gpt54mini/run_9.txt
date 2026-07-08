@@ -1,0 +1,28 @@
+1. **Root cause**  
+The `ad_hoc_data` function from `qiskit_machine_learning.datasets` may not have the `plot_data` parameter in the current version of Qiskit. This could lead to a `TypeError` indicating that an unexpected keyword argument was provided. 
+
+2. **Reasoning**  
+In the recent updates of Qiskit, the `ad_hoc_data` function's parameters may have changed, and the `plot_data` option might have been removed or replaced. This mistake can occur if the documentation or the function signature was not checked against the version being used.
+
+3. **Corrected solution**  
+Here is the fixed version of the code, removing the `plot_data` argument:
+
+```python
+from qiskit_machine_learning.datasets import ad_hoc_data
+
+feature_dim = 2
+training_dataset_size = 20
+testing_dataset_size = 10
+random_seed = 10598
+shots = 10000
+
+sample_Total, training_input, test_input, class_labels = ad_hoc_data(
+    training_size=training_dataset_size,
+    test_size=testing_dataset_size,
+    gap=0.3,
+    n=feature_dim
+)
+```
+
+4. **Version-specific notes**  
+Ensure you are using a compatible version of Qiskit Machine Learning. You can check the current version using `qiskit.__version__` and refer to the official Qiskit documentation for the version you are using to ensure the parameters match. If you need to visualize the data, consider using a separate plotting library after retrieving the data.

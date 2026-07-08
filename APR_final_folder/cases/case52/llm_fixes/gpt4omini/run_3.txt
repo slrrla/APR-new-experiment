@@ -1,0 +1,32 @@
+1. **Root cause**  
+The issue arises from the use of the `tensor` method on the `QuantumCircuit` object. When the `tensor` method is applied in an in-place manner, it incorrectly duplicates the ancilla qubits from the original circuit into the new circuit, leading to an unexpected increase in the number of ancilla qubits.
+
+2. **Reasoning**  
+The `tensor` method is designed to combine two quantum circuits into a larger one, but it inadvertently creates new ancilla qubits instead of reusing the existing ones. This behavior can lead to confusion in the circuit's structure, as it results in multiple identical ancilla qubits being created, which is not the intended functionality.
+
+3. **Corrected solution**  
+To resolve the issue, we should create the `QuantumCircuit` with the correct number of qubits and use a different approach to add the `bell` circuit without duplicating the ancilla qubits. Here is the corrected code:
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, AncillaRegister
+
+# Create the Bell state circuit
+bell = QuantumCircuit(2)
+bell.h(0)
+bell.cx(0, 1)
+
+# Create a main circuit with ancilla qubits
+qr = QuantumRegister(2)
+cr = ClassicalRegister(2)
+ar = AncillaRegister(2)
+c = QuantumCircuit(qr, cr, ar)
+
+# Append the Bell circuit to the main circuit without duplicating ancillas
+c.append(bell, [qr[0], qr[1]])
+
+# Check ancillas
+print(c.ancillas)  # Output should show only the original ancilla qubits
+```
+
+4. **Version-specific notes if relevant**  
+This issue was noted in Qiskit Terra version 0.19.1, and the behavior of the `tensor` method could have changed in later versions. Always refer to the latest Qiskit documentation for updates on circuit methods and their behavior in newer releases. In this solution, using `append` avoids the pitfalls of `tensor` in this context.

@@ -1,0 +1,51 @@
+1. **Root cause**
+
+The code mixes outdated Qiskit APIs with incorrect usage patterns:
+
+- `Aer` is not imported from `qiskit` in modern Qiskit installs; it typically comes from `qiskit_aer`.
+- `compile` is not a valid public import here and is obsolete for this workflow.
+- `QuantumCircuit.from_qasm_str(...)` is being used like an instance method, but it is a class method / constructor-style parser.
+- `qc.qasm()` is not available in newer Qiskit versions.
+
+2. **Reasoning**
+
+- `qc = QuantumCircuit()` creates an empty circuit. Calling `qc.from_qasm_str(qasm)` does not populate that existing object as intended.
+- The correct pattern is:
+  ```python
+  qc = QuantumCircuit.from_qasm_str(qasm)
+  ```
+- If the goal is only to parse and print the circuit, `Aer`, `compile`, and `execute` are unnecessary.
+- In newer Qiskit versions, exporting OpenQASM 2 is done with `qiskit.qasm2.dumps(qc)` rather than `qc.qasm()`.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit import qasm2
+
+qasm = """OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[1];
+creg c[1];
+measure q -> c;"""
+
+# Parse QASM into a QuantumCircuit
+qc = QuantumCircuit.from_qasm_str(qasm)
+
+# Print the circuit as OpenQASM 2
+print(qasm2.dumps(qc))
+```
+
+4. **Version-specific notes**
+
+- **Modern Qiskit**:
+  - Use `QuantumCircuit.from_qasm_str(...)` to parse QASM.
+  - Use `from qiskit import qasm2` and `qasm2.dumps(qc)` to export QASM.
+  - If simulation is needed, Aer is usually imported via:
+    ```python
+    from qiskit_aer import Aer
+    ```
+- **Older Qiskit versions**:
+  - `qc.qasm()` may still exist.
+  - `Aer` may have been importable from `qiskit`, depending on the installed package layout.
+- `compile` is deprecated/obsolete in this context; use `transpile` and backend `run()` if execution is needed.

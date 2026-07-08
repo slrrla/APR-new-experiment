@@ -1,0 +1,39 @@
+1. **Root cause**
+
+`Qc.draw(output='mpl')` requires Matplotlib support. In many environments, this fails because the optional visualization dependency is not installed or because the environment cannot render graphical output. Also, `print()` on the Matplotlib drawer output is not the right way to display the figure.
+
+2. **Reasoning**
+
+- `QuantumCircuit.draw()` supports multiple output modes such as `'text'`, `'mpl'`, and others depending on the Qiskit version.
+- `'mpl'` returns a Matplotlib figure object, not a plain string.
+- Using `print(Qc.draw(output='mpl'))` will typically print a figure object representation rather than a useful circuit diagram.
+- If the goal is simply to show the initial circuit in a robust way, `'text'` is the safest option because it does not depend on extra packages or notebook rendering.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+
+qr = QuantumRegister(2, "q")
+cr = ClassicalRegister(2, "c")
+
+qc = QuantumCircuit(qr, cr)
+
+print("This is the initial state")
+print(qc.draw(output="text"))
+print("")
+```
+
+4. **Version-specific notes**
+
+- In most Qiskit versions, `draw(output="text")` works without extra dependencies.
+- If you specifically want graphical output with `output="mpl"`, ensure Matplotlib is installed:
+  ```bash
+  pip install matplotlib
+  ```
+- In Jupyter environments, graphical rendering is typically done by returning the figure object directly or calling:
+  ```python
+  fig = qc.draw(output="mpl")
+  fig.show()
+  ```
+  rather than wrapping it in `print()`.

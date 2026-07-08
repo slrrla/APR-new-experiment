@@ -1,0 +1,65 @@
+1. **Root cause**
+
+The code uses **obsolete Qiskit APIs**:
+
+- `qiskit.wrapper`, `available_backends`, `get_backend`, and `execute` from `qiskit.wrapper` are from very old Qiskit versions and no longer exist in modern Qiskit.
+- `local_qasm_simulator_cpp` is also an old backend name and is not available in current Aer/IBM Runtime-based setups.
+- The noise configuration format (`config={"noise_params": ...}`) is deprecated; modern Qiskit Aer uses a `NoiseModel`.
+
+2. **Reasoning**
+
+The circuit itself is fine: it prepares a Bell state and measures it. The failure comes from the execution layer:
+
+- Modern Qiskit separates circuit construction (`qiskit`) from simulation (`qiskit_aer`).
+- Backend selection is done through `AerSimulator` or `Aer.get_backend(...)`, not `qiskit.wrapper`.
+- Noise must be expressed via `NoiseModel`, `depolarizing_error`, `pauli_error`, or custom quantum errors, then passed to the simulator.
+- The old `config` argument for noise is not recognized in current APIs.
+
+So the fix is to:
+- import `execute`/simulator from `qiskit_aer`,
+- build a `NoiseModel`,
+- run the circuit on `AerSimulator`.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, transpile
+from qiskit_aer import AerSimulator
+from qiskit_aer.noise import NoiseModel, depolarizing_error
+
+# Build Bell-state circuit
+q = QuantumRegister(2, name='q')
+c = ClassicalRegister(2, name='c')
+qc = QuantumCircuit(q, c)
+
+qc.h(q[0])
+qc.h(q[1])
+qc.cx(q[0], q[1])
+qc.measure(q, c)
+
+# Create a simple noise model
+noise_model = NoiseModel()
+
+# Example: add depolarizing noise to single-qubit and two-qubit gates
+# Adjust probabilities as needed
+u1_error = depolarizing_error(0.001, 1)
+cx_error = depolarizing_error(0.01, 2)
+
+noise_model.add_all_qubit_quantum_error(u1_error, ['h'])
+noise_model.add_all_qubit_quantum_error(cx_error, ['cx'])
+
+# Use Aer simulator
+simulator = AerSimulator(noise_model=noise_model)
+
+# Transpile for the simulator and run
+tqc = transpile(qc, simulator)
+result = simulator.run(tqc, shots=1024).result()
+
+print(result.get_counts())
+```
+
+4. **Version-specific notes if relevant**
+
+- This fix targets **modern Qiskit (Terra + Aer)**.
+- If you are using very old Qiskit releases, the original code may have worked with legacy APIs, but those APIs are deprecated and should not be used in new code.
+- If you need a custom unitary error equivalent to the old `U_error`, you should construct a `QuantumError` or `Kraus` channel in `qiskit_aer.noise` rather than using `noise_params`.

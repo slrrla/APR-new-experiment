@@ -1,0 +1,72 @@
+1. **Root cause**
+
+- `initialize(0, 0)` is invalid usage of `QuantumCircuit.initialize`.
+- The code tries to prepare qubit 1 in `|1⟩` but instead initializes both qubits with `0`.
+- `initialize` is not the right tool for simply setting computational basis states here.
+- `Aer`, `assemble`, and backend access are version-sensitive; in modern Qiskit, this often fails unless imported from `qiskit_aer`, and `assemble` may be unnecessary.
+
+2. **Reasoning**
+
+- `initialize` expects a **statevector / amplitude list / Statevector-like object**, not an integer label like `0`.
+  - For a single qubit, valid examples are:
+    - `qc.initialize([1, 0], 0)` for `|0⟩`
+    - `qc.initialize([0, 1], 0)` for `|1⟩`
+- Since qubits start in `|0⟩` by default, to create `|01⟩` on qubits `(q0, q1)` you only need:
+  - leave qubit 0 unchanged
+  - apply `x(1)` to set qubit 1 to `|1⟩`
+- Also, `initialize` inserts a state-preparation instruction that is generally not unitary in the same clean sense as gate-only circuits. If you want the circuit unitary, it is better to use only unitary gates like `x`, `h`, `cx`.
+- For simulation:
+  - In many Qiskit versions, `Aer` is imported from `qiskit_aer`
+  - `transpile(..., backend)` plus `backend.run(...)` is the more robust pattern than `assemble(...)`
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit.visualization import array_to_latex
+from qiskit_aer import Aer
+
+# Create a 2-qubit circuit
+qc = QuantumCircuit(2)
+
+# Initial state:
+# qubits start in |00> by default
+# Set second qubit to |1>, so the state becomes |01>
+qc.x(1)
+
+# Apply Hadamard to both qubits
+qc.h(0)
+qc.h(1)
+
+# Apply CNOT: control = qubit 0, target = qubit 1
+qc.cx(0, 1)
+
+# Apply Hadamard to both qubits
+qc.h(0)
+qc.h(1)
+
+# Simulate the unitary
+backend = Aer.get_backend("unitary_simulator")
+tqc = transpile(qc, backend)
+result = backend.run(tqc).result()
+unitary = result.get_unitary()
+
+array_to_latex(unitary, pretext="\\text{Circuit = }\n")
+```
+
+4. **Version-specific notes**
+
+- **Modern Qiskit**:
+  - Use `from qiskit_aer import Aer`
+  - Prefer `transpile` + `backend.run(...)`
+- **Older Qiskit examples** may show:
+  - `from qiskit import Aer, assemble`
+  - `qobj = assemble(qc)`
+  - `backend.run(qobj)`
+  These patterns may not work in newer environments.
+- If you truly want to use `initialize`, the correct form would be amplitude vectors, e.g.:
+  ```python
+  qc.initialize([1, 0], 0)  # |0>
+  qc.initialize([0, 1], 1)  # |1>
+  ```
+  But for this case, `x(1)` is simpler and better because it preserves a purely unitary circuit.

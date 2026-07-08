@@ -1,0 +1,75 @@
+1. Root cause
+
+The circuit logic is fine; the main bug is backend/API mismatch around Aer usage and result handling across Qiskit versions. The code mixes:
+
+- `qiskit_aer.Aer`
+- `qiskit_aer.AerSimulator`
+- legacy `qasm_simulator`
+- transpile/run patterns from newer APIs
+
+This often breaks depending on installed Qiskit/Aer versions. A second practical issue is that `qc.draw(output='mpl', ...)` requires optional matplotlib support and can fail in environments without it.
+
+2. Reasoning
+
+- `Aer.get_backend('qasm_simulator')` is legacy-style usage and may be unavailable or inconsistent depending on Aer version.
+- `AerSimulator` is the modern simulator backend and works cleanly with `transpile(...); backend.run(...)`.
+- Since all 36 qubits are measured, `get_counts()` should be called without needing to force the circuit argument.
+- The controlled-X construction is valid:
+  - qubits 8–11 are placed in superposition
+  - a 4-controlled X flips qubit 4 only when controls are `1111`
+- Measuring all qubits produces bitstrings of length 36. The output will contain 16 bitstrings, with qubit 4 set to `1` only in the branch where qubits 8–11 are all `1`.
+
+3. Corrected solution
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, transpile
+from qiskit.circuit.library import XGate
+from qiskit_aer import AerSimulator
+
+# Create registers and circuit
+qr = QuantumRegister(36, "qr")
+cr = ClassicalRegister(36, "cr")
+qc = QuantumCircuit(qr, cr)
+
+# Put qubits 8, 9, 10, 11 into superposition
+for i in range(8, 12):
+    qc.h(qr[i])
+
+# 4-controlled X on target qubit 4
+mcx_gate = XGate().control(num_ctrl_qubits=4, ctrl_state='1111')
+qc.append(mcx_gate, [qr[8], qr[9], qr[10], qr[11], qr[4]])
+
+qc.barrier()
+
+# Measure all qubits
+qc.measure(qr, cr)
+
+# Optional drawing; comment out if matplotlib is not installed
+# qc.draw(output='mpl', filename='out.png')
+
+# Use modern Aer simulator API
+backend = AerSimulator()
+compiled = transpile(qc, backend)
+job = backend.run(compiled, shots=1024)
+result = job.result()
+
+counts = result.get_counts()
+res = list(counts.keys())
+
+print(res)
+print(counts)
+```
+
+4. Version-specific notes if relevant
+
+- Modern Qiskit/Aer:
+  - Prefer `from qiskit_aer import AerSimulator`
+  - Use `backend = AerSimulator()`
+  - Then `transpile(circuit, backend)` and `backend.run(...)`
+- Older code often used:
+  - `from qiskit import Aer, execute`
+  - `backend = Aer.get_backend('qasm_simulator')`
+  - `execute(qc, backend, shots=...)`
+- `qc.draw(output='mpl', ...)` requires matplotlib and Qiskit visualization extras. If unavailable, use:
+  - `print(qc.draw())`
+  - or remove drawing entirely.

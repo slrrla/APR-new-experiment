@@ -1,0 +1,56 @@
+1. **Root cause**
+
+The parameter is bound on the wrong circuit object.
+
+`transpile(c1, backend)` returns a transpiled circuit `c`, but the code binds parameters on `c1` indirectly using `c.bind_parameters(...)` incorrectly assigned to `circuits` while the parameter lookup is also fragile via `c.parameters[0]`. In addition, `bind_parameters` is version-dependent; in newer Qiskit versions the preferred method is `assign_parameters`.
+
+2. **Reasoning**
+
+- `circ.crx(beta, 2, 0)` creates a parameterized controlled-RX gate.
+- `c1 = circ.control(1)` creates a controlled version of the whole circuit, which remains parameterized.
+- After transpilation, the transpiled circuit `c` still contains the parameter.
+- The code should bind the original `Parameter` object `beta`, not index into `c.parameters`, which is not ordered and may not be subscriptable as expected.
+- For simulator execution, the circuit must be fully bound before `backend.run(...)`.
+- Using `measure_all()` after creating the controlled circuit is fine; it adds a classical register automatically.
+
+3. **Corrected solution**
+```python
+from qiskit.circuit import Parameter, QuantumCircuit
+from qiskit_aer import Aer
+from qiskit import transpile
+
+beta = Parameter('θ')
+
+# Base circuit
+circ = QuantumCircuit(3)
+circ.crx(beta, 2, 0)
+
+# Add one control qubit to the whole circuit
+c1 = circ.control(1)
+
+# Add measurements
+c1.measure_all()
+
+# Backend
+backend = Aer.get_backend("aer_simulator")
+
+# Transpile first
+tcirc = transpile(c1, backend)
+
+# Bind parameter on the transpiled circuit
+bound_circ = tcirc.assign_parameters({beta: 2.0})
+
+# Run
+job = backend.run(bound_circ, shots=1024)
+counts = job.result().get_counts()
+
+print(counts)
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, use:
+  - `from qiskit_aer import Aer`
+  - `assign_parameters(...)` instead of `bind_parameters(...)`
+- In older versions, `from qiskit import Aer` may still work.
+- Avoid `c.parameters[0]`; `parameters` is a set-like collection and should not be relied on for positional access. Bind using the original `Parameter` object directly.

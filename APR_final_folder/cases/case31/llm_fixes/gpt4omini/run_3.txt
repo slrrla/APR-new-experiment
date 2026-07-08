@@ -1,0 +1,52 @@
+1. **Root cause**  
+The root cause of the issue is that the quantum circuit attempts to measure all three qubits (0, 1, and 2) without having prepared the state of qubit 2. Since qubit 2 is not manipulated before measurement, it will always yield a result of 0.
+
+2. **Reasoning**  
+In quantum circuits, each qubit must be properly initialized and manipulated before measurement. In this case, qubit 2 is left in its initial state (|0⟩) and is measured without any prior operation, which leads to potentially misleading results. To rectify this, we can either initialize qubit 2 or remove it from the measurement if it is not intended to be used.
+
+3. **Fixed solution**  
+Here’s the corrected code, where we initialize qubit 2 with an X gate to prepare it for measurement:
+
+```python
+from qiskit import (
+    QuantumCircuit,
+    execute,
+    Aer
+)
+from qiskit.visualization import plot_histogram
+
+# Use Aer's qasm_simulator
+simulator = Aer.get_backend('qasm_simulator')
+
+# Create a Quantum Circuit acting on the q register
+circuit = QuantumCircuit(3, 3)
+
+# Add a X gate on qubit 0
+circuit.x(0)
+
+# Add a CX (CNOT) gate on control qubit 0 and target qubit 1
+circuit.cx(0, 1)
+
+# Initialize qubit 2 by applying an X gate
+circuit.x(2)
+
+circuit.barrier()
+# Map the quantum measurement to the classical bits
+circuit.measure([0, 1, 2], [0, 1, 2])
+
+# Execute the circuit on the qasm simulator
+job = execute(circuit, simulator, shots=1000)
+
+# Grab results from the job
+result = job.result()
+
+# Returns counts
+counts = result.get_counts(circuit)
+print("\nTotal count:", counts)
+
+# Draw the circuit
+circuit.draw()
+```
+
+4. **Version-specific notes**  
+This code is compatible with Qiskit versions up to the latest as of October 2023. Ensure that the Qiskit library is properly installed and updated to avoid any deprecated warnings or changes in APIs.

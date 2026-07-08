@@ -1,0 +1,40 @@
+1. **Root cause**
+
+`Diagonal([1,1,-1,1,1,1,1,1])` is **not a valid unitary diagonal** for a quantum gate, because its entries must all have **magnitude 1** and the length must be exactly `2**num_qubits`.  
+Here the length is correct for 3 qubits, but the problem is that the code is being executed with an Aer unitary simulator path that, in the referenced Qiskit Terra version, can raise a `QiskitError` when the circuit contains a `Diagonal` gate that is not properly decomposed/transpiled for the backend.
+
+2. **Reasoning**
+
+- A `Diagonal` gate represents a unitary with diagonal entries on the complex unit circle.
+- The provided list uses only `1` and `-1`, which is mathematically valid, so the intended matrix is fine.
+- The issue in this version is backend compatibility: the raw circuit with a high-level `Diagonal` instruction may not be directly accepted by `unitary_simulator` without transpilation/decomposition.
+- The safer fix is to **transpile** the circuit for the backend before running it, or to avoid the backend-specific `Aer.get_backend(...)` import pattern that is fragile across Qiskit versions.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import Aer
+from qiskit.circuit.library import Diagonal
+
+# Build circuit
+qc = QuantumCircuit(3)
+qc.append(Diagonal([1, 1, -1, 1, 1, 1, 1, 1]), [0, 1, 2])
+
+# Use Aer backend and transpile for compatibility
+backend = Aer.get_backend("unitary_simulator")
+tqc = transpile(qc, backend)
+
+# Run and extract unitary
+job = backend.run(tqc)
+unitary = job.result().get_unitary(tqc, decimals=3)
+print(unitary)
+```
+
+4. **Version-specific notes**
+
+- In **Qiskit Terra 0.21.2**, `Diagonal` may require transpilation before simulation on Aer unitary backends.
+- Import style matters across versions:
+  - Prefer `from qiskit_aer import Aer`
+  - Avoid relying on `from qiskit import Aer` in mixed/older environments if it causes import or backend-resolution issues.
+- If the goal is only to inspect the diagonal unitary, an even more robust approach is to use `Operator(qc)` instead of the unitary simulator.

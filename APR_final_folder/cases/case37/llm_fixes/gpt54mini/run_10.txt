@@ -1,0 +1,72 @@
+1. **Root cause**
+
+The code uses several **deprecated/removed Qiskit APIs** and also has a **job-handling bug**:
+
+- `compile` is obsolete; modern Qiskit uses `transpile`.
+- `Aer` import location depends on the installed Qiskit version.
+- `JOB_FINAL_STATES` from `qiskit.backends.jobstatus` is old API.
+- The loop removes items from `job_list` while iterating over it, which can skip jobs or behave unpredictably.
+- `job.result().get_counts()` is called without referencing a specific circuit when needed, though here each job has one circuit so it usually works.
+
+2. **Reasoning**
+
+In current Qiskit versions, circuits should be **transpiled** for the backend before execution. The `compile()` function was removed from the public API long ago. Likewise, job status handling should use the `JobStatus` enum from `qiskit.providers.jobstatus` or, better yet, avoid manual polling unless necessary.
+
+Also, mutating a list while iterating over it is unsafe:
+
+```python
+for job in job_list:
+    if ...:
+        job_list.remove(job)
+```
+
+This can cause elements to be skipped because the iterator and list indices become inconsistent.
+
+Since each circuit is independent, the cleanest fix is to **submit all jobs, then wait for them**, or simply execute/transpile in one shot and retrieve results.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit.circuit import QuantumRegister, ClassicalRegister
+from qiskit_aer import AerSimulator
+
+n_qubits = 5
+qc_list = []
+
+for i in range(n_qubits):
+    qr = QuantumRegister(n_qubits, "q")
+    cr = ClassicalRegister(n_qubits, "c")
+    qc = QuantumCircuit(qr, cr)
+    qc.x(qr[i])
+    qc.measure(qr, cr)
+    qc_list.append(qc)
+
+backend = AerSimulator()
+
+# Transpile all circuits for the simulator
+tqc_list = transpile(qc_list, backend)
+
+# Run all circuits in one job
+job = backend.run(tqc_list)
+result = job.result()
+
+for i, qc in enumerate(tqc_list):
+    print(f"Circuit {i}: {result.get_counts(qc)}")
+```
+
+4. **Version-specific notes**
+
+- **Qiskit 0.20 and earlier**: `compile()` and `Aer.get_backend('qasm_simulator')` may still work in some environments, but they are deprecated.
+- **Qiskit 0.25+ / modern Qiskit**: use `transpile()` and `AerSimulator` from `qiskit_aer`.
+- If you must poll job status, use:
+  ```python
+  from qiskit.providers.jobstatus import JobStatus
+  ```
+  but for this example, polling is unnecessary.
+- If your environment is older and does not have `qiskit_aer`, you may need:
+  ```python
+  from qiskit import Aer
+  backend = Aer.get_backend("qasm_simulator")
+  ```
+  but the rest should still use `transpile()` instead of `compile()`.

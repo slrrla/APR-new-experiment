@@ -1,0 +1,40 @@
+1. **Root cause**: The problem lies in the usage of the `cu1` gate, which has been deprecated in Qiskit. Instead, the `cu1` gate should be replaced with the `cr` (controlled rotation) gate. Additionally, the `h(qin)` line should be corrected to apply the Hadamard gate to each qubit individually instead of applying it to the quantum register directly.
+
+2. **Reasoning**: The `cu1` gate is outdated, and using it in the code will lead to compatibility issues in recent versions of Qiskit. The correct method to represent a controlled rotation is to use `cr`, which allows specifying the angle directly. Furthermore, when applying the Hadamard gate to all qubits in a register, it should be done in a loop to ensure clarity and correctness.
+
+3. **Corrected solution**:
+```python
+from math import pi, pow
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, BasicAer, execute
+
+def IQFT(circuit, qin, n):
+    for i in range(int(n/2)):
+        circuit.swap(qin[i], qin[n - 1 - i])
+    for i in range(n):
+        circuit.h(qin[i])
+        for j in range(i + 1, n):
+            circuit.cr(-pi / pow(2, j - i), qin[i], qin[j])
+
+n = 3
+qin = QuantumRegister(n)
+cr = ClassicalRegister(n)
+circuit = QuantumCircuit(qin, cr, name="Inverse_Quantum_Fourier_Transform")
+
+circuit.h(qin[0]) # Apply H to each qubit separately
+circuit.h(qin[1])
+circuit.h(qin[2])
+circuit.z(qin[2])
+circuit.s(qin[1])
+circuit.z(qin[0])
+circuit.t(qin[0])
+
+IQFT(circuit, qin, n)
+circuit.measure(qin, cr)
+
+backend = BasicAer.get_backend("qasm_simulator")
+result = execute(circuit, backend, shots=500).result()
+counts = result.get_counts(circuit)
+print(counts)
+```
+
+4. **Version-specific notes**: This code is compatible with Qiskit versions that support the `cr` gate. Users should ensure they are using an updated version of Qiskit (0.24.0 or later) as older versions may still have the `cu1` gate available but will not support newer functionalities and optimizations.

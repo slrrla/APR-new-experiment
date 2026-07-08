@@ -1,0 +1,50 @@
+1. **Root cause**  
+The issue arises from the use of the `analysis` parameter in the `tomo.run()` method. When `analysis=True`, the `Run` method is expecting that the `tomo` experiment has been properly set up with the necessary attributes for analysis, including the measurement and preparation circuits. However, the `measurement_basis` and `preparation_basis` are incorrectly set to the same `PauliMeasurementBasis()`, which causes a conflict in the experiment setup.
+
+2. **Reasoning**  
+In quantum tomography, the preparation and measurement bases need to be consistent and distinct to ensure the analysis is conducted correctly. The code is currently using `PauliMeasurementBasis()` for both the measurement and preparation, which should not be the case. The `measurement_basis` should indeed be `PauliMeasurementBasis()`, but the `preparation_basis` should utilize a different basis, such as `PauliPreparationBasis()`.
+
+3. **Corrected solution**  
+Here is the corrected code with the proper basis for the preparation:
+
+```python
+from qiskit import QuantumCircuit
+import qiskit_experiments
+from qiskit_experiments.library import ProcessTomography
+from qiskit_experiments.library.tomography.basis.pauli_basis import (
+    PauliPreparationBasis,
+    PauliMeasurementBasis
+)
+
+from qiskit.providers.aer import AerSimulator
+from qiskit.test.mock import FakeParis
+
+# Setup the backend
+backend = AerSimulator.from_backend(FakeParis())
+
+# Create a quantum circuit
+circ = QuantumCircuit(1, 1)
+circ.x(0)
+
+# Setup the process tomography with correct bases
+tomo = ProcessTomography(
+    circuit=circ,
+    measurement_basis=PauliMeasurementBasis(),
+    measurement_qubits=None,
+    preparation_basis=PauliPreparationBasis(),  # Changed to PauliPreparationBasis
+    preparation_qubits=None,
+    basis_indices=None,
+    qubits=None
+)
+
+print(f"There are {len(tomo.circuits())} circuits to run")
+
+# This works
+experiment = tomo.run(analysis=False, backend=backend).block_for_results()
+
+# This should work now
+experiment = tomo.run(analysis=True, backend=backend).block_for_results()
+```
+
+4. **Version-specific notes if relevant**  
+Ensure that you are using compatible versions of Qiskit and qiskit-experiments. The functionality and parameters might change between versions, so if you are using an older version, you might need to check the documentation for `ProcessTomography` to confirm the expected parameters and behaviors. As of the last update in October 2023, the above code is compatible with the latest versions of Qiskit and its extensions.

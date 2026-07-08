@@ -1,0 +1,61 @@
+1. **Root cause**
+
+- `measure_X` is never given any basis-change gates, so it measures in the computational basis, not the X basis.
+- `my_backend.run(...)` is called incorrectly: `backend.run` does **not** take a `backend='my_backend'` keyword argument, and it does **not** accept a list of circuits in that form.
+- `print(qc.h(...))` and `print(measure_Z.measure(...))` print `InstructionSet` objects unnecessarily; while not fatal, it is misleading.
+- `result_1.get_counts(test_Z)` is computed but not printed/stored, so the script produces no useful output.
+
+2. **Reasoning**
+
+- To measure in the **Z basis**, measuring directly is correct.
+- To measure in the **X basis**, you must apply a Hadamard gate before measurement, because \(H Z H = X\). Without that, `measure_X` is identical to Z-basis measurement.
+- In modern Qiskit Aer, the backend object returned by `Aer.get_backend(...)` should be used as `backend.run(circuits, shots=...)`. Passing `backend='my_backend'` is invalid.
+- If you want counts for multiple circuits, pass a list of circuits to `run`, then query counts for each circuit separately.
+
+3. **Fixed solution**
+
+```python
+import qiskit as qk
+from qiskit_aer import Aer
+
+# Backend
+backend = Aer.get_backend("qasm_simulator")
+
+# Circuit: prepare a simple state (example: |+0>)
+qr = qk.QuantumRegister(2, "q")
+cr = qk.ClassicalRegister(2, "c")
+qc = qk.QuantumCircuit(qr, cr)
+qc.h(qr[0])
+
+# Z-basis measurement circuit
+measure_Z = qk.QuantumCircuit(qr, cr)
+measure_Z.measure(qr, cr)
+
+# X-basis measurement circuit: rotate into Z basis with H, then measure
+measure_X = qk.QuantumCircuit(qr, cr)
+measure_X.h(qr[0])
+measure_X.h(qr[1])
+measure_X.measure(qr, cr)
+
+# Compose full circuits
+test_Z = qc.compose(measure_Z)
+test_X = qc.compose(measure_X)
+
+# Run both circuits
+job = backend.run([test_Z, test_X], shots=1000)
+result = job.result()
+
+# Get counts
+counts_Z = result.get_counts(test_Z)
+counts_X = result.get_counts(test_X)
+
+print("Z-basis counts:", counts_Z)
+print("X-basis counts:", counts_X)
+```
+
+4. **Version-specific notes**
+
+- In Qiskit 1.x / Aer 0.14+, prefer `from qiskit_aer import Aer` and `backend.run(...)` over the deprecated `qiskit.execute(...)`.
+- `QuantumCircuit.compose(...)` is the correct replacement for old circuit addition patterns in newer Qiskit versions.
+- If you are on an older Qiskit version, `qiskit.execute(...)` may still work, but it is deprecated in newer releases.
+- If you want to measure only one qubit in the X basis, apply `H` only to that qubit before measurement.

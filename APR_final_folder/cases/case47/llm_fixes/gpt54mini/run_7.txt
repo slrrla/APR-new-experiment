@@ -1,0 +1,80 @@
+1. **Root cause**
+
+The code uses an outdated/transitional Qiskit transpiler API incorrectly:
+
+- `PassManager` does **not** use `run_passes(dag)` in the standard API.
+- `Decompose(SwapGate)` is not the correct way to specify a decomposition pass in current Qiskit versions.
+- `backend.configuration().coupling_map` is legacy; modern backends typically expose coupling via `backend.coupling_map` or via the backend target.
+- The transpilation flow is also incomplete/fragile because the DAG conversion and pass sequencing are not aligned with the current transpiler interface.
+
+2. **Reasoning**
+
+`PassManager` expects you to run a circuit or DAG through `pm.run(...)`, not `run_passes(...)`.  
+Also, `DenseLayout`, `StochasticSwap`, and decomposition passes are typically applied through a transpiler pipeline using circuit-level transpilation or a properly constructed pass manager. In modern Qiskit, `SwapGate` decomposition is usually handled by basis translation/transpilation rather than manually inserting `Decompose(SwapGate)` in this form.
+
+If the goal is to transpile the circuit to a backend coupling map, the simplest and most robust fix is to use `transpile(...)` directly, or build a valid `PassManager` and call `run(...)`.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, transpile
+from qiskit.transpiler import CouplingMap
+from qiskit.providers.fake_provider import FakeVigo  # example backend
+
+# Build the circuit
+q = QuantumRegister(2, 'q')
+c = ClassicalRegister(2, 'c')
+qc = QuantumCircuit(q, c)
+qc.h(q[0])
+qc.cx(q[0], q[1])
+qc.measure(q[0], c[0])
+qc.measure(q[1], c[1])
+
+# Example backend / coupling map
+backend = FakeVigo()
+coupling = CouplingMap(backend.coupling_map)
+
+# Transpile correctly
+new_circuit = transpile(
+    qc,
+    coupling_map=coupling,
+    basis_gates=backend.operation_names
+)
+
+print(new_circuit)
+```
+
+If you specifically want to use a `PassManager`:
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
+from qiskit.transpiler import CouplingMap, PassManager
+from qiskit.transpiler.passes import DenseLayout, StochasticSwap
+from qiskit.providers.fake_provider import FakeVigo
+
+q = QuantumRegister(2, 'q')
+c = ClassicalRegister(2, 'c')
+qc = QuantumCircuit(q, c)
+qc.h(q[0])
+qc.cx(q[0], q[1])
+qc.measure(q[0], c[0])
+qc.measure(q[1], c[1])
+
+backend = FakeVigo()
+coupling = CouplingMap(backend.coupling_map)
+
+pm = PassManager()
+pm.append(DenseLayout(coupling))
+pm.append(StochasticSwap(coupling))
+
+new_circuit = pm.run(qc)
+print(new_circuit)
+```
+
+4. **Version-specific notes if relevant**
+
+- In **modern Qiskit (0.45+/1.x)**:
+  - Prefer `transpile(...)` over manually assembling low-level transpiler passes unless you need custom compiler behavior.
+  - `backend.configuration()` is often legacy; use `backend.coupling_map`, `backend.target`, or backend-specific metadata.
+  - `PassManager.run(...)` is the correct method, not `run_passes(...)`.
+- `FakeVigo` is used here only as an example backend; replace it with your actual backend.

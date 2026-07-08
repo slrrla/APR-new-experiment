@@ -1,0 +1,49 @@
+1. **Root cause**
+
+The code uses an obsolete execution pattern and invalid backend specification:
+
+- `execute(...)` with `backend='local_statevector_simulator'` is from very old Qiskit versions.
+- Backends must be backend objects, not legacy string names.
+- `result().get_data(qc)` is also deprecated/removed for this use case; statevector results should be retrieved with `get_statevector(...)`.
+
+2. **Reasoning**
+
+This circuit has no measurements, so a statevector simulator is the correct target. In modern Qiskit, you typically:
+
+- create the circuit,
+- obtain a simulator backend object,
+- run the circuit on that backend,
+- extract the statevector from the result.
+
+For a 1-qubit empty circuit, the final state is simply \(|0\rangle\), i.e. statevector `[1, 0]`.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import Aer
+
+# Create a 1-qubit circuit
+qc = QuantumCircuit(1)
+
+# Get a statevector simulator backend
+backend = Aer.get_backend("statevector_simulator")
+
+# Run the circuit
+job = backend.run(qc)
+result = job.result()
+
+# Retrieve the statevector
+statevector = result.get_statevector(qc)
+
+print(statevector)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit, Aer is typically imported from `qiskit_aer`, not via `from qiskit import *`.
+- If `qiskit-aer` is not installed, install it with:
+  ```bash
+  pip install qiskit-aer
+  ```
+- In older Qiskit releases, `execute(...)` existed, but the string backend name `'local_statevector_simulator'` is legacy and no longer valid in current versions.

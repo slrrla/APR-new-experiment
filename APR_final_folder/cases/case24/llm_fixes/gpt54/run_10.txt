@@ -1,0 +1,47 @@
+1. **Root cause**
+
+`circuit.h(qr(0))` is invalid because `QuantumRegister` is indexed with square brackets, not called like a function.  
+The correct syntax is:
+
+```python
+circuit.h(qr[0])
+```
+
+2. **Reasoning**
+
+In Qiskit, `QuantumRegister(2)` creates a register containing qubits accessible by index. A `QuantumRegister` object is not callable, so `qr(0)` raises a `TypeError` such as:
+
+```python
+TypeError: 'QuantumRegister' object is not callable
+```
+
+Also, `circuit.draw(output='mpl')` requires Matplotlib support. If Matplotlib is not installed or the environment is non-graphical, that line may fail or do nothing useful. It is not the main bug, but it is worth noting.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+
+qr = QuantumRegister(2, "q")
+cr = ClassicalRegister(2, "c")
+circuit = QuantumCircuit(qr, cr)
+
+# Apply Hadamard to the first qubit
+circuit.h(qr[0])
+
+# Optional: measure qubits
+circuit.measure(qr, cr)
+
+# Safe text drawing
+print(circuit.draw())
+
+# If Matplotlib is available, you can use:
+# circuit.draw(output="mpl")
+```
+
+4. **Version-specific notes**
+
+- **Qiskit 0.x / 1.x**: `qr[0]` is the correct indexing syntax in both.
+- `from qiskit import *` is discouraged; explicit imports are more robust.
+- `IBMQ` import patterns changed across Qiskit versions. In newer setups, IBM provider functionality is typically handled through separate packages rather than `from qiskit import IBMQ`.
+- `draw(output="mpl")` requires Matplotlib and suitable environment support. If unavailable, use plain text drawing with `print(circuit.draw())`.

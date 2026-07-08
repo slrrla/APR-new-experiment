@@ -1,0 +1,64 @@
+1. **Root cause**
+
+`EvolvedOp.to_instruction()` fails here because `EvolvedOp` from `qiskit.opflow` is not a reliable source for direct circuit instruction conversion in Terra 0.19.1, especially when built from an opflow primitive like `0.5 * X`. The object represents a symbolic time-evolution operator, but `to_instruction()` tries to convert it through paths that are not fully supported for this opflow expression, leading to an `ExtensionError`.
+
+2. **Reasoning**
+
+`EvolvedOp(0.5 * X)` represents the unitary evolution:
+
+\[
+e^{-i (0.5 X)}
+\]
+
+For a Pauli \(X\) Hamiltonian, this is exactly implementable as an `RX` rotation, since:
+
+\[
+RX(\theta) = e^{-i \theta X / 2}
+\]
+
+Matching terms gives:
+
+\[
+e^{-i 0.5 X} = RX(1.0)
+\]
+
+So instead of relying on `opflow`'s `to_instruction()` conversion, the robust fix is to build the equivalent circuit directly using `QuantumCircuit.rx(...)` and then convert that circuit to an instruction if needed.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+
+# EvolvedOp(0.5 * X) corresponds to exp(-i * 0.5 * X) = RX(1.0)
+qc = QuantumCircuit(1)
+qc.rx(1.0, 0)
+
+# Convert the circuit to an instruction if needed
+inst = qc.to_instruction()
+
+print(inst)
+```
+
+If you want to use the instruction inside another circuit:
+
+```python
+from qiskit import QuantumCircuit
+
+subcircuit = QuantumCircuit(1)
+subcircuit.rx(1.0, 0)
+inst = subcircuit.to_instruction()
+
+qc = QuantumCircuit(1)
+qc.append(inst, [0])
+
+print(qc)
+```
+
+4. **Version-specific notes**
+
+- In **Qiskit Terra 0.19.1**, `qiskit.opflow` conversion paths such as `EvolvedOp(...).to_instruction()` can be fragile and may raise `ExtensionError`.
+- `qiskit.opflow` has since been deprecated and removed from newer Qiskit versions. For modern code, prefer:
+  - direct circuit construction (`rx`, `rz`, etc.),
+  - `PauliEvolutionGate` for Hamiltonian evolution,
+  - or newer primitives/ecosystem tools for operator evolution.
+- If your goal is time evolution of Pauli operators, a more future-proof pattern is to use circuit-native gates rather than opflow instruction conversion.

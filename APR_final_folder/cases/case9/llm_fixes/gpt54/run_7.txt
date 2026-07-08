@@ -1,0 +1,56 @@
+1. **Root cause**
+
+`pulse.ShiftPhase(...)` is being instantiated but never added to the active pulse builder context. In Qiskit Pulse, creating an instruction object alone does not insert it into the schedule. As written, the builder block produces an empty schedule, so `phase_test_sched.instructions` is `()`.
+
+2. **Reasoning**
+
+Inside `pulse.build(...)`, you must use builder operations that append instructions to the schedule, such as:
+
+- `pulse.shift_phase(...)`
+- `pulse.play(...)`
+- `pulse.delay(...)`
+
+The buggy line:
+
+```python
+pulse.ShiftPhase(phase, pulse.drive_channel(0))
+```
+
+only constructs an instruction object. It does **not** schedule it.
+
+The correct builder-style call is:
+
+```python
+pulse.shift_phase(phase, pulse.drive_channel(0))
+```
+
+That appends the phase shift instruction to the current schedule.
+
+Also, backend compatibility depends on Qiskit version:
+
+- In newer Qiskit versions, `FakeArmonk` may be available from `qiskit.providers.fake_provider`.
+- In newer major releases, Pulse APIs may be reduced, moved, or deprecated depending on the installed package split.
+
+3. **Corrected solution**
+
+```python
+from qiskit.circuit import Parameter
+from qiskit import pulse
+from qiskit.providers.fake_provider import FakeArmonk
+
+phase = Parameter("phase")
+
+backend = FakeArmonk()
+
+with pulse.build(backend=backend) as phase_test_sched:
+    pulse.shift_phase(phase, pulse.drive_channel(0))
+
+print(phase_test_sched.instructions)
+```
+
+4. **Version-specific notes**
+
+- **Qiskit Terra 0.45.x**: `FakeArmonk` from `qiskit.providers.fake_provider` is valid, and the fix above should work.
+- **Older Qiskit versions**: fake backends may come from `qiskit.test.mock` instead of `qiskit.providers.fake_provider`.
+- **API detail**: use `pulse.shift_phase(...)` in a builder context, not `pulse.ShiftPhase(...)` unless you explicitly append the instruction to a schedule yourself.
+- **Newer Qiskit packaging/releases**: if Pulse is unavailable or changed in your environment, you may need a version that still includes `qiskit.pulse` builder support.

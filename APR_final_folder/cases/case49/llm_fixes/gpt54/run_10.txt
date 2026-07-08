@@ -1,0 +1,63 @@
+1. **Root cause**
+
+`qobj_header` is being passed to `execute(...)`, but the code later reads `test_job.result().header`. In Terra 0.18.3, the value supplied via `qobj_header` is attached to the **Qobj / job payload**, not to the top-level `Result.header` field returned by `result()` in the way this code expects. So `result().header` does not contain `{"test_header": "test"}`.
+
+2. **Reasoning**
+
+There are two separate concepts involved:
+
+- **Job/Qobj metadata**: data attached when submitting the job, e.g. `qobj_header`
+- **Execution result header**: metadata returned in the `Result` object, typically backend/circuit/result-related header data
+
+The buggy code assumes these are the same object:
+
+```python
+test_job = execute(qc, qobj_header={'test_header': 'test'}, backend=backend)
+test_job.result().header.to_dict()
+```
+
+That assumption is incorrect for this Qiskit version. The header you pass in `qobj_header` is not guaranteed to appear at `result().header`. If you want to verify the submitted header, you should inspect the assembled Qobj before execution, or use supported metadata paths.
+
+Also, this code uses the legacy IBMQ provider interface and `execute`, both of which changed significantly in later Qiskit versions.
+
+3. **Corrected solution**
+
+```python
+from qiskit import IBMQ, QuantumCircuit, transpile, assemble
+from qiskit.circuit.random import random_circuit
+
+# Load provider/backend
+provider = IBMQ.load_account()
+backend = provider.get_backend("ibmq_qasm_simulator")
+
+# Build circuit
+qc = random_circuit(3, 3, measure=True)
+
+# Transpile and assemble explicitly so the qobj_header can be inspected correctly
+tqc = transpile(qc, backend=backend)
+qobj = assemble(
+    tqc,
+    backend=backend,
+    qobj_header={"test_header": "test"}
+)
+
+# Verify the header on the assembled qobj
+print(qobj.header.to_dict())   # contains {"test_header": "test"}
+
+# Submit the job
+job = backend.run(qobj)
+result = job.result()
+
+# Use result for execution data, not for recovering qobj_header
+print(result.to_dict().keys())
+print(result.get_counts())
+```
+
+4. **Version-specific notes**
+
+- **Terra 0.18.3**: `qobj_header` applies to the assembled Qobj, not necessarily to `result().header`.
+- **Legacy API**: `execute(...)` and `IBMQ` were common in older Qiskit releases, but newer versions favor:
+  - `transpile(...)`
+  - `backend.run(...)`
+  - newer provider/runtime APIs instead of `IBMQ.load_account()`
+- If your goal is to store custom metadata with a circuit in newer Qiskit, prefer circuit-level metadata mechanisms where supported rather than relying on `Result.header`.

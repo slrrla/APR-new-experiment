@@ -1,0 +1,47 @@
+1. **Root cause**  
+The problem arises from the use of the `reset` operation on qubits before they are measured. The `reset` operation is intended to prepare qubits in the |0⟩ state, but it is executed incorrectly in this context. After the `reset`, the qubits are not adequately prepared for the following operations, leading to incorrect results. Additionally, the `assemble` method should be applied to a job that is created from the circuit, rather than directly on the circuit itself.
+
+2. **Reasoning**  
+The `reset` operation is not necessary since the circuit is being built from scratch and the qubits are initialized in the |0⟩ state by default. The main operations (`x`, `ccx`, and `measure`) can be performed directly on the initialized qubits, avoiding any state conflicts. Furthermore, we need to ensure the measurement is executed correctly by maintaining the structure of the job submission for both simulators.
+
+3. **Corrected solution**  
+```python
+from qiskit import QuantumCircuit, assemble, Aer, execute
+from qiskit.tools.visualization import plot_histogram
+
+bit = 3
+bit_lst = list(range(bit))
+circuit = QuantumCircuit(bit, bit)
+
+# Removed the reset operations as they are unnecessary
+circuit.x(0)
+circuit.x(1)    
+circuit.ccx(0, 1, 2)
+circuit.barrier()
+circuit.measure(bit_lst, bit_lst)
+
+# Draw the circuit
+circuit.draw(output='mpl')
+
+# Execute on statevector simulator
+backend_sv = Aer.get_backend('statevector_simulator')
+job_sv = execute(circuit, backend_sv)
+statevector = job_sv.result().get_statevector()
+print(statevector)
+
+# Execute on qasm simulator
+backend_qasm = Aer.get_backend('qasm_simulator')
+job_qasm = execute(circuit, backend_qasm, shots=1024)
+counts1 = job_qasm.result().get_counts()
+print(counts1)
+
+# Save results to file
+with open('result.txt', 'a') as f:
+    print(f'011 - {statevector} - {counts1}', file=f)
+
+# Plotting the histogram
+plot_histogram(counts1, legend=['Simulator'])
+```
+
+4. **Version-specific notes**  
+This correction is valid for Qiskit versions up to and including 0.37.0. Always ensure that the API calls such as `execute()` and the backend selections are compatible with the installed Qiskit version. The `assemble` function is not necessary here for running the circuit; `execute()` handles that directly.

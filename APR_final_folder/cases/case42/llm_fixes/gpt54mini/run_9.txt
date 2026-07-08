@@ -1,0 +1,112 @@
+1. **Root cause**
+
+The code mixes several issues:
+
+- It **builds the circuit cumulatively inside the loop** without recreating it, so gates and measurements are appended repeatedly.
+- It **measures qubits every iteration**, then reuses the same circuit, which makes the circuit invalid for further unitary evolution after measurement.
+- It uses **deprecated/legacy Qiskit APIs** such as `u1`, `cu1`, and `cu3`.
+- It assumes specific count keys like `'1000'` and `'1100'`, which may not be present in every shot result.
+- It computes `p = n0/n1`, which can cause **division by zero** if `n1 == 0`.
+- The `reset(qr)` at the end does not fix the fact that the circuit already contains prior measurements and gates.
+
+2. **Reasoning**
+
+A quantum circuit should typically be:
+
+- prepared,
+- executed,
+- optionally measured,
+- then discarded or rebuilt for the next run.
+
+In this code, the `qc` object is created once and then mutated in a loop. Since each iteration adds more gates and measurements to the same circuit, the circuit depth grows incorrectly and the measurement operations accumulate. After a measurement, continuing to apply unitary gates to the same qubits in the same circuit is not the intended pattern for this kind of algorithmic sampling.
+
+Also, modern Qiskit versions have replaced `u1`, `cu1`, and `cu3` with more general parameterized gates (`p`, `cp`, `cry`, `crz`, or `u`/`cu` depending on intent). Using legacy gates can break on newer versions.
+
+Finally, reading counts by direct indexing is unsafe unless you know the exact bitstring will always appear.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, transpile
+from qiskit_aer import AerSimulator
+from qiskit.visualization import plot_histogram
+from math import pi
+
+backend = AerSimulator()
+
+n0 = 0
+n1 = 0
+
+for i in range(10):
+    qr = QuantumRegister(4, name="qr")
+    cr = ClassicalRegister(4, name="cr")
+    qc = QuantumCircuit(qr, cr, name="solve_linear_sys")
+
+    # Set the input |b> state
+    qc.x(qr[2])
+
+    # Phase estimation-like part
+    qc.h(qr[0])
+    qc.h(qr[1])
+    qc.p(pi, qr[0])
+    qc.p(pi / 2, qr[1])
+    qc.cx(qr[1], qr[2])
+
+    # Inverse QFT
+    qc.h(qr[0])
+    qc.cp(-pi / 2, qr[0], qr[1])
+    qc.h(qr[1])
+
+    # Controlled rotation
+    qc.x(qr[1])
+    qc.cry(pi / 16, qr[0], qr[3])
+    qc.cry(pi / 8, qr[1], qr[3])
+
+    # Uncomputation
+    qc.x(qr[1])
+    qc.h(qr[1])
+    qc.cp(pi / 2, qr[0], qr[1])
+    qc.h(qr[0])
+
+    qc.cx(qr[1], qr[2])
+    qc.p(-pi / 2, qr[1])
+    qc.p(-pi, qr[0])
+
+    qc.h(qr[1])
+    qc.h(qr[0])
+
+    # Measure once at the end
+    qc.measure(qr, cr)
+
+    tqc = transpile(qc, backend)
+    job = backend.run(tqc, shots=8192)
+    result = job.result()
+    counts = result.get_counts()
+
+    # Safely accumulate counts
+    n0 += counts.get("1000", 0)
+    n1 += counts.get("1100", 0)
+
+    print(f"Iteration {i}: counts = {counts}")
+
+    if n1 != 0:
+        p = n0 / n1
+        print("n0 =", n0)
+        print("n1 =", n1)
+        print("p  =", p)
+    else:
+        print("n1 is zero; cannot compute p yet.")
+
+# Optional histogram for the last run
+plot_histogram(counts)
+```
+
+4. **Version-specific notes**
+
+- `Aer.get_backend('qasm_simulator')` is legacy-style usage. In modern Qiskit, prefer `AerSimulator()` from `qiskit_aer`.
+- `u1`, `cu1`, and `cu3` are deprecated in newer Qiskit versions:
+  - `u1(λ)` → `p(λ)`
+  - `cu1(λ)` → `cp(λ)`
+  - `cu3(...)` is often better replaced by `cry`, `crx`, `crz`, or `cu` depending on the intended operation.
+- `execute(...)` is increasingly discouraged in favor of `transpile(...)` plus `backend.run(...)`.
+- If you are using an older Qiskit release, the original gate names may still work, but the circuit-accumulation and repeated-measurement logic are still incorrect.

@@ -1,0 +1,53 @@
+1. Root cause
+
+`Qc.draw(output='mpl')` requires Matplotlib support. If Matplotlib is not installed, or the optional drawer dependencies are unavailable, this call fails. Also, `print()` on the Matplotlib drawer output is not the intended usage, since it returns a figure object rather than a plain text circuit diagram.
+
+2. Reasoning
+
+The circuit construction itself is valid:
+
+- `QuantumRegister(2)`
+- `ClassicalRegister(2)`
+- `QuantumCircuit(qr, cr)`
+
+are all correct.
+
+The likely issue is the drawing line:
+
+```python
+print(Qc.draw(output='mpl'))
+```
+
+With `output='mpl'`, Qiskit generates a Matplotlib figure. Printing that figure does not display the circuit meaningfully in a normal Python script. For a simple console-safe solution, use the text drawer:
+
+```python
+print(Qc.draw())
+```
+
+This avoids optional visualization dependencies and prints the circuit directly.
+
+3. Corrected solution
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+
+qr = QuantumRegister(2, "q")
+cr = ClassicalRegister(2, "c")
+
+qc = QuantumCircuit(qr, cr)
+
+print("This is the initial state")
+print(qc.draw())
+print("")
+```
+
+4. Version-specific notes if relevant
+
+- In most Qiskit versions, `qc.draw()` defaults to a text-based drawer, which is the most portable option.
+- If you want Matplotlib output, ensure Matplotlib is installed, and use:
+  ```python
+  fig = qc.draw(output="mpl")
+  fig.show()
+  ```
+  In notebook environments, simply evaluating `qc.draw(output="mpl")` is often sufficient.
+- Avoid `from qiskit import *`; explicit imports are more robust across versions and clearer.

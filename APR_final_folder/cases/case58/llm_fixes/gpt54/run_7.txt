@@ -1,0 +1,61 @@
+1. **Root cause**
+
+`Diagonal` is not supported by the Aer `unitary_simulator` in the Qiskit versions implied by this code (`Terra 0.21.2` with older Aer behavior). The circuit contains a high-level library instruction (`Diagonal`) that is not decomposed into basis gates before simulation, so Aer raises a `QiskitError` when trying to build the unitary.
+
+2. **Reasoning**
+
+- `Diagonal([1,1,-1,1,1,1,1,1])` is a valid 3-qubit diagonal unitary.
+- The issue is not the matrix size or the qubit count.
+- The failure occurs because `unitary_simulator` expects instructions it knows how to simulate directly, or a circuit transpiled/decomposed into supported basis operations.
+- In this version stack, `Diagonal` may remain as an opaque instruction unless explicitly decomposed/transpiled.
+- Converting the circuit to standard gates before running fixes the problem.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit.circuit.library import Diagonal
+from qiskit_aer import Aer
+
+qc = QuantumCircuit(3)
+qc.append(Diagonal([1, 1, -1, 1, 1, 1, 1, 1]), [0, 1, 2])
+
+backend = Aer.get_backend("unitary_simulator")
+
+# Decompose/transpile the circuit into backend-supported instructions
+tqc = transpile(qc, backend=backend)
+
+job = backend.run(tqc)
+result = job.result()
+
+print(result.get_unitary(tqc, decimals=3))
+```
+
+If transpilation alone still leaves the instruction unsupported in your installed versions, force decomposition first:
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit.circuit.library import Diagonal
+from qiskit_aer import Aer
+
+qc = QuantumCircuit(3)
+qc.append(Diagonal([1, 1, -1, 1, 1, 1, 1, 1]), [0, 1, 2])
+
+# Explicitly decompose library instruction
+qc = qc.decompose(reps=10)
+
+backend = Aer.get_backend("unitary_simulator")
+tqc = transpile(qc, backend=backend)
+
+job = backend.run(tqc)
+print(job.result().get_unitary(tqc, decimals=3))
+```
+
+4. **Version-specific notes**
+
+- In older Qiskit/Aer combinations, importing `Aer` from `qiskit` may be unreliable or deprecated; prefer:
+  ```python
+  from qiskit_aer import Aer
+  ```
+- `Diagonal` support improved across versions, but in `Terra 0.21.2`-era environments, backend compatibility with library instructions can require explicit `transpile()` or `decompose()`.
+- If you only need the matrix of the circuit and not Aer execution, an alternative is to use `Operator(qc).data`, which avoids simulator instruction-support issues.

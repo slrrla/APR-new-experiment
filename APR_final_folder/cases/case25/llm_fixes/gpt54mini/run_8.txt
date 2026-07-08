@@ -1,0 +1,122 @@
+1. **Root cause**
+
+The circuit is being **measured before extracting the statevector**, and then the same measured circuit is reused for both the statevector and counts jobs. A statevector backend expects an **unmeasured quantum state**, while measurement collapses the state and can make `get_statevector()` fail or return invalid/unsupported results depending on the Aer/Qiskit version.
+
+There is also a version/API issue: `backend.run(circuit)` is not always sufficient for older/newer Aer setups, and `statevector_simulator` is often better replaced by `AerSimulator(method="statevector")` or by using `Statevector.from_instruction()`.
+
+---
+
+2. **Reasoning**
+
+- `circuit.measure(bit_lst, bit_lst)` inserts measurement operations.
+- Once measured, the circuit no longer represents a pure quantum state suitable for statevector extraction.
+- The statevector should be computed from the circuit **before measurement**.
+- The counts simulation should use a **measurement-containing** circuit.
+- In modern Qiskit Aer, the most robust approach is:
+  - use one circuit for statevector calculation without measurements,
+  - use a copied circuit with measurements for sampling,
+  - prefer `AerSimulator` over legacy backend names when possible.
+
+---
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import AerSimulator
+from qiskit.quantum_info import Statevector
+from qiskit.visualization import plot_histogram
+
+bit = 3
+bit_lst = list(range(bit))
+
+# Build the quantum part only
+qc = QuantumCircuit(bit)
+qc.reset(0)
+qc.reset(1)
+qc.reset(2)
+qc.x(0)
+qc.x(1)
+qc.ccx(0, 1, 2)
+
+# Statevector from the unmeasured circuit
+statevector = Statevector.from_instruction(qc)
+print(statevector)
+
+# Add measurements only for sampling
+qc_meas = qc.copy()
+qc_meas.add_register(qc_meas.cregs[0] if qc_meas.cregs else None)
+qc_meas = QuantumCircuit(bit, bit)
+qc_meas.reset(0)
+qc_meas.reset(1)
+qc_meas.reset(2)
+qc_meas.x(0)
+qc_meas.x(1)
+qc_meas.ccx(0, 1, 2)
+qc_meas.barrier()
+qc_meas.measure(bit_lst, bit_lst)
+
+# Run counts simulation
+sim = AerSimulator()
+result = sim.run(qc_meas, shots=1024).result()
+counts1 = result.get_counts()
+print(counts1)
+
+with open('result.txt', 'a') as f:
+    print(f'011 - {statevector} - {counts1}', file=f)
+
+plot_histogram([counts1], legend=['Simulator'])
+```
+
+A cleaner version is below, avoiding redundant circuit rebuilding:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import AerSimulator
+from qiskit.quantum_info import Statevector
+from qiskit.visualization import plot_histogram
+
+bit = 3
+bit_lst = list(range(bit))
+
+# Unmeasured circuit for statevector
+qc = QuantumCircuit(bit)
+qc.reset(0)
+qc.reset(1)
+qc.reset(2)
+qc.x(0)
+qc.x(1)
+qc.ccx(0, 1, 2)
+
+statevector = Statevector.from_instruction(qc)
+print(statevector)
+
+# Measured circuit for counts
+qc_meas = QuantumCircuit(bit, bit)
+qc_meas.reset(0)
+qc_meas.reset(1)
+qc_meas.reset(2)
+qc_meas.x(0)
+qc_meas.x(1)
+qc_meas.ccx(0, 1, 2)
+qc_meas.barrier()
+qc_meas.measure(bit_lst, bit_lst)
+
+sim = AerSimulator()
+counts1 = sim.run(qc_meas, shots=1024).result().get_counts()
+print(counts1)
+
+with open('result.txt', 'a') as f:
+    print(f'011 - {statevector} - {counts1}', file=f)
+
+plot_histogram([counts1], legend=['Simulator'])
+```
+
+---
+
+4. **Version-specific notes**
+
+- If you are using **older Qiskit/Aer versions**, `backend.run(circuit)` may require `assemble(...)` or `execute(...)`.
+- In **modern Qiskit**, `AerSimulator()` is preferred over `Aer.get_backend('statevector_simulator')` and `Aer.get_backend('qasm_simulator')`.
+- `Statevector.from_instruction(qc)` is the most stable way to obtain the ideal state from a circuit without measurement.
+- If you want the exact final classical outcome for this circuit, the ideal result is `011` with probability 1, because `ccx(0,1,2)` flips qubit 2 when qubits 0 and 1 are both `1`.

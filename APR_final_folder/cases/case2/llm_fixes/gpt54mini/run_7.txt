@@ -1,0 +1,27 @@
+1. **Root cause**  
+The code attempts to import `ad_hoc_data` from `qiskit_machine_learning.datasets`, but the `ad_hoc_data` function has been relocated in the Qiskit framework updates. As of Qiskit version 0.29.0, the `ad_hoc_data` function is now found in `qiskit.algorithms.datasets`.
+
+2. **Reasoning**  
+The version change in the Qiskit library structure means that references to older dataset functions may lead to import errors or failures. Therefore, the code needs to reflect the correct import path based on the current library structure.
+
+3. **Corrected solution**  
+Here’s the corrected code with the proper import statement:
+
+```python
+from qiskit.algorithms.datasets import ad_hoc_data
+
+feature_dim = 2
+training_dataset_size = 20
+testing_dataset_size = 10
+random_seed = 10598
+shots = 10000
+
+sample_Total, training_input, test_input, class_labels = ad_hoc_data(training_size=training_dataset_size,
+                                                                      test_size=testing_dataset_size,
+                                                                      gap=0.3,
+                                                                      n=feature_dim,
+                                                                      plot_data=True)
+```
+
+4. **Version-specific notes**  
+This fix is relevant for Qiskit versions 0.29.0 and later. If you are using an earlier version of Qiskit, you may need to check the documentation for that version to confirm the availability and import path of the `ad_hoc_data` function. Always ensure your environment is updated to the latest Qiskit version for access to the latest features and fixes.

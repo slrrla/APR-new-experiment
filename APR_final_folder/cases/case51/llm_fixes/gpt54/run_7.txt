@@ -1,0 +1,94 @@
+1. **Root cause**
+
+`MaximumLikelihoodAmplitudeEstimation` is being instantiated with the wrong first argument. In this Qiskit version, `AmplitudeEstimation(7, ...)` interprets `7` as the number of evaluation qubits, but `MaximumLikelihoodAmplitudeEstimation(7, ...)` interprets `7` as the number of Grover power evaluation circuits / schedule parameter, not as “7 evaluation qubits”. Using the same numeric argument for both algorithms does **not** make them equivalent, and it can produce apparently inconsistent estimates.
+
+There is also a secondary version-related issue: this code relies on older `quantum_instance`/Aer import paths and older algorithm APIs from Terra 0.18-era Qiskit.
+
+2. **Reasoning**
+
+Amplitude Estimation variants do not use identical parameterizations:
+
+- **`AmplitudeEstimation(m, ...)`** uses `m` evaluation qubits and performs canonical QAE with phase estimation.
+- **`MaximumLikelihoodAmplitudeEstimation(...)`** does **not** use evaluation qubits the same way. It evaluates a sequence of Grover powers and fits the amplitude by maximum likelihood.
+
+So this line:
+
+```python
+estimator = MaximumLikelihoodAmplitudeEstimation(7, quantum_instance=backend)
+```
+
+does not mean “run MLAE with the same precision setting as AE with 7 evaluation qubits”. It means “use MLAE with schedule depth parameter 7”, which is a different resource/precision configuration.
+
+To make MLAE behave sensibly, you should:
+- pass a valid schedule parameter for MLAE,
+- preferably specify a schedule explicitly so the meaning is unambiguous,
+- use enough shots for a stable likelihood estimate.
+
+Also, for this problem, the “good states” are encoded through the Grover operator built from the oracle, and the objective qubits are the state register. That part is structurally acceptable for older Qiskit amplitude-estimation APIs.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.algorithms import (
+    EstimationProblem,
+    AmplitudeEstimation,
+    MaximumLikelihoodAmplitudeEstimation,
+)
+from qiskit.circuit.library import PhaseOracle, GroverOperator
+from qiskit.providers.aer import QasmSimulator
+
+# Backend with explicit shots for stable sampling
+backend = QasmSimulator()
+shots = 4096
+
+n = 3
+
+# State preparation: uniform superposition over 3 qubits
+state_prep = QuantumCircuit(n)
+state_prep.h(range(n))
+
+# Oracle / Grover operator
+oracle = PhaseOracle.from_dimacs_file("examples/3sat.dimacs")
+grover_op = GroverOperator(oracle)
+
+# Estimation problem
+problem = EstimationProblem(
+    state_preparation=state_prep,
+    objective_qubits=list(range(n)),
+    grover_operator=grover_op,
+)
+
+# Canonical Amplitude Estimation:
+# here 7 means "7 evaluation qubits"
+ae = AmplitudeEstimation(
+    num_eval_qubits=7,
+    quantum_instance=backend,
+)
+ae_result = ae.estimate(problem)
+print("AE estimation:", ae_result.estimation)
+
+# Maximum Likelihood Amplitude Estimation:
+# use an explicit evaluation schedule instead of assuming the first
+# argument means the same thing as AE's num_eval_qubits.
+#
+# Example schedule: Grover powers [0, 1, 2, 4, 8, 16, 32]
+# This gives 7 evaluation circuits.
+mlae = MaximumLikelihoodAmplitudeEstimation(
+    evaluation_schedule=[0, 1, 2, 4, 8, 16, 32],
+    quantum_instance=backend,
+)
+mlae_result = mlae.estimate(problem)
+print("MLAE estimation:", mlae_result.estimation)
+```
+
+4. **Version-specific notes**
+
+- In older Qiskit versions, `quantum_instance=backend` is accepted by these algorithm classes.
+- In newer Qiskit releases:
+  - `qiskit.algorithms` APIs have changed significantly.
+  - `qiskit.providers.aer` import paths may differ depending on installed packages.
+  - `PhaseOracle` has undergone changes/deprecations in some versions.
+  - The old `quantum_instance` pattern has been replaced by newer primitive-based workflows in many algorithms.
+
+If you must stay on the Terra 0.18.x-era stack, the key fix is: **do not assume the first constructor argument of `MaximumLikelihoodAmplitudeEstimation` has the same meaning as `AmplitudeEstimation`’s `num_eval_qubits`; provide an explicit MLAE schedule instead.**

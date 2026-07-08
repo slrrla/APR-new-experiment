@@ -1,0 +1,58 @@
+1. **Root cause**
+
+`Diagonal` is a circuit/library object that was not supported by Aer’s `unitary_simulator` in the Terra/Aer version combination implied by this code. When the circuit containing `Diagonal(...)` is sent directly to the simulator, Aer cannot assemble/interpret that instruction and raises a `QiskitError`.
+
+2. **Reasoning**
+
+- `Diagonal([1,1,-1,1,1,1,1,1])` defines a 3-qubit diagonal unitary.
+- The circuit itself is valid at the Terra level.
+- The failure occurs at execution on `Aer.get_backend('unitary_simulator')`, because Aer expects instructions it knows how to simulate.
+- In older Qiskit versions, some higher-level library instructions were not natively handled by Aer unless first decomposed/transpiled into basis gates.
+- The fix is to convert the `Diagonal` instruction into supported primitive gates before simulation, typically via `transpile(...)` or explicit decomposition.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit.circuit.library import Diagonal
+from qiskit_aer import Aer
+
+qc = QuantumCircuit(3)
+qc.append(Diagonal([1, 1, -1, 1, 1, 1, 1, 1]), [0, 1, 2])
+
+backend = Aer.get_backend("unitary_simulator")
+
+# Transpile so the Diagonal instruction is decomposed into simulator-supported gates
+tqc = transpile(qc, backend)
+
+job = backend.run(tqc)
+unitary = job.result().get_unitary(tqc, decimals=3)
+print(unitary)
+```
+
+Alternative explicit decomposition approach:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import Diagonal
+from qiskit_aer import Aer
+
+qc = QuantumCircuit(3)
+qc.append(Diagonal([1, 1, -1, 1, 1, 1, 1, 1]), [0, 1, 2])
+
+# Explicitly decompose library instruction
+qc = qc.decompose(reps=10)
+
+backend = Aer.get_backend("unitary_simulator")
+job = backend.run(qc)
+print(job.result().get_unitary(qc, decimals=3))
+```
+
+4. **Version-specific notes**
+
+- In older Qiskit Terra/Aer releases, high-level instructions like `Diagonal` may not be directly executable on Aer simulators.
+- `from qiskit import Aer` may also be version-sensitive. In many setups, the safer import is:
+  ```python
+  from qiskit_aer import Aer
+  ```
+- If using newer Qiskit versions, support and import paths may differ, but transpiling before execution remains the most robust approach.

@@ -1,0 +1,45 @@
+1. **Root cause**  
+The root cause of the issue lies in the order of operations and the placement of the measurement on qubit 2. In quantum teleportation, the measurements of qubits 0 and 1 must happen before the corrections are applied to qubit 2. By measuring qubit 2 after performing the corrections, the state of qubit 2 is effectively altered when it should have been measured after the classical operations based on the prior measurements.
+
+2. **Reasoning**  
+In the teleportation protocol, after measuring qubits 0 and 1, the classical outcomes (stored in classical bits) are used to determine whether to apply corrections (CX and CZ gates) to qubit 2. The measurement of qubit 2 should happen after these corrections to ensure we are measuring the final state resulting from the teleportation process. The current code measures qubit 2 before the corrections are applied, leading to incorrect results.
+
+3. **Corrected solution**  
+```python
+from qiskit import *
+
+qc = QuantumCircuit(3, 3)
+
+qc.x(0)  # Prepare the initial state |1> on qubit 0
+qc.barrier()
+
+qc.h(1)  # Prepare entanglement between qubits 1 and 2
+qc.cx(1, 2)
+qc.barrier()
+
+# Apply the teleportation protocol
+qc.cx(0, 1)
+qc.h(0)
+qc.barrier()
+
+# Measure qubits 0 and 1
+qc.measure(0, 0)
+qc.measure(1, 1)
+
+# Apply corrections based on measurement results
+qc.cx(1, 2)
+qc.cz(0, 2)
+
+# Measure qubit 2 after applying corrections
+qc.measure(2, 2)
+
+backend = Aer.get_backend('qasm_simulator')
+job = execute(qc, backend, shots=1, memory=True).result()
+result = job.get_memory()[0]
+
+print(result)  # Should print the final state of the qubits after teleportation
+qc.draw()
+```
+
+4. **Version-specific notes if relevant**  
+This code is compatible with Qiskit version 0.24.0 and later. Ensure that the environment has the necessary libraries installed and set up for quantum computing simulations.

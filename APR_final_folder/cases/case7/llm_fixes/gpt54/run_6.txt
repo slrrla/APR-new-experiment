@@ -1,0 +1,102 @@
+1. **Root cause**
+
+The bug is in this call:
+
+```python
+unctl_dag.apply_operation_back(node.op.base_gate,
+                               node.qargs[node.op.num_ctrl_qubits:],
+                               node.op.params)
+```
+
+`DAGCircuit.apply_operation_back()` expects the third positional argument to be `cargs`, not gate parameters. Passing `node.op.params` there is incorrect. For a gate operation like `base_gate`, you should supply only the target `qargs` unless classical args are actually needed.
+
+There is also a secondary issue: `unctl_dag` is initialized twice redundantly, which discards the first DAG instance.
+
+---
+
+2. **Reasoning**
+
+- `node.op` is a `ControlledGate`, here a controlled version of the 3-qubit GHZ gate.
+- `node.op.base_gate` is the original 3-qubit gate (`ghz`).
+- To construct a replacement DAG containing only the uncontrolled base gate, you must:
+  - create a fresh `DAGCircuit`,
+  - add the needed quantum registers,
+  - apply `base_gate` to the target qubits only.
+
+The controlled gate acts on:
+- control qubits: `node.qargs[:node.op.num_ctrl_qubits]`
+- target qubits: `node.qargs[node.op.num_ctrl_qubits:]`
+
+For `cghz`, there is 1 control qubit and 3 target qubits, so the base gate should be applied to the last 3 qubits in `node.qargs`.
+
+The incorrect use of `node.op.params` as `cargs` can cause API/type errors or malformed DAG construction depending on Qiskit version.
+
+Also, the duplicate:
+
+```python
+unctl_dag = DAGCircuit()
+...
+unctl_dag = DAGCircuit()
+...
+```
+
+is unnecessary and should be removed.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, QuantumCircuit
+from qiskit.converters import dag_to_circuit, circuit_to_dag
+from qiskit.circuit import ControlledGate
+from qiskit.dagcircuit import DAGCircuit
+
+# Build a controlled GHZ gate
+qr = QuantumRegister(4, "qr")
+ghz_circuit = QuantumCircuit(3, name="ghz")
+ghz_circuit.h(0)
+ghz_circuit.cx(0, 1)
+ghz_circuit.cx(1, 2)
+
+ghz = ghz_circuit.to_gate()
+cghz = ghz.control(1)
+
+circuit = QuantumCircuit(qr)
+circuit.append(cghz, [3, 1, 0, 2])
+
+print("Original circuit:")
+print(circuit)
+
+# Convert to DAG and replace controlled gates with their base gates on target qubits
+dag = circuit_to_dag(circuit)
+
+for node in list(dag.topological_op_nodes()):
+    if isinstance(node.op, ControlledGate):
+        num_ctrl = node.op.num_ctrl_qubits
+        target_qargs = node.qargs[num_ctrl:]
+
+        unctl_dag = DAGCircuit()
+        for qreg in dag.qregs.values():
+            unctl_dag.add_qreg(qreg)
+
+        # Apply the uncontrolled base gate to the target qubits only
+        unctl_dag.apply_operation_back(node.op.base_gate, target_qargs)
+
+        print("Replacement subcircuit:")
+        print(dag_to_circuit(unctl_dag))
+
+        dag.substitute_node_with_dag(node, unctl_dag)
+
+print("Modified circuit:")
+print(dag_to_circuit(dag))
+```
+
+---
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, `DAGCircuit.apply_operation_back(op, qargs=None, cargs=None, check=True)` treats the third positional argument as classical arguments. Do **not** pass `node.op.params` there.
+- If you need parameterized gates, the parameters are already part of the `Instruction`/`Gate` object (`node.op.base_gate`), so you typically do not pass them separately.
+- `substitute_node_with_dag()` behavior can vary slightly across older Qiskit releases, but the replacement DAG must still have compatible qubit wiring.
+- Iterating with `list(dag.topological_op_nodes())` is safer when mutating the DAG during traversal.

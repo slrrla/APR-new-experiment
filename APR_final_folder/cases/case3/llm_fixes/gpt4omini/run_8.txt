@@ -1,0 +1,45 @@
+1. **Root cause**  
+The issue arises because the `ProcessTomography` class is being used incorrectly in the context of the `run` method. Specifically, the problem lies in the `measurement_basis` and `preparation_basis` parameters. The `measurement_basis` should be a `PauliMeasurementBasis`, while the `preparation_basis` should be a `PauliPreparationBasis` instead of another `PauliMeasurementBasis`.
+
+2. **Reasoning**  
+In quantum process tomography, the preparation basis is used to prepare the initial state of the quantum system, while the measurement basis is used to measure the final state. Using the same basis for both preparation and measurement (in this case, `PauliMeasurementBasis`) will not provide a valid tomography setup and can lead to issues during the analysis step, resulting in an error when attempting to run the experiment with analysis on.
+
+3. **Corrected solution**  
+```python
+from qiskit import QuantumCircuit
+import qiskit_experiments
+from qiskit_experiments.library import ProcessTomography
+from qiskit_experiments.library.tomography.basis.pauli_basis import (
+    PauliPreparationBasis,
+    PauliMeasurementBasis
+)
+
+from qiskit.providers.aer import AerSimulator
+from qiskit.test.mock import FakeParis
+
+backend = AerSimulator.from_backend(FakeParis())
+
+circ = QuantumCircuit(1, 1)
+circ.x(0)
+
+tomo = ProcessTomography(
+    circuit=circ,
+    measurement_basis=PauliMeasurementBasis(),
+    measurement_qubits=None,
+    preparation_basis=PauliPreparationBasis(),  # Fixed here
+    preparation_qubits=None,
+    basis_indices=None,
+    qubits=None
+)
+
+print(f"There are {len(tomo.circuits())} circuits to run")
+
+# This works
+experiment = tomo.run(analysis=False, backend=backend).block_for_results()
+
+# This should now work
+experiment = tomo.run(analysis=True, backend=backend).block_for_results()
+```
+
+4. **Version-specific notes if relevant**  
+Ensure that the version of Qiskit being used supports the `ProcessTomography` class and the specific basis classes. The changes made are based on understanding the expected behavior of the `ProcessTomography` class in the context of its latest implementation, which may vary across different Qiskit versions. If using an older version, refer to the documentation to confirm the expected parameters and structure of these classes.

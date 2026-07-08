@@ -1,0 +1,27 @@
+1. **Root cause**  
+   The code uses `qr(0)` instead of `qr[0]` to access a qubit. In Qiskit, quantum registers are indexed with square brackets, not function-call syntax.  
+
+2. **Reasoning**  
+   `QuantumRegister` is a container of qubits, so `qr(0)` tries to call the register like a function and raises a `TypeError`. The correct way to reference the first qubit is `qr[0]`.  
+   Also, `circuit.draw(output='mpl')` returns a Matplotlib figure; it is fine, but in some environments it may require `matplotlib` to be installed and a display backend available. It is not the primary bug here.
+
+3. **Fixed solution**  
+```python
+import qiskit
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+
+qr = QuantumRegister(2)
+cr = ClassicalRegister(2)
+circuit = QuantumCircuit(qr, cr)
+
+# Draw the circuit (optional)
+circuit.draw(output='mpl')
+
+# Apply Hadamard to the first qubit
+circuit.h(qr[0])
+```
+
+4. **Version-specific notes**  
+   - In modern Qiskit versions, prefer explicit imports instead of `from qiskit import *`.
+   - `qr[0]` is the correct and stable indexing syntax across Qiskit versions.
+   - If using `draw(output='mpl')`, ensure `matplotlib` is installed; otherwise use `output='text'`.

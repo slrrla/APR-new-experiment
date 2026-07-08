@@ -1,0 +1,77 @@
+1. **Root cause**
+
+There are two issues:
+
+- **Syntax/import typo**: `rom qiskit import QuantumCircuit` should be `from qiskit import QuantumCircuit`.
+- **Incorrect assumption about `final_layout`**: `c2.layout.final_layout` is not the right way to inspect the transpilation result here, and it may be `None` depending on the Qiskit version and transpilation stages used. A routing/transpilation result is not guaranteed to populate `final_layout` in the way the code expects.
+
+2. **Reasoning**
+
+The circuit contains `cx(0, 2)` while the coupling map only allows connectivity along `0–1–2`. So transpilation must insert routing operations, typically swaps, to make the circuit executable on that topology.
+
+However:
+
+- In modern Qiskit, the transpiled circuit object may expose layout information differently than older examples suggest.
+- `final_layout` is only meaningful when a final qubit permutation is tracked and attached by the transpiler passes that ran.
+- Even when routing occurs, checking `c2.layout.final_layout is None` is not a reliable validation method.
+
+A better approach is to:
+- transpile with the coupling map,
+- inspect the resulting circuit,
+- optionally inspect `layout` safely with `getattr`,
+- and verify that the transpiled circuit respects the coupling map.
+
+Also, `cnot` is not the standard method name in current Qiskit APIs; `cx` is the canonical gate method.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit.transpiler import CouplingMap
+
+# Original circuit
+qc = QuantumCircuit(3)
+qc.cx(0, 2)
+
+# Linear connectivity: 0 -- 1 -- 2
+coupling_map = CouplingMap([[0, 1], [1, 2]])
+
+# Transpile for the target connectivity
+tqc = transpile(qc, coupling_map=coupling_map, optimization_level=0)
+
+print("Original circuit:")
+print(qc)
+
+print("\nTranspiled circuit:")
+print(tqc)
+
+# Safely inspect layout information if present
+layout = getattr(tqc, "layout", None)
+print("\nLayout object:", layout)
+
+if layout is not None:
+    final_layout = getattr(layout, "final_layout", None)
+    print("Final layout:", final_layout)
+else:
+    print("No layout attribute attached to transpiled circuit.")
+
+# Optional: verify all CX gates follow the coupling map
+allowed_edges = {tuple(edge) for edge in coupling_map.get_edges()}
+allowed_edges |= {(b, a) for (a, b) in allowed_edges}  # allow reverse direction if basis permits
+
+for instr, qargs, _ in tqc.data:
+    if instr.name == "cx":
+        q0 = tqc.find_bit(qargs[0]).index
+        q1 = tqc.find_bit(qargs[1]).index
+        if (q0, q1) not in allowed_edges:
+            raise ValueError(f"Invalid CX on edge ({q0}, {q1}) for coupling map")
+
+print("\nTranspilation completed successfully.")
+```
+
+4. **Version-specific notes**
+
+- **`cnot` vs `cx`**: `cx` is the standard and portable method name across Qiskit versions.
+- **Layout metadata**: The structure and availability of `layout` / `final_layout` can vary by Qiskit version and transpiler pipeline behavior.
+- **Safer inspection**: Use `getattr(tqc, "layout", None)` rather than assuming `tqc.layout.final_layout` exists and is populated.
+- If you specifically need qubit permutation details, use the transpiler output and backend/target-aware APIs appropriate to your installed Qiskit version.

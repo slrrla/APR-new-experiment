@@ -1,0 +1,1142 @@
+{
+  "case_count": 67,
+  "issues": [],
+  "expected_buggy_syntax_findings": [
+    "case33/buggy.py: SyntaxError line 10: invalid syntax",
+    "case60/buggy.py: SyntaxError line 1: invalid syntax"
+  ],
+  "cases": [
+    {
+      "case": 1,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 2,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 3,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 4,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 5,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 6,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 7,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 8,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 9,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 10,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 11,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 12,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 13,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 14,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 15,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 16,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 17,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 18,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 19,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 20,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 21,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 22,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 23,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 24,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 25,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 26,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 27,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 28,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 29,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 30,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 31,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 32,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 33,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "SyntaxError line 10: invalid syntax",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 34,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 35,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 36,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 37,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 38,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 39,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 40,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 41,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 42,
+      "source": "Framework",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py",
+        "test_buggy.py",
+        "test_fixed.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK",
+        "test_buggy.py": "OK",
+        "test_fixed.py": "OK"
+      }
+    },
+    {
+      "case": 43,
+      "source": "NA",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 44,
+      "source": "NA",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 45,
+      "source": "NA",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 46,
+      "source": "NA",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 47,
+      "source": "NA",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 48,
+      "source": "NA",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 49,
+      "source": "NA",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 50,
+      "source": "NA",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 51,
+      "source": "NA",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 52,
+      "source": "NA",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 53,
+      "source": "NA",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 54,
+      "source": "NA",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 55,
+      "source": "NA",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 56,
+      "source": "NA",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 57,
+      "source": "NA",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "qpe.qasm",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 58,
+      "source": "NA",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 59,
+      "source": "NA",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 60,
+      "source": "NA",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "SyntaxError line 1: invalid syntax",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 61,
+      "source": "NA",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 62,
+      "source": "NA",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 63,
+      "source": "NA",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 64,
+      "source": "NA",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 65,
+      "source": "NA",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 66,
+      "source": "NA",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    },
+    {
+      "case": 67,
+      "source": "NA",
+      "files": [
+        "buggy.py",
+        "fixed.py",
+        "test.py"
+      ],
+      "uses_MUT": true,
+      "syntax": {
+        "buggy.py": "OK",
+        "fixed.py": "OK",
+        "test.py": "OK"
+      }
+    }
+  ]
+}

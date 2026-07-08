@@ -1,0 +1,54 @@
+1. **Root cause**
+
+The code mixes incompatible Qiskit APIs:
+
+- `plot_histogram` is imported from `qiskit_ibm_runtime.visualization`, but histogram plotting is part of `qiskit.visualization` in standard Qiskit.
+- `Aer.get_backend('qasm_simulator').run(qc, shots=1024)` is not the most robust/portable way to run a circuit across Qiskit versions; depending on installed versions, `Aer` may not expose `run` in the expected way, and `execute` is deprecated/removed in newer releases.
+- The circuit itself is valid, but the execution/import path is version-fragile.
+
+2. **Reasoning**
+
+- `qiskit_ibm_runtime.visualization` is intended for IBM Runtime-related tooling, not the standard histogram utility used for local simulator results.
+- For local simulation, the canonical path is:
+  - import `AerSimulator` from `qiskit_aer`
+  - transpile the circuit for that backend
+  - run the transpiled circuit on the backend
+- This avoids backend API mismatches and works cleanly in modern Qiskit/Aer versions.
+- Measurement order and bit ordering are fine here; no logical circuit bug is apparent from the gate sequence itself.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import AerSimulator
+from qiskit.visualization import plot_histogram
+
+qc = QuantumCircuit(4, 4)
+
+qc.cx(3, 1)
+qc.cx(1, 0)
+qc.cx(0, 1)
+qc.ccx(3, 2, 1)
+qc.cx(1, 2)
+qc.cx(3, 2)
+
+qc.measure(0, 0)
+qc.measure(1, 1)
+qc.measure(2, 2)
+qc.measure(3, 3)
+
+backend = AerSimulator()
+tqc = transpile(qc, backend)
+job = backend.run(tqc, shots=1024)
+
+result = job.result()
+counts = result.get_counts()
+
+plot_histogram(counts)
+```
+
+4. **Version-specific notes**
+
+- **Qiskit 1.x / modern Aer**: Prefer `AerSimulator` + `transpile` + `backend.run(...)`.
+- **Avoid relying on `execute`**: It is deprecated in newer Qiskit versions and may be unavailable depending on the installation.
+- **Plotting**: Use `qiskit.visualization.plot_histogram`, not `qiskit_ibm_runtime.visualization.plot_histogram`, for local simulator count data.

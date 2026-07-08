@@ -1,0 +1,44 @@
+1. **Root cause**: The issue lies in the way the controlled `XGate` is appended to the quantum circuit. The control qubits should be provided as a list of quantum register indices, but the code mistakenly includes a classical bit index (`4`) as a control qubit.
+
+2. **Reasoning**: When appending a gate like `XGate` with controls, all control qubits must be from the quantum register. In this case, the `ctrl_state='1111'` indicates that the gate should be applied when the four control qubits (8, 9, 10, 11) are in the state |1111⟩. Including a classical bit index (like `4`) will lead to a mismatch and an error during execution.
+
+3. **Corrected solution**: The fixed code should only include quantum register indices as control qubits. The corrected code is as follows:
+
+```python
+from qiskit import *
+from qiskit.circuit.library import XGate
+
+qr = QuantumRegister(36, "qr")
+cr = ClassicalRegister(36, 'cr')
+qc = QuantumCircuit(qr, cr)
+
+# Apply Hadamard gates to qubits 8 to 11
+for i in range(8, 12):
+    qc.h(i)
+
+# Create a controlled X gate with 4 control qubits
+gate = XGate().control(num_ctrl_qubits=4, ctrl_state='1111')
+qc.append(gate, [8, 9, 10, 11])  # Only include quantum register indices
+
+qc.barrier()
+
+# Measure all qubits
+for i in range(36):
+    qc.measure(i, i)
+
+qc.draw(output='mpl', filename='out')
+
+# Execute the circuit on the QASM simulator
+backend_sim = Aer.get_backend('qasm_simulator')
+job_sim = execute(qc, backend_sim, shots=1024)
+result_sim = job_sim.result()
+
+# Retrieve and print the counts
+counts = result_sim.get_counts(qc)
+res = []
+for i in counts.keys():
+    res.append(i)
+print(res)
+```
+
+4. **Version-specific notes**: This code is compatible with Qiskit versions up to 0.37.0. Ensure that you have the necessary libraries installed and updated to the latest version if you're using features that may have changed in later releases. Always check the Qiskit documentation for any changes in API or functionality that may affect circuit construction and execution.

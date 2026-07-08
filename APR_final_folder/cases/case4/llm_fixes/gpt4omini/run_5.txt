@@ -1,0 +1,27 @@
+1. **Root cause**
+   The problem in the code arises from the use of indices that are out of bounds in the `compose` method calls for the `CDKMRippleCarryAdder`. The qubit indices provided (9 to 16) exceed the number of qubits (8) defined in the `QuantumCircuit`.
+
+2. **Reasoning**
+   In Qiskit, qubit indexing starts from 0 and goes up to `n-1`, where `n` is the number of qubits in the `QuantumCircuit`. Since there are only 8 qubits (0 to 7), attempting to access qubits 9 to 16 will raise an `IndexError`. The correct range for the second circuit should be within the limits of the available qubits.
+
+3. **Corrected solution**
+   The fixed solution involves changing the indices in the second `compose` to valid qubit indices, ensuring they are within the range of 0 to 7.
+
+   ```python
+   from qiskit import QuantumCircuit, Aer
+
+   p = QuantumCircuit(8)
+   p.x(0)
+   q = QuantumCircuit(8)
+   q.x(1)  # Changed from q.x(0) to q.x(1) for variety
+
+   adder = circuit.library.arithmetic.adders.cdkm_ripple_carry_adder.CDKMRippleCarryAdder(8)
+   adder.compose(p, [0, 1, 2, 3, 4, 5, 6, 7], inplace=True, front=True)
+   adder.compose(q, [0, 1, 2, 3, 4, 5, 6, 7], inplace=True, front=True)
+
+   backend = Aer.get_backend('statevector_simulator')
+   job = backend.run(adder)
+   ```
+
+4. **Version-specific notes**
+   This solution is applicable to Qiskit versions up to and including 0.34.0. If using a newer version, ensure that the `circuit.library` import path for `CDKMRippleCarryAdder` remains the same, as library structures may change in future versions. Always check the latest Qiskit documentation for any updates or changes in the API.

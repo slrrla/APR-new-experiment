@@ -1,0 +1,68 @@
+1. **Root cause**
+
+The code uses **deprecated/removed Qiskit Opflow and `QuantumInstance` APIs**:
+
+- `qiskit.opflow` is no longer available in modern Qiskit versions.
+- `qiskit.utils.QuantumInstance` is also deprecated/removed in newer releases.
+- The expression `~StateFn(obs) @ StateFn(state)` is an Opflow pattern that no longer works in current Qiskit versions.
+
+2. **Reasoning**
+
+The circuit itself is fine. The failure is caused by **API incompatibility**, not by the quantum logic.
+
+In modern Qiskit, expectation values should be computed using:
+- `Estimator` / `StatevectorEstimator` for exact or analytic expectation values, or
+- `Sampler` / Aer primitives for shot-based estimation.
+
+Since the original code computes both:
+- an exact expectation value, and
+- a shot-based approximation,
+
+the correct modern replacement is to use the **Estimator primitive** with the circuit and observable built from `SparsePauliOp`.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import SparsePauliOp
+from qiskit_aer.primitives import Estimator as AerEstimator
+
+# Build the circuit
+state = QuantumCircuit(2)
+state.h(1)
+state.sdg(1)
+state.cz(0, 1)
+state.h(1)
+
+print(state)
+
+# Observable: (Z ^ I) - 1j * (Y ^ I)
+# Qiskit Pauli labels are little-endian:
+# "ZI" means Z on qubit 1, I on qubit 0
+# "YI" means Y on qubit 1, I on qubit 0
+obs = SparsePauliOp.from_list([
+    ("ZI", 1.0),
+    ("YI", -1.0j),
+])
+
+# Exact / estimator-based expectation value
+estimator = AerEstimator()
+job = estimator.run([state], [obs])
+result = job.result()
+
+print("Eval ", result.values[0])
+
+# Shot-based estimate can be obtained by increasing shots in the estimator
+shot_estimator = AerEstimator(run_options={"shots": 100000})
+shot_job = shot_estimator.run([state], [obs])
+shot_result = shot_job.result()
+
+print("Qasm ", shot_result.values[0])
+```
+
+4. **Version-specific notes**
+
+- **Qiskit 1.x**: `qiskit.opflow` and `QuantumInstance` are deprecated/removed, so the original code will fail.
+- `SparsePauliOp` + `Estimator` is the recommended replacement.
+- If you specifically want a backend-based workflow, use Aer primitives rather than Opflow.
+- The observable label ordering in Qiskit is important: `SparsePauliOp.from_list([("ZI", ...)])` corresponds to `Z ^ I` in the original Opflow notation.

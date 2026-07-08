@@ -1,0 +1,49 @@
+1. **Root cause**  
+The main issue in the provided code is that the measurement of the quantum state represented by the quantum circuit (`state`) is not being performed correctly. The `StateFn` is being applied to the observable and the circuit, but it does not yield a valid expectation value without a correct measurement operation. Additionally, the use of `~StateFn(obs)` is incorrect for expectation value computations.
+
+2. **Reasoning**  
+In quantum mechanics, to compute the expectation value of an observable, the state must be measured. The `StateFn` class is used to represent quantum states and observables, but in this context, we need to ensure that the state is properly measured with respect to the observable. The expectation value calculation should involve a proper sampling of the circuit's output probabilities.
+
+3. **Corrected solution**  
+Here’s the corrected code that ensures proper measurement and calculates the expectation value correctly:
+
+```python
+from qiskit import Aer, QuantumCircuit
+from qiskit.opflow import CircuitSampler, StateFn, Z, Y, I
+from qiskit.utils import QuantumInstance
+from qiskit.quantum_info import Statevector
+
+# Create the quantum circuit
+state = QuantumCircuit(2)
+state.h(1)
+state.sdg(1)
+state.cz(0, 1)
+state.h(1)
+
+# Print the circuit
+print(state)
+
+# Define the observable
+obs = (Z ^ I) - 1j * (Y ^ I)
+
+# Prepare the quantum instance
+backend = Aer.get_backend('qasm_simulator')
+quantum_instance = QuantumInstance(backend, shots=100000)
+
+# Convert the state to a StateFn
+state_fn = StateFn(state)
+
+# Compute the expectation value
+exp_val = ~StateFn(obs) @ state_fn
+
+# Use CircuitSampler to evaluate the expectation value
+sampler = CircuitSampler(quantum_instance)
+expectation_value = sampler.convert(exp_val).eval()
+
+# Print results
+print('Eval ', exp_val.eval())  # This should be correctly computed now
+print('Qasm ', expectation_value)  # Expectation value from the qasm simulator
+```
+
+4. **Version-specific notes**  
+Ensure you are using Qiskit version 0.25.0 or higher for compatibility with `CircuitSampler` and the `QuantumInstance` constructs as presented above. If you are using a version prior to this, the API may differ, and the code may need adjustments accordingly.

@@ -1,0 +1,67 @@
+1. **Root cause**
+
+- The circuit is intended to prepare \(|01\rangle\), but both `initialize` calls set qubits to \(|0\rangle\):
+  ```python
+  qc.initialize(0,0)
+  qc.initialize(0,0)
+  ```
+  so qubit 1 is never set to \(|1\rangle\).
+- `initialize` is also being used incorrectly for this purpose. It is meant for state preparation from amplitudes, not simple basis-state setup with scalar integers.
+- The simulator invocation uses older Qiskit patterns (`Aer.get_backend`, `assemble`) that may fail depending on installed Qiskit version.
+
+2. **Reasoning**
+
+- If you want the initial computational basis state \(|01\rangle\), the simplest and correct approach is:
+  - start from default \(|00\rangle\)
+  - apply `x(1)` to flip qubit 1 to \(|1\rangle\)
+- `reset` is optional because newly created qubits already start in \(|0\rangle\).
+- For a unitary simulator, the circuit should not contain measurements, which is fine here.
+- To get the unitary reliably in modern Qiskit, use `qiskit_aer.Aer` and run the circuit directly rather than assembling manually.
+
+3. **Corrected solution**
+```python
+from qiskit import QuantumCircuit
+from qiskit.visualization import array_to_latex
+from qiskit_aer import Aer
+
+# Create a quantum circuit with two qubits
+qc = QuantumCircuit(2)
+
+# Prepare |01> from the default |00>
+qc.x(1)
+
+# Apply Hadamard to both qubits
+qc.h(0)
+qc.h(1)
+
+# Apply CNOT: control = qubit 0, target = qubit 1
+qc.cx(0, 1)
+
+# Apply Hadamard to both qubits
+qc.h(0)
+qc.h(1)
+
+# Draw if needed
+print(qc.draw())
+
+# Get unitary
+usim = Aer.get_backend("unitary_simulator")
+result = usim.run(qc).result()
+unitary = result.get_unitary(qc)
+
+array_to_latex(unitary, pretext="\\text{Circuit = }\n")
+```
+
+4. **Version-specific notes**
+
+- **Modern Qiskit**:
+  - Prefer:
+    ```python
+    from qiskit_aer import Aer
+    ```
+    instead of importing `Aer` from `qiskit`.
+  - `assemble()` is no longer necessary for this use case; `backend.run(qc)` is sufficient.
+- **If you really want to use `initialize`**:
+  - Use amplitude vectors, e.g. `qc.initialize([1, 0], 0)` for \(|0\rangle\) and `qc.initialize([0, 1], 1)` for \(|1\rangle\).
+  - But for basis-state preparation, `x` gates are simpler and more idiomatic.
+- `display(...)` is notebook-specific; `print(qc.draw())` is more portable.

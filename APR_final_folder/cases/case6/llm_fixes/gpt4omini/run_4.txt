@@ -1,0 +1,48 @@
+1. **Root cause**: The issue arises from the incorrect use of the `XGate` control mechanism. The `XGate().control()` method is called with an incorrect number of qubits in the list passed to the `qc.append()` function. The list should contain all control qubits and the target qubit, but in the provided code, it includes an additional qubit which is not intended to be part of the control mechanism.
+
+2. **Reasoning**: The control gate expects a specific number of qubits as inputs. The `XGate().control(num_ctrl_qubits=4, ctrl_state='1111')` creates a controlled version of the X gate that requires 4 control qubits. When appending this gate to the circuit, the correct number of qubits must be provided. The code mistakenly includes `4`, which is out of the intended range for the qubits used in the control.
+
+3. **Corrected solution**:
+```python
+from qiskit import *
+from qiskit.circuit.library import XGate
+
+# Create quantum and classical registers
+qr = QuantumRegister(36, "qr")
+cr = ClassicalRegister(36, 'cr')
+qc = QuantumCircuit(qr, cr)
+
+# Apply Hadamard gates to qubits 8 to 11
+for i in range(8, 12):
+    qc.h(i)
+
+# Create a controlled X gate with 4 control qubits and ctrl_state '1111'
+gate = XGate().control(num_ctrl_qubits=4, ctrl_state='1111')
+
+# Append the controlled X gate to qubits 8, 9, 10, 11 as controls and 12 as target
+qc.append(gate, [8, 9, 10, 11] + [12])
+
+# Add a barrier for visualization
+qc.barrier()
+
+# Measure all qubits
+for i in range(36):
+    qc.measure(i, i)
+
+# Draw the circuit and save to file
+qc.draw(output='mpl', filename='out')
+
+# Execute on the QASM simulator
+backend_sim = Aer.get_backend('qasm_simulator')
+job_sim = execute(qc, backend_sim, shots=1024)
+result_sim = job_sim.result()
+counts = result_sim.get_counts(qc)
+
+# Collect and print results
+res = []
+for i in counts.keys():
+    res.append(i)
+print(res)
+```
+
+4. **Version-specific notes**: This solution is compatible with Qiskit versions up to 0.36.0. Ensure that the Qiskit library is updated to avoid any deprecated methods or changes in function signatures. If using a version beyond 0.36.0, verify compatibility of any new features introduced in the quantum circuit and execution methods.

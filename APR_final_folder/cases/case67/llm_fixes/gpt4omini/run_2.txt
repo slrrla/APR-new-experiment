@@ -1,0 +1,36 @@
+1. **Root cause**  
+The issue arises from using the `CollectCliffords` and `CommutativeInverseCancellation` passes in the `PassManager` before the circuit is transpiled. These passes are designed for optimizing circuits that contain specific gate types which may not be present in this circuit. Additionally, the `QuantumCircuit` must be composed of operations that are compatible with the passes being applied, and the order of operations can affect the circuit structure.
+
+2. **Reasoning**  
+The `PassManager` is intended to optimize quantum circuits for specific backends and should ideally be applied after the circuit has been constructed and before transpilation. The use of `CollectCliffords` may not be necessary here as there are no Clifford gates in the circuit. Moreover, the circuit should be transpiled first to ensure it conforms to the backend requirements and the passes are applied appropriately.
+
+3. **Corrected solution**  
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, transpile
+from qiskit_aer import Aer
+
+qreg = QuantumRegister(4)
+creg = ClassicalRegister(4)
+qc = QuantumCircuit(qreg, creg)
+
+qc.iswap(3, 1)
+qc.h(1)
+
+qc.measure(qreg[0], creg[0])
+qc.measure(qreg[1], creg[1])
+qc.measure(qreg[2], creg[2])
+qc.measure(qreg[3], creg[3])
+
+simulator = Aer.get_backend("aer_simulator")
+
+# Transpile the circuit first
+compiled_circuit = transpile(qc, backend=simulator)
+
+# Now, run the simulation
+job = simulator.run(compiled_circuit, shots=500)
+result = job.result().get_counts()
+print(result)
+```
+
+4. **Version-specific notes if relevant**  
+Ensure you are using a version of Qiskit that supports the `aer_simulator` backend. If using older versions, consider updating Qiskit as there may be improvements and bug fixes in the transpilation and simulation processes.

@@ -1,0 +1,37 @@
+1. **Root cause**: The issue stems from the incorrect usage of the `compile` function and the outdated management of job statuses. The `compile` function should be replaced with `transpile` in newer versions of Qiskit. Additionally, the `job_list` is modified while iterating over it, which can lead to a `RuntimeError` or unintended behavior.
+
+2. **Reasoning**: In Qiskit, the `compile` function is deprecated in favor of `transpile`, which optimizes the circuit for the backend before execution. Moreover, modifying a list while iterating over it can cause issues, so it is better to collect jobs to be removed in a separate list and remove them after the iteration.
+
+3. **Corrected solution**:
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit import Aer, transpile
+from qiskit.providers.aer import AerSimulator
+from qiskit.providers.jobstatus import JOB_FINAL_STATES
+
+n_qubits = 5
+qc_list = []
+for i in range(n_qubits):
+    qr = QuantumRegister(n_qubits)
+    cr = ClassicalRegister(n_qubits)
+    qc = QuantumCircuit(qr, cr)
+    qc.x(qr[i])
+    qc.measure(qr, cr)
+    qc_list.append(qc)
+
+backend = AerSimulator()
+qobj_list = [transpile(qc, backend) for qc in qc_list]
+job_list = [backend.run(qobj) for qobj in qobj_list]
+
+while job_list:
+    jobs_to_remove = []
+    for job in job_list:
+        if job.status() in JOB_FINAL_STATES:
+            jobs_to_remove.append(job)
+            print(job.result().get_counts())
+    for job in jobs_to_remove:
+        job_list.remove(job)
+```
+
+4. **Version-specific notes**: The use of `AerSimulator()` instead of `Aer.get_backend('qasm_simulator')` is recommended in newer versions of Qiskit. The `compile` function has been replaced with `transpile`, and it's important to ensure that you are using the latest API to avoid deprecated functionalities.

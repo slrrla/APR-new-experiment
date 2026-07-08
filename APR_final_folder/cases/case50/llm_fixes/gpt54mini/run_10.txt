@@ -1,0 +1,74 @@
+1. **Root cause**
+
+The circuit is being scheduled and then passed through `DynamicalDecoupling` with an invalid DD sequence for the backend’s timing constraints, and in this specific Terra version the combination of `transpile(..., scheduling_method="alap")` plus a manual `ALAPSchedule`/`DynamicalDecoupling` pass manager can trigger a `TranspilerError` when the circuit contains operations that are not compatible with the scheduled timing layout.
+
+The immediate practical issue is that the circuit is not guaranteed to have the required idle windows for the inserted DD pulses after the transpilation/scheduling stage used here, and the DD pass in Terra 0.18.3 is sensitive to this pipeline ordering.
+
+---
+
+2. **Reasoning**
+
+- `DynamicalDecoupling` should be applied to a circuit with a valid scheduled timing structure and backend-aligned durations.
+- In the buggy code, the circuit is first transpiled with `scheduling_method="alap"`, then scheduled again with `ALAPSchedule(durations)`, which is redundant and can create incompatibilities in the pass flow.
+- `DynamicalDecoupling` also expects a valid spacing configuration or backend-derived default behavior. Passing `spacing=None` explicitly in this version can be problematic depending on the internal validation path.
+- The circuit contains a nontrivial entangling pattern plus a mid-circuit `h(0)` before the final CX chain, which can affect idle-window structure after routing/scheduling.
+- On Terra 0.18.3, the safest approach is to:
+  1. transpile without scheduling,
+  2. schedule once with `ALAPSchedule`,
+  3. apply `DynamicalDecoupling` with a valid sequence and let the pass manage spacing defaults appropriately,
+  4. execute the resulting circuit.
+
+---
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, IBMQ, execute
+from qiskit.transpiler import PassManager, InstructionDurations
+from qiskit.transpiler.passes import ALAPSchedule, DynamicalDecoupling
+from qiskit.circuit.library import XGate
+
+# Load IBMQ account and backend
+IBMQ.load_account()
+provider = IBMQ.get_provider(hub='ibm-q-internal', group='performance', project='demos')
+backend = provider.get_backend('ibmq_mumbai')
+
+# Build circuit
+circ = QuantumCircuit(4)
+circ.cx(0, 1)
+circ.cx(2, 3)
+circ.h(0)
+circ.cx(1, 2)
+circ.measure_all()
+
+# Transpile without scheduling first
+circ_t = transpile(circ, backend=backend, scheduling_method=None)
+
+# Get backend instruction durations
+durations = InstructionDurations.from_backend(backend)
+
+# Use a valid DD sequence
+dd_sequence = [XGate(), XGate()]
+
+# Schedule once, then apply DD
+pm = PassManager([
+    ALAPSchedule(durations),
+    DynamicalDecoupling(durations, dd_sequence)
+])
+
+circ_dd = pm.run(circ_t)
+
+# Run on backend
+job = execute(circ_dd, backend=backend, shots=10)
+print(job.job_id())
+```
+
+---
+
+4. **Version-specific notes if relevant**
+
+- This is relevant to **Qiskit Terra 0.18.3**, where scheduling/DD pass interactions were more fragile than in later releases.
+- In newer Qiskit versions, the recommended workflow and APIs differ substantially:
+  - `IBMQ`/`execute` are deprecated in favor of `qiskit_ibm_runtime`.
+  - Scheduling and DD are typically handled through modern transpiler workflows and backend runtime options.
+- If you must stay on Terra 0.18.3, avoid double-scheduling the same circuit and prefer a single, clean scheduling pass before DD insertion.

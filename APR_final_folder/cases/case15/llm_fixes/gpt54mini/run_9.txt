@@ -1,0 +1,34 @@
+1. **Root cause**
+
+`Gradient(method)` is not a valid way to construct gradients in Qiskit Opflow. The `Gradient` class is an abstract/base interface and must be used through a specific gradient implementation or via the opflow gradient converters that require proper operator context. Also, `CircuitStateFn(ansatz)` is not the right object to differentiate by itself for these methods in the way shown.
+
+2. **Reasoning**
+
+- `RealAmplitudes` is a parameterized circuit, so a gradient can be computed only with respect to its parameters.
+- In the opflow API, gradient computation is typically done by converting an operator/statefunction expression with a dedicated gradient converter such as `ParamShift`, `FiniteDiff`, or `LinComb`.
+- The buggy code incorrectly treats `Gradient` as if it were a callable factory for gradient methods.
+- Additionally, `CircuitStateFn(ansatz)` alone is not enough to produce a meaningful gradient unless it is part of an expression whose dependence on parameters is being differentiated.
+
+3. **Fixed solution**
+
+```python
+from qiskit.circuit.library import RealAmplitudes
+from qiskit.opflow import CircuitStateFn
+from qiskit.opflow.gradients import ParamShift, FiniteDiff, LinComb
+
+ansatz = RealAmplitudes(num_qubits=1, reps=1)
+state_fn = CircuitStateFn(ansatz)
+
+for grad_cls, method in [
+    (ParamShift, "param_shift"),
+    (FiniteDiff, "fin_diff"),
+    (LinComb, "lin_comb"),
+]:
+    grad = grad_cls().convert(state_fn)
+    print(f"{method} is ok")
+```
+
+4. **Version-specific notes**
+
+- This applies to older Qiskit Opflow-based gradient APIs.
+- In newer Qiskit versions, `opflow` is deprecated/removed in favor of primitives and algorithm-specific gradient frameworks. If you are on a recent Qiskit release, you may need to use the newer gradient tooling instead of `qiskit.opflow.gradients`.

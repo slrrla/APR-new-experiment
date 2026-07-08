@@ -1,0 +1,52 @@
+1. **Root cause**
+
+The code mixes **deprecated/removed Qiskit APIs** from older Terra/Aer/Ignis releases with newer usage patterns, and it also tries to build/assemble a **pulse schedule from a circuit** using an incorrect import path:
+
+- `from qiskit import transpile, schedule as build_schedule` is wrong for scheduling a circuit; `schedule` is not the right high-level API here.
+- `qiskit.ignis.characterization.calibrations`, `qiskit.test.mock`, and `PulseSimulator`/`PulseSystemModel` usage are from an old pulse stack that is no longer stable in modern Qiskit.
+- `assemble(schedule, backend=backend_sim, meas_level=1, ...)` is mismatched: `assemble` expects a pulse/program object in the older API, but the surrounding code is not constructing a valid pulse experiment for that backend/model combination.
+
+2. **Reasoning**
+
+This code is trying to do a pulse-level simulation of a circuit on a fake backend model, but it uses the wrong layer boundaries:
+
+- A `QuantumCircuit` must be **transpiled for the backend** first.
+- Converting a circuit to a pulse schedule requires the backend’s instruction map / pulse defaults and the correct scheduling API.
+- The old `PulseSimulator` workflow expects a **pulse qobj** or pulse program consistent with the backend model.
+- `FakeAlmaden` is a device mock, but `PulseSystemModel.from_backend(backend)` and `PulseSimulator.run(...)` are from older Aer pulse APIs that are not compatible with current Qiskit versions.
+
+In practice, the simplest correct fix is to avoid the legacy pulse path entirely and use a modern simulator workflow: transpile the circuit for a backend and run it on Aer’s circuit simulator. If you specifically need pulse simulation, the code must be rewritten to use the current pulse API for your installed Qiskit/Aer version.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import AerSimulator
+from qiskit.providers.fake_provider import FakeAlmaden
+
+# Fake backend for realistic coupling map / basis gates
+backend = FakeAlmaden()
+
+# Build a simple circuit
+circ = QuantumCircuit(2, 2)
+circ.x(0)
+circ.x(0)
+circ.x(1)
+circ.measure([0, 1], [0, 1])
+
+# Transpile for the fake backend
+tcirc = transpile(circ, backend=backend, optimization_level=1)
+
+# Simulate with Aer
+sim_backend = AerSimulator.from_backend(backend)
+result = sim_backend.run(tcirc, shots=1024).result()
+
+print(result.get_counts())
+```
+
+4. **Version-specific notes**
+
+- `qiskit.test.mock` has been replaced by `qiskit.providers.fake_provider` in modern Qiskit.
+- `qiskit.Aer`, `qiskit.execute`, and legacy `PulseSimulator`/`PulseSystemModel` imports are version-dependent and often deprecated or removed.
+- `qiskit.ignis` is deprecated; calibration and characterization utilities have moved or should be avoided in new code.
+- If you truly need **pulse-level simulation**, the code must be rewritten for the specific Qiskit/Aer version you have installed, because the pulse APIs changed significantly across releases.

@@ -1,0 +1,54 @@
+1. **Root cause**
+
+`statevector_simulator` is the wrong backend for `get_counts()` on a measured circuit in this usage. You are running a circuit with measurements and `shots=100`, then asking for counts, but `statevector_simulator` is intended to return a statevector, not shot-based measurement counts in the standard way.
+
+2. **Reasoning**
+
+- `qc.measure([0,1], [0,1])` makes this a sampling-style circuit.
+- `result.get_counts(qc)` expects a backend/run that produced measurement outcomes over shots.
+- `statevector_simulator` is for amplitude/statevector output, not the most appropriate backend for counts.
+- For counts, use a shot-based backend such as `aer_simulator` or `qasm_simulator`.
+- There is also a redundant line:
+  ```python
+  qc = QuantumCircuit(2, 2)
+  qc = QuantumCircuit(2, 2)
+  ```
+  The first assignment is immediately overwritten.
+- In newer Qiskit/Aer usage, `backend.run(...)` is fine, but the backend should match the requested output type.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import Aer
+
+if __name__ == "__main__":
+    # Use a shot-based simulator for measurement counts
+    backend = Aer.get_backend("aer_simulator")
+
+    qc = QuantumCircuit(2, 2)
+    qc.h(0)
+    qc.cx(0, 1)
+    qc.measure([0, 1], [0, 1])
+
+    result = backend.run(qc, shots=100).result()
+    counts = result.get_counts(qc)
+
+    print(counts)
+```
+
+4. **Version-specific notes**
+
+- **Qiskit Aer newer versions**: `Aer.get_backend("aer_simulator")` is the preferred general simulator backend.
+- **Older examples** often used `qasm_simulator` for counts:
+  ```python
+  backend = Aer.get_backend("qasm_simulator")
+  ```
+  This also works for shot-based measurement results.
+- If you truly want a **statevector**, remove measurements and use:
+  ```python
+  backend = Aer.get_backend("statevector_simulator")
+  result = backend.run(qc_without_measurements).result()
+  statevector = result.get_statevector()
+  ```
+- `execute(...)` is deprecated/less preferred in newer workflows; `backend.run(...)` is the modern pattern.

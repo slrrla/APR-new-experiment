@@ -1,0 +1,87 @@
+1. **Root cause**
+
+The call to `ad_hoc_data(...)` is using an outdated API shape. In current `qiskit-machine-learning` versions, this dataset helper no longer returns four values in the form:
+
+```python
+sample_Total, training_input, test_input, class_labels
+```
+
+and some older parameters/return conventions differ across versions. This causes unpacking/runtime errors depending on the installed package version.
+
+2. **Reasoning**
+
+`ad_hoc_data` has changed across Qiskit Machine Learning releases. Historically, examples often unpacked multiple outputs directly, but newer versions tend to return data in a different structure. The buggy code assumes a specific legacy return signature without checking the installed version.
+
+Also, `shots` and `random_seed` are defined but not used, which is not itself fatal, but suggests the code was copied from an older example where behavior may have depended on global seeding or backend sampling.
+
+A robust fix is to:
+- call `ad_hoc_data` with supported arguments,
+- inspect/use its actual returned structure,
+- avoid assuming the legacy 4-tuple unless the installed version explicitly supports it.
+
+3. **Corrected solution**
+
+```python
+from qiskit_machine_learning.datasets import ad_hoc_data
+
+feature_dim = 2
+training_dataset_size = 20
+testing_dataset_size = 10
+
+# For current qiskit-machine-learning versions, ad_hoc_data returns
+# training features, training labels, test features, test labels.
+# Disable plotting unless explicitly needed in notebook environments.
+train_features, train_labels, test_features, test_labels = ad_hoc_data(
+    training_size=training_dataset_size,
+    test_size=testing_dataset_size,
+    n=feature_dim,
+    gap=0.3,
+    plot_data=False,
+)
+
+print("Train features shape:", train_features.shape)
+print("Train labels shape:", train_labels.shape)
+print("Test features shape:", test_features.shape)
+print("Test labels shape:", test_labels.shape)
+```
+
+If your installed version instead returns a dictionary-like structure, use this compatibility-safe pattern:
+
+```python
+from qiskit_machine_learning.datasets import ad_hoc_data
+
+feature_dim = 2
+training_dataset_size = 20
+testing_dataset_size = 10
+
+result = ad_hoc_data(
+    training_size=training_dataset_size,
+    test_size=testing_dataset_size,
+    n=feature_dim,
+    gap=0.3,
+    plot_data=False,
+)
+
+if isinstance(result, tuple) and len(result) == 4:
+    train_features, train_labels, test_features, test_labels = result
+else:
+    raise TypeError(
+        f"Unexpected return type/shape from ad_hoc_data: {type(result)}"
+    )
+
+print("Train features shape:", train_features.shape)
+print("Train labels shape:", train_labels.shape)
+print("Test features shape:", test_features.shape)
+print("Test labels shape:", test_labels.shape)
+```
+
+4. **Version-specific notes**
+
+- In older examples, `ad_hoc_data` was often unpacked into:
+  ```python
+  sample_Total, training_input, test_input, class_labels
+  ```
+  That convention is not reliable in newer releases.
+- If you are following older tutorials, check the exact `qiskit-machine-learning` version they target.
+- `plot_data=True` may require a working matplotlib/display environment; use `False` in scripts or headless environments.
+- `shots` and `random_seed` are unused here and can be removed unless you are wiring them into a simulator/backend elsewhere.

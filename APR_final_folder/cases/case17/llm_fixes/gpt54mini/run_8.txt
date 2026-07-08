@@ -1,0 +1,60 @@
+1. **Root cause**
+
+The code uses a **QasmSimulator with `method='statevector'` to run a circuit that contains measurements**, then reads out counts from a single-shot run. This is valid only if the circuit is meant to be sampled, but the code’s intent appears to be a statevector-based simulation. More importantly, the call style is **version-sensitive**: `QasmSimulator(method='statevector')` is not the recommended modern API, and `execute(...)` is deprecated/removed in recent Qiskit versions.
+
+2. **Reasoning**
+
+- `QasmSimulator` is a **shot-based simulator**. Even if you set `method='statevector'`, the backend still runs a circuit with measurement and produces counts, not a raw statevector object.
+- The circuit measures qubits in a permuted order: `measure([1, 0, 2], [1, 0, 2])`. That is legal, but it can be confusing because the resulting bitstring ordering in `get_counts()` follows **classical bit order**, not qubit index order.
+- The main compatibility issue is that newer Qiskit/Aer versions prefer:
+  - `backend = AerSimulator(method="statevector")`
+  - `backend.run(circuit).result()`
+- If the goal is to inspect the statevector, the circuit should be simulated **without measurements** and using a statevector backend or `save_statevector`.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
+from qiskit_aer import AerSimulator
+
+n = 3
+q = QuantumRegister(n, "q")
+c = ClassicalRegister(n, "c")
+qc = QuantumCircuit(q, c, name="circuit")
+
+qc.x(0)
+qc.measure([1, 0, 2], [1, 0, 2])
+
+backend = AerSimulator(method="automatic")
+result = backend.run(qc, shots=1).result()
+
+print("counts =", result.get_counts())
+```
+
+If you actually want the **statevector** instead of counts, use this version:
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister
+from qiskit_aer import AerSimulator
+
+n = 3
+q = QuantumRegister(n, "q")
+qc = QuantumCircuit(q, name="circuit")
+
+qc.x(0)
+
+backend = AerSimulator(method="statevector")
+result = backend.run(qc).result()
+statevector = result.get_statevector()
+
+print(statevector)
+```
+
+4. **Version-specific notes**
+
+- `execute(...)` is deprecated/removed in newer Qiskit releases; use `backend.run(...)`.
+- `QasmSimulator` is still usable in some environments, but `AerSimulator` is the preferred modern backend.
+- For statevector output:
+  - do **not** include measurements in the circuit unless you specifically want sampled counts.
+  - use `AerSimulator(method="statevector")` and either `result.get_statevector()` or `save_statevector()`.
+- If you keep the measurement permutation `measure([1, 0, 2], [1, 0, 2])`, remember that count strings are ordered by **classical register bit significance**, which can make the output look reversed relative to qubit indices.

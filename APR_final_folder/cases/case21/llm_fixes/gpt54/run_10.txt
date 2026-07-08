@@ -1,0 +1,104 @@
+1. **Root cause**
+
+The teleportation correction step is implemented incorrectly: `qc.cx(1, 2)` and `qc.cz(0, 2)` are quantum-controlled gates using the *qubits* after they were measured, instead of classically conditioned corrections based on the *measurement results*. In teleportation, the target qubit must receive `X` and `Z` corrections conditioned on the classical bits obtained from measuring qubits 1 and 0.
+
+There is also an ordering issue: `qc.measure(2, 2)` is added **after** the circuit has already been executed, so qubit 2 is never measured in the submitted job.
+
+---
+
+2. **Reasoning**
+
+After these lines:
+
+```python
+qc.measure(0, 0)
+qc.measure(1, 1)
+```
+
+the protocol requires:
+
+- apply `Z` to qubit 2 if classical bit `c0 == 1`
+- apply `X` to qubit 2 if classical bit `c1 == 1`
+
+But the buggy code does:
+
+```python
+qc.cx(1, 2)
+qc.cz(0, 2)
+```
+
+These are still coherent quantum gates controlled by qubits 1 and 0, not by classical register values. That is not the teleportation feed-forward step.
+
+Also, because `qc.measure(2, 2)` is appended after:
+
+```python
+job = backend.run(qc, shots=1, memory=True).result()
+```
+
+the executed circuit does not include measurement of qubit 2, so the returned memory does not contain the teleported output bit.
+
+To fix this, build the full circuit before execution and use classical conditions for the corrections.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, ClassicalRegister, QuantumRegister, transpile
+from qiskit_aer import Aer
+
+# Quantum and classical registers
+q = QuantumRegister(3, "q")
+c = ClassicalRegister(3, "c")
+qc = QuantumCircuit(q, c)
+
+# Prepare the state to teleport: |1> on q0
+qc.x(q[0])
+qc.barrier()
+
+# Create Bell pair between q1 and q2
+qc.h(q[1])
+qc.cx(q[1], q[2])
+qc.barrier()
+
+# Teleportation steps
+qc.cx(q[0], q[1])
+qc.h(q[0])
+qc.barrier()
+
+# Measure sender qubits
+qc.measure(q[0], c[0])
+qc.measure(q[1], c[1])
+
+# Classical feed-forward corrections on receiver qubit q2
+# If c1 == 1, apply X
+# If c0 == 1, apply Z
+qc.x(q[2]).c_if(c, 0b010)  # c1 = 1, others 0
+qc.x(q[2]).c_if(c, 0b011)  # c1 = 1, c0 = 1
+
+qc.z(q[2]).c_if(c, 0b001)  # c0 = 1, others 0
+qc.z(q[2]).c_if(c, 0b011)  # c0 = 1, c1 = 1
+
+# Measure teleported qubit
+qc.measure(q[2], c[2])
+
+backend = Aer.get_backend("qasm_simulator")
+tqc = transpile(qc, backend)
+job = backend.run(tqc, shots=1000, memory=True)
+result = job.result()
+
+print("Counts:", result.get_counts())
+print("Sample memory:", result.get_memory()[:10])
+print(qc.draw())
+```
+
+---
+
+4. **Version-specific notes**
+
+- In modern Qiskit, `execute(...)` is no longer the preferred path; `backend.run(transpile(...))` is appropriate.
+- Classical conditioning APIs vary slightly by version:
+  - In many current versions, `.c_if(...)` works on instructions as shown.
+  - In newer dynamic-circuit workflows, `if_test` may be preferred for classical control.
+- `StatevectorSampler` is imported in the buggy code but unused. It should be removed unless you specifically want primitive-based sampling.
+- `Aer` should be imported from `qiskit_aer`, as you already did, for Qiskit 1.x compatibility.

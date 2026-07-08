@@ -1,0 +1,46 @@
+1. **Root cause**
+
+`execute()` is being called with a `qobj_header` argument, but in Terra 0.18.3 this does **not** propagate a custom header to the returned `Result.header` the way the code expects. Also, `random_circuit(3, 3)` returns a circuit with random gates but **no measurements**, so the job is not producing a meaningful measurement result for a simulator run.
+
+2. **Reasoning**
+
+- `qobj_header` is a low-level Qobj field and is not the right mechanism for attaching metadata to a circuit execution result in this context.
+- The result object’s `header` is associated with the experiment/result structure, not arbitrary custom metadata passed this way.
+- Since the random circuit has no classical bits or measurement operations, the simulator execution is logically incomplete for a typical sampling job.
+- For a backend like `ibmq_qasm_simulator`, you should add measurements before execution and, if you need metadata, attach it through the circuit or inspect the compiled/transpiled circuit metadata rather than expecting it in `Result.header`.
+
+3. **Corrected solution**
+
+```python
+from qiskit import IBMQ, QuantumCircuit, execute, transpile
+from qiskit.circuit.random import random_circuit
+
+# Load account and backend
+provider = IBMQ.load_account()
+backend = provider.get_backend('ibmq_qasm_simulator')
+
+# Create a random circuit and add measurements
+qc = random_circuit(3, 3)
+qc.measure_all()
+
+# Attach custom metadata to the circuit if needed
+qc.metadata = {"test_header": "test"}
+
+# Transpile for the target backend
+tqc = transpile(qc, backend)
+
+# Execute
+job = execute(tqc, backend=backend, shots=1024)
+
+result = job.result()
+
+# Access counts or circuit metadata
+print(result.get_counts())
+print(tqc.metadata)
+```
+
+4. **Version-specific notes**
+
+- In **Qiskit Terra 0.18.3**, `execute()` is still available, but metadata handling is limited and `qobj_header` should not be relied on for custom result fields.
+- Later Qiskit versions increasingly favor `transpile()` + backend `run()` workflows, and direct use of `execute()` is discouraged in newer APIs.
+- If you need custom per-circuit metadata in older versions, store it on `QuantumCircuit.metadata` or manage it externally rather than expecting it in `Result.header`.

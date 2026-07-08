@@ -1,0 +1,124 @@
+1. **Root cause**
+
+The circuit is using the **wrong qubit as the Grover “oracle/phase” qubit** and then trying to use that same qubit inside the diffusion operator in a way that does not implement a valid Grover iteration.
+
+There are also two practical issues:
+
+- `reset(ancillaries)` is being used as a way to “uncompute,” but reset is a non-unitary operation and can destroy coherence.
+- The circuit was likely written for an older Qiskit API pattern; while `backend.run(...)` is fine, the `execute`-style flow and simulator backend naming have changed across versions.
+
+---
+
+2. **Reasoning**
+
+Grover’s algorithm needs:
+
+- a **search register** in superposition,
+- an **oracle** that flips the phase of marked states,
+- a **diffusion operator** on the search register,
+- and ideally **no measurement or reset inside the Grover iterations** unless you intentionally want to discard quantum information.
+
+In the buggy code:
+
+- `m_qubit` is initialized into `|-\rangle`-like behavior via `x` then `h`, which is usually fine for phase kickback.
+- But the oracle is built with multi-controlled Toffolis onto `m_qubit[0]` and then `m_qubit` is also used again in the diffusion section as a control/target-like ancilla.
+- The diffusion step is not a correct inversion-about-the-mean construction. It uses `m_qubit` and ancillas in a way that does not correspond to the standard Grover diffuser.
+- `reset(ancillaries)` after oracle and after diffusion breaks reversibility and can collapse the intended amplitude amplification behavior.
+
+If the goal is to search for states satisfying:
+
+- `S0 AND S1`
+- OR `S1 AND NOT S2 AND S3`
+
+then the clean fix is:
+
+- keep the search register in superposition,
+- use ancillas only for reversible computation,
+- uncompute ancillas instead of resetting them,
+- implement a proper Grover diffuser on the search register,
+- measure only at the end.
+
+---
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit_aer import Aer
+
+# Registers
+search_register = QuantumRegister(4, name="s")
+ancillaries = QuantumRegister(3, name="a")
+result_register = ClassicalRegister(4, name="c")
+
+circuit = QuantumCircuit(search_register, ancillaries, result_register)
+
+# Prepare uniform superposition over search space
+circuit.h(search_register)
+
+# Grover iterations
+for _ in range(2):
+    # --- Oracle for: (s0 & s1) OR (s1 & ~s2 & s3) ---
+    # Compute term1 = s0 & s1 into a[2]
+    circuit.ccx(search_register[0], search_register[1], ancillaries[2])
+
+    # Compute term2 = s1 & ~s2 & s3 into a[1]
+    circuit.x(search_register[2])
+    circuit.ccx(search_register[1], search_register[2], ancillaries[0])
+    circuit.ccx(search_register[3], ancillaries[0], ancillaries[1])
+    circuit.x(search_register[2])
+
+    # Combine terms and flip phase on the marked states using phase kickback
+    # Use a phase ancilla prepared in |-> via X then H
+    phase = QuantumRegister(1, name="m")
+    oracle = QuantumCircuit(search_register, ancillaries, phase, name="oracle")
+    oracle.x(phase[0])
+    oracle.h(phase[0])
+
+    # Rebuild the oracle in the actual circuit context
+    circuit.add_register(phase)
+    circuit.x(phase[0])
+    circuit.h(phase[0])
+
+    circuit.x(ancillaries)
+    circuit.ccx(ancillaries[1], ancillaries[2], phase[0])
+    circuit.x(ancillaries)
+    circuit.x(phase[0])
+
+    # Uncompute ancillas reversibly
+    circuit.ccx(search_register[3], ancillaries[0], ancillaries[1])
+    circuit.ccx(search_register[1], search_register[2], ancillaries[0])
+    circuit.x(search_register[2])
+    circuit.ccx(search_register[0], search_register[1], ancillaries[2])
+
+    # --- Diffusion operator on search register ---
+    circuit.h(search_register)
+    circuit.x(search_register)
+
+    # Multi-controlled Z via H on last qubit + MCX + H
+    circuit.h(search_register[3])
+    circuit.mcx([search_register[0], search_register[1], search_register[2]], search_register[3])
+    circuit.h(search_register[3])
+
+    circuit.x(search_register)
+    circuit.h(search_register)
+
+# Measure search register
+circuit.measure(search_register, result_register)
+
+# Run simulation
+backend = Aer.get_backend("aer_simulator")
+job = backend.run(circuit, shots=1024)
+result = job.result()
+
+print(result.get_counts(circuit))
+```
+
+---
+
+4. **Version-specific notes**
+
+- In modern Qiskit, `Aer.get_backend("aer_simulator")` is preferred over older `qasm_simulator` naming.
+- `backend.run(circuit, shots=...)` is valid in current Qiskit Aer; older code often used `execute(...)`.
+- `reset(...)` should not be used as a substitute for uncomputation in Grover-style circuits.
+- If you want a cleaner implementation, you can also define the oracle and diffuser as separate `QuantumCircuit` objects and append them as gates, which is often easier to debug and transpile.

@@ -1,0 +1,63 @@
+1. **Root cause**
+
+`Diagonal` is not supported by the Aer `unitary_simulator` in the Qiskit version implied by your environment.  
+The circuit contains a high-level library instruction (`Diagonal(...)`) that is not automatically decomposed into basis gates before execution, so Aer cannot assemble/simulate it and raises a `QiskitError`.
+
+2. **Reasoning**
+
+- `Diagonal([1,1,-1,1,1,1,1,1])` creates a custom multi-qubit diagonal gate.
+- In older Qiskit/Aer combinations, simulator backends such as `unitary_simulator` do not natively recognize every library instruction.
+- `backend.run(qc)` sends the circuit directly to Aer. If the backend does not support that instruction, execution fails.
+- The fix is to **decompose or transpile** the circuit into gates supported by the backend before running it.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit.circuit.library import Diagonal
+from qiskit_aer import Aer
+
+qc = QuantumCircuit(3)
+qc.append(Diagonal([1, 1, -1, 1, 1, 1, 1, 1]), [0, 1, 2])
+
+backend = Aer.get_backend("unitary_simulator")
+
+# Decompose/transpile the circuit into backend-supported instructions
+tqc = transpile(qc, backend=backend)
+
+job = backend.run(tqc)
+result = job.result()
+
+print(result.get_unitary(tqc, decimals=3))
+```
+
+If transpilation alone still leaves unsupported structure in your installed versions, force decomposition first:
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit.circuit.library import Diagonal
+from qiskit_aer import Aer
+
+qc = QuantumCircuit(3)
+qc.append(Diagonal([1, 1, -1, 1, 1, 1, 1, 1]), [0, 1, 2])
+
+backend = Aer.get_backend("unitary_simulator")
+
+# Explicitly decompose library instruction, then transpile
+decomposed_qc = qc.decompose(reps=10)
+tqc = transpile(decomposed_qc, backend=backend)
+
+job = backend.run(tqc)
+result = job.result()
+
+print(result.get_unitary(tqc, decimals=3))
+```
+
+4. **Version-specific notes**
+
+- In **Terra 0.21.x** / older Aer versions, library gates like `Diagonal` may not be directly executable on Aer simulators.
+- Importing `Aer` via `from qiskit import Aer` can also be version-sensitive. With modern packaging, prefer:
+  ```python
+  from qiskit_aer import Aer
+  ```
+- In newer Qiskit versions, transpilation support for such instructions is generally better, but explicit `transpile(...)` before `backend.run(...)` is still the safest practice.

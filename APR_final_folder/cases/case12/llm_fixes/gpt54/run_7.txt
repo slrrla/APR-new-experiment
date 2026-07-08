@@ -1,0 +1,46 @@
+1. **Root cause**
+
+`qc.measure_all()` adds a **new classical register** for the measurements, even though the circuit already has `cr`. This creates a circuit with more classical bits than intended and can lead to confusing or unexpected `get_counts()` behavior. The code is mixing an explicit classical register with `measure_all()`, which is the main bug.
+
+2. **Reasoning**
+
+- You already created:
+  - `qr = QuantumRegister(2, ...)`
+  - `cr = ClassicalRegister(2, ...)`
+  - `qc = QuantumCircuit(qr, cr)`
+- Then `qc.measure_all()` measures all qubits into a newly added classical register instead of using `cr`.
+- As a result, the circuit ends up with the original `cr` plus an extra measurement register.
+- For a 2-qubit Hadamard state, the intended output is a uniform distribution over `00, 01, 10, 11`, but the classical-bit layout may be larger or oddly formatted because of the extra register.
+- The correct approach is to explicitly measure `qr` into `cr`:
+  ```python
+  qc.measure(qr, cr)
+  ```
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit_aer import Aer
+
+qr = QuantumRegister(2, name='qreg')
+cr = ClassicalRegister(2, name='creg')
+qc = QuantumCircuit(qr, cr)
+
+qc.h(qr)
+qc.measure(qr, cr)
+
+backend = Aer.get_backend('qasm_simulator')
+result = backend.run(qc, shots=1024).result()
+
+print(result.get_counts(qc))
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit, `execute(...)` is no longer the preferred path in many environments; `backend.run(...)` is appropriate.
+- `qiskit_aer` should be imported separately as:
+  ```python
+  from qiskit_aer import Aer
+  ```
+- If you want to use `measure_all()`, do **not** create your own classical register first unless you specifically want extra classical bits. For this case, use `measure(qr, cr)` instead.
+- Using `result.get_counts(qc)` is safer than `result.get_counts()` when working with circuits explicitly.

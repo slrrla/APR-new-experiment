@@ -1,0 +1,36 @@
+1. **Root cause**  
+The error occurs because the `qi.Operator.from_label` method is not designed to handle multi-qubit gates properly. Specifically, 'CX' (CNOT) is a two-qubit gate and cannot be represented as a single operator using the `from_label` method, which is intended for single-qubit gates or simple operations.
+
+2. **Reasoning**  
+The `from_label` method of `qi.Operator` is used to create operators from string representations. However, the string format for multi-qubit gates like 'CX' is not supported in the same way as single-qubit gates. To create a multi-qubit operator, one should use `qi.Operator` directly with the appropriate matrix representation or use the `QuantumCircuit` class to construct the circuit and then extract the operator.
+
+3. **Corrected solution**  
+The following code constructs the CX gate as a matrix operator directly using `QuantumCircuit`:
+
+```python
+from qiskit import QuantumCircuit
+import qiskit.quantum_info as qi
+
+# Create a quantum circuit with 2 qubits
+qc = QuantumCircuit(2)
+
+# Add gates to the circuit
+qc.h(0)
+qc.cx(0, 1)
+
+# Draw the circuit
+qc.draw('mpl')
+
+# Create an operator for the Hadamard gate
+hadamard_operator = qi.Operator.from_label('H')
+
+# Create an operator for the CX gate using the quantum circuit's unitary
+cx_operator = qi.Operator(qc.to_gate('cx', 0, 1).to_matrix())
+
+# Display the operators
+print("Hadamard operator:\n", hadamard_operator)
+print("CX operator:\n", cx_operator)
+```
+
+4. **Version-specific notes if relevant**  
+This code is compatible with Qiskit versions that support the `QuantumCircuit.to_gate` method and the `Operator` class in `quantum_info`. Ensure you are using an up-to-date version of Qiskit to access these features correctly.

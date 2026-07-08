@@ -1,0 +1,83 @@
+1. **Root cause**
+
+`MaximumLikelihoodAmplitudeEstimation` is being used with an `EstimationProblem` that is not configured in the way MLE expects for this problem type. In particular, the estimation target is defined only through a Grover operator and a list of objective qubits, but the state-preparation / objective-qubit setup is not sufficient or consistent for the MLE routine in this older Qiskit version. This can lead to a wrong likelihood model and therefore an incorrect amplitude estimate, even though standard `AmplitudeEstimation` may appear to work.
+
+2. **Reasoning**
+
+Amplitude estimation methods in Qiskit are sensitive to how the problem is specified:
+
+- `state_preparation` must prepare the full input state.
+- `objective_qubits` must identify the “good” subspace correctly.
+- If a Grover operator is supplied, it must be compatible with the state preparation and the objective definition.
+
+In this code, the state preparation is just a uniform superposition on all qubits, and the oracle is built from a DIMACS file, but the estimation problem is not explicitly set up with a clear objective-state decomposition. In older Terra / Algorithms versions, `MaximumLikelihoodAmplitudeEstimation` was particularly sensitive to this and could produce incorrect estimates when the problem definition was incomplete or mismatched.
+
+A robust fix is to define the estimation problem in the standard way for amplitude estimation:
+- use a proper `state_preparation`
+- define the objective qubit(s)
+- let the algorithm build its own Grover operator when possible, or ensure the provided one matches the problem exactly
+- use the backend through the appropriate execution interface for the installed Qiskit version
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import PhaseOracle
+from qiskit.providers.aer import QasmSimulator
+
+from qiskit.algorithms import EstimationProblem
+from qiskit.algorithms import AmplitudeEstimation, MaximumLikelihoodAmplitudeEstimation
+
+# Qiskit Terra 0.18.x style
+backend = QasmSimulator()
+n = 3
+
+# State preparation: uniform superposition on all qubits
+state_prep = QuantumCircuit(n)
+state_prep.h(range(n))
+
+# Oracle defining the "good" states
+oracle = PhaseOracle.from_dimacs_file("examples/3sat.dimacs")
+
+# Define which qubits are objective qubits
+objective_qubits = list(range(n))
+
+# Build the estimation problem consistently
+problem = EstimationProblem(
+    state_preparation=state_prep,
+    objective_qubits=objective_qubits,
+    grover_operator=None,   # let Qiskit construct it consistently
+)
+
+# Standard amplitude estimation
+ae = AmplitudeEstimation(num_eval_qubits=7, quantum_instance=backend)
+ae_result = ae.estimate(problem)
+print("AE estimate:", ae_result.estimation)
+
+# Maximum-likelihood amplitude estimation
+mlae = MaximumLikelihoodAmplitudeEstimation(num_eval_qubits=7, quantum_instance=backend)
+mlae_result = mlae.estimate(problem)
+print("MLAE estimate:", mlae_result.estimation)
+```
+
+If you want to keep an explicit Grover operator, ensure it is constructed from the same state-preparation/objective-qubit convention used by the estimation problem:
+
+```python
+from qiskit.circuit.library import GroverOperator
+
+oracle = PhaseOracle.from_dimacs_file("examples/3sat.dimacs")
+grover_op = GroverOperator(oracle)
+
+problem = EstimationProblem(
+    state_preparation=state_prep,
+    objective_qubits=objective_qubits,
+    grover_operator=grover_op,
+)
+```
+
+4. **Version-specific notes**
+
+- This code targets **Qiskit Terra 0.18.3 / older `qiskit.algorithms` API**.
+- In newer Qiskit versions, `qiskit.algorithms` has been reorganized and the `quantum_instance`-based API is deprecated or removed in favor of primitives.
+- `QasmSimulator` import paths and execution patterns also changed in later versions.
+- If running on newer Qiskit, the code should be migrated to the current amplitude-estimation primitives/API rather than using the legacy `quantum_instance` interface.

@@ -1,0 +1,43 @@
+1. **Root cause**
+- The code uses a **statevector simulator backend** but then performs **measurements and shot-based counts**.
+- `statevector_simulator` is intended for obtaining the quantum state, not sampled measurement counts.
+- Also, the circuit is redundantly created twice:
+  ```python
+  qc = QuantumCircuit(2, 2)
+  qc = QuantumCircuit(2, 2)
+  ```
+  which is harmless but unnecessary.
+
+2. **Reasoning**
+- A Bell-state circuit (`h` + `cx`) followed by measurement should be run on a **qasm/sampler-style simulator** if you want `get_counts()`.
+- `backend.run(qc, shots=100)` on a statevector backend is mismatched: statevector backends generally ignore shots or do not support measurement sampling in the way `get_counts()` expects.
+- For measurement counts, use `AerSimulator` (or `qasm_simulator` in older versions) and then read counts from the result.
+- If you actually want the statevector, remove measurements and retrieve the statevector instead.
+
+3. **Fixed solution**
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import AerSimulator
+
+if __name__ == "__main__":
+    backend = AerSimulator()
+
+    qc = QuantumCircuit(2, 2)
+    qc.h(0)
+    qc.cx(0, 1)
+    qc.measure([0, 1], [0, 1])
+
+    result = backend.run(qc, shots=100).result()
+    counts = result.get_counts(qc)
+
+    print(counts)
+```
+
+4. **Version-specific notes**
+- In modern Qiskit/Aer versions, `AerSimulator()` is preferred over `Aer.get_backend('qasm_simulator')` or `statevector_simulator` for shot-based measurement circuits.
+- If you want the **statevector** instead of counts, use:
+  ```python
+  backend = AerSimulator(method="statevector")
+  ```
+  and **do not measure** the circuit before simulation.
+- `execute(...)` is increasingly discouraged in newer Qiskit versions; `backend.run(...).result()` is the more direct approach.

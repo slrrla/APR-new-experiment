@@ -1,0 +1,53 @@
+1. **Root cause**
+
+The code uses several **deprecated / removed Qiskit APIs**:
+
+- `compile` is deprecated/removed in modern Qiskit; use `transpile` instead.
+- `Aer` import location may differ depending on installed packages (`qiskit-aer` vs older monolithic Qiskit).
+- `JOB_FINAL_STATES` from `qiskit.backends.jobstatus` is an old API and is no longer the recommended way to wait for jobs.
+- The job polling loop mutates `job_list` while iterating over it, which can skip jobs or behave unpredictably.
+
+2. **Reasoning**
+
+The circuit logic itself is fine: each circuit prepares one qubit in `|1⟩` and measures all qubits. The failure is primarily API compatibility and job handling:
+
+- Modern Qiskit uses `transpile(circuit, backend)` before execution.
+- Backend execution should be done with `backend.run(transpiled_circuit)` or `execute` in older versions, but `compile` is not valid in current versions.
+- Final-state polling should use `job.done()` / `job.status()` without removing items during iteration, or simply call `job.result()` directly if you do not need asynchronous polling.
+- Also, creating a new `QuantumRegister`/`ClassicalRegister` inside the loop is okay, but using `QuantumCircuit(n_qubits, n_qubits)` is simpler and less error-prone.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import AerSimulator
+
+n_qubits = 5
+qc_list = []
+
+for i in range(n_qubits):
+    qc = QuantumCircuit(n_qubits, n_qubits)
+    qc.x(i)
+    qc.measure(range(n_qubits), range(n_qubits))
+    qc_list.append(qc)
+
+backend = AerSimulator()
+transpiled_circuits = transpile(qc_list, backend=backend)
+job = backend.run(transpiled_circuits)
+result = job.result()
+
+for i in range(n_qubits):
+    print(result.get_counts(i))
+```
+
+4. **Version-specific notes**
+
+- **Qiskit Terra/Aer modern versions (roughly Qiskit 0.20+ / 1.x):**
+  - Use `transpile`, not `compile`.
+  - Prefer `qiskit_aer.AerSimulator` over `qiskit.Aer`.
+  - `JOB_FINAL_STATES` is obsolete for typical job handling.
+
+- **Older Qiskit versions:**
+  - `Aer.get_backend('qasm_simulator')` and `execute`/`compile` may still work, but they are deprecated.
+  - If you must keep asynchronous polling, avoid removing items from a list while iterating; iterate over a copy instead.
+

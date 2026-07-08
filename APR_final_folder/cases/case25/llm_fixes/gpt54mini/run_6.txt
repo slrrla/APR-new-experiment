@@ -1,0 +1,60 @@
+1. **Root cause**
+
+- The circuit is being run on the **statevector simulator after measurement has been added**.
+- In Aer/Qiskit, `get_statevector()` generally requires a **pure quantum circuit without measurements**.
+- Also, `reset()` is unnecessary here because qubits in a fresh `QuantumCircuit` already start in \|0⟩.
+- The code uses deprecated/fragile patterns (`backend.run(circuit)` on `qasm_simulator` with measurements is fine, but statevector extraction from the measured circuit is not).
+
+2. **Reasoning**
+
+- Your circuit prepares \|110⟩, applies `ccx(0,1,2)`, which flips qubit 2, resulting in \|111⟩.
+- Measuring the circuit collapses the quantum state, so the statevector backend cannot reliably return the pre-measurement state if measurements are included.
+- The correct approach is to:
+  - build one circuit for **statevector simulation** without measurements,
+  - build a separate circuit for **sampling/counts** with measurements.
+- This also avoids mixing state evolution and classical readout in a single object when different simulator outputs are desired.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import Aer
+from qiskit.visualization import plot_histogram
+
+bit = 3
+bit_lst = list(range(bit))
+
+# Circuit for statevector (no measurements)
+qc_sv = QuantumCircuit(bit)
+qc_sv.x(0)
+qc_sv.x(1)
+qc_sv.ccx(0, 1, 2)
+
+backend_sv = Aer.get_backend('statevector_simulator')
+statevector = backend_sv.run(qc_sv).result().get_statevector()
+print(statevector)
+
+# Circuit for counts (with measurements)
+qc_qasm = QuantumCircuit(bit, bit)
+qc_qasm.x(0)
+qc_qasm.x(1)
+qc_qasm.ccx(0, 1, 2)
+qc_qasm.barrier()
+qc_qasm.measure(bit_lst, bit_lst)
+
+backend_qasm = Aer.get_backend('qasm_simulator')
+counts1 = backend_qasm.run(qc_qasm).result().get_counts()
+print(counts1)
+
+with open('result.txt', 'a') as f:
+    print(f'111 - {statevector} - {counts1}', file=f)
+
+plot_histogram([counts1], legend=['Simulator'])
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit/Aer versions, `assemble()` is often unnecessary or deprecated for simple runs; `backend.run(circuit)` is fine.
+- `reset()` on a newly created circuit is redundant and can be removed.
+- If you want the statevector from a circuit that also contains measurements, use a separate measurement-free circuit or transpile/strip measurements before statevector extraction.
+- Depending on Qiskit version, `get_statevector()` may return a `Statevector` object rather than a raw NumPy array; printing it directly is still valid.

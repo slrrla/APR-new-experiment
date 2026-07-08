@@ -1,0 +1,61 @@
+1. **Root cause:** The buggy code contains a couple of issues: 
+   - The `cu1` gate is deprecated in Qiskit and should be replaced with the `cp` (controlled-phase) gate.
+   - The `measure` function should be called with the correct parameters, specifically ensuring the classical register `c` is correctly referenced.
+
+2. **Reasoning:** The `cu1` function was replaced in newer versions of Qiskit with `cp` for better clarity and functionality. Additionally, the measurement of quantum bits should be performed accurately to store the results in the classical register. The `measure` function should ensure that the classical bits are correctly associated with the quantum bits.
+
+3. **Corrected solution:**
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, Aer, execute
+import math
+
+def qft_dagger(circ, q, n):
+    """n-qubit inverse QFT on q in circ."""
+    for i in range(n-1, -1, -1):
+        for m in range(n-i, 1, -1):
+            circ.cp(-2 * math.pi / 2**m, q[i+m-1], q[i])
+        circ.h(q[i])
+        circ.barrier()
+
+def n_hadamard(circ, q, n):
+    """Apply n qubit Hadamard in circ on q."""
+    for i in range(n):
+        circ.h(q[i])
+
+def build_state_vector(circ, inp, s):
+    """Build state vector in circ from inp a binary string."""
+    for i, e in enumerate(inp):
+        if e == '1':
+            circ.x(s[i])
+
+nancilla = 3
+theta = 0.78
+q = QuantumRegister(nancilla, 'q')
+s = QuantumRegister(1, 's')
+c = ClassicalRegister(nancilla, 'c')
+
+qpe = QuantumCircuit(q, s, c)
+
+build_state_vector(qpe, '1', s)
+
+# Applying Hadamard on ancilla
+n_hadamard(qpe, q, nancilla)
+
+for i in range(nancilla):
+    # Applying U^(2^(n-j)) on qubit j 
+    qpe.cp(2 * math.pi * theta * 2**(nancilla-i-1), q[i], s[0])
+
+# Applying inverse QFT
+qft_dagger(qpe, q, nancilla)
+
+for i in range(nancilla):
+    qpe.measure(q[i], c[i])
+
+backend = Aer.get_backend('qasm_simulator')
+shots = 2**17
+results = execute(qpe, backend, shots=1000).result()
+answer = results.get_counts()   
+print(answer)
+```
+
+4. **Version-specific notes:** The code is compatible with Qiskit versions from 0.19.0 onwards, where the `cu1` gate was deprecated in favor of the `cp` gate. Ensure the Qiskit library is up to date to avoid any compatibility issues.

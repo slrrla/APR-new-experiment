@@ -1,0 +1,37 @@
+1. **Root cause**
+
+The code is using an invalid backend specification and an incorrect result accessor for the chosen simulator setup.
+
+2. **Reasoning**
+
+- `execute(..., backend='local_statevector_simulator')` is not a valid backend object in modern Qiskit. `execute` expects a backend instance, not a string.
+- `get_data(qc)` is not the right way to retrieve results for a statevector simulator in current Qiskit APIs.
+- A statevector simulator returns a statevector, which should be accessed via `result.get_statevector(circuit)` after running a circuit that is compatible with statevector output.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import AerSimulator
+
+# Create a 1-qubit circuit
+qc = QuantumCircuit(1)
+
+# Use an Aer statevector simulator backend
+backend = AerSimulator(method="statevector")
+
+# Transpile for the backend and run
+tqc = transpile(qc, backend)
+job = backend.run(tqc)
+result = job.result()
+
+# Retrieve the statevector
+statevector = result.get_statevector(tqc)
+print(statevector)
+```
+
+4. **Version-specific notes if relevant**
+
+- In newer Qiskit versions, `execute` is generally discouraged in favor of `transpile()` + `backend.run()`.
+- `local_statevector_simulator` was associated with older Qiskit Aer usage; modern code should use `qiskit_aer.AerSimulator`.
+- If you want measurement counts instead of a statevector, you must add measurements and use a shot-based backend.

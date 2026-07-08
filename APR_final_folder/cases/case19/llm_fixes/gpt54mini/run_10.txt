@@ -1,0 +1,41 @@
+1. **Root cause**
+
+`qiskit.quantum_info.Operator.from_label()` does **not** support the label `"CX"` because it only accepts **single-qubit Pauli/Clifford-style labels** (e.g. `"I"`, `"X"`, `"Y"`, `"Z"`, `"H"`, etc., depending on the version).  
+`"CX"` is a **two-qubit gate**, so it cannot be created from a label string that way.
+
+2. **Reasoning**
+
+- `Operator.from_label('HI')` works because it represents a **tensor product of single-qubit labels** on two qubits.
+- `Operator.from_label('CX')` fails because `"C"` is not a valid single-qubit label, and `from_label` is not the API for multi-qubit gate labels.
+- If you want the operator for a CNOT gate, construct it from a circuit or use the gate/unitary directly.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import Operator
+from qiskit.circuit.library import HGate, CXGate
+
+qc = QuantumCircuit(2)
+qc.h(0)
+qc.cx(0, 1)
+
+# Draw circuit
+qc.draw('mpl')
+
+# Valid: tensor-product label for two qubits
+op_hi = Operator.from_label('HI')
+
+# Correct way to get the CNOT operator
+op_cx = Operator(CXGate())
+# or equivalently:
+# op_cx = Operator(QuantumCircuit(2).cx(0, 1))
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, `Operator.from_label()` is limited to supported **single-qubit labels composed into tensor products**; it is **not a general gate-name parser**.
+- For multi-qubit gates like CNOT, use:
+  - `Operator(CXGate())`, or
+  - `Operator(qc)` where `qc` is a circuit containing the gate.
+- Importing `HGate` and `CXGate` from `qiskit.circuit.library` is fine for newer Qiskit releases.

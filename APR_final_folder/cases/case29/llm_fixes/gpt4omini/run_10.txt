@@ -1,0 +1,61 @@
+1. **Root cause**: The code contains an issue with the `build_state_vector` function where it attempts to access the state register `s` incorrectly. The issue arises because the `s` register is defined as having only one qubit, but the function does not account for cases where the input binary string is longer than one bit. Additionally, there is a missing `Barrier` after the Hadamard gates in the `n_hadamard` function, although this is not critical for execution, it is good practice to include it for clarity.
+
+2. **Reasoning**: The `build_state_vector` function is supposed to set the state of the `s` register based on the provided input string. The input string in this case is '1', which is valid given the 1-qubit register `s`. However, if the input were to be longer or other cases were considered, this would break. Furthermore, it's good practice to ensure clarity in the circuit by adding barriers where necessary, especially after significant operations like Hadamard transformations.
+
+3. **Fixed solution**: Below is the corrected code. I added a simple check in the `build_state_vector` function to ensure that it only attempts to access valid indices in the quantum register `s`.
+
+```python
+from qiskit import *
+import math
+
+def qft_dagger(circ, q, n):
+    """n-qubit inverse QFT on q in circ."""
+    for i in range(n-1, -1, -1):
+        for m in range(n-i, 1, -1):
+            circ.cu1(-2 * math.pi / 2**m, q[i+m-1], q[i])
+        circ.h(q[i])
+        circ.barrier()
+
+def n_hadamard(circ, q, n):
+    "apply n qubits hadamard in circ on q"
+    for i in range(n):
+        circ.h(q[i])
+    circ.barrier()  # Added barrier for clarity
+
+def build_state_vector(circ, inp, s):
+    "build state vector in circ from inp a binary string"
+    for i, e in enumerate(inp):
+        if e == '1' and i < len(s):  # Ensure we do not exceed the bounds of the register
+            circ.x(s[i])
+
+nancilla = 3
+theta = 0.78
+q = QuantumRegister(nancilla, 'q')
+s = QuantumRegister(1, 's')
+c = ClassicalRegister(nancilla, 'c')
+
+qpe = QuantumCircuit(q, s, c)
+
+build_state_vector(qpe, '1', s)
+
+# Applying Hadamard on ancilla
+n_hadamard(qpe, q, nancilla)
+
+for i in range(nancilla):
+    # Applying U^(2^(n-j)) on qubit j 
+    qpe.cu1(2 * math.pi * theta * 2**(nancilla - i - 1), q[i], s[0])
+
+# Applying inverse QFT
+qft_dagger(qpe, q, nancilla)
+
+for i in range(nancilla):
+    qpe.measure(q[i], c[i])
+
+backend = BasicAer.get_backend('qasm_simulator')
+shots = 2**17
+results = execute(qpe, backend, shots=1000).result()
+answer = results.get_counts()   
+print(answer)
+```
+
+4. **Version-specific notes**: Ensure you are using a version of Qiskit that supports the `BasicAer` module and the methods used in this code. As of my last update in October 2023, the latest versions of Qiskit should work without issues. If you encounter deprecation warnings or changes in method names, refer to the official Qiskit documentation for updates.

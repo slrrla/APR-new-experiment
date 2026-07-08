@@ -1,0 +1,74 @@
+1. **Root cause**
+
+`Suzuki.convert(...)` in Terra `0.36.0` does not correctly handle a parameterized scalar multiplying an `OperatorBase` expression in this form:
+
+```python
+t * H
+```
+
+where `t` is a `qiskit.circuit.Parameter` and `H` is an `opflow` sum. The resulting object can be created, but the converted evolution object is not safely bindable afterward via:
+
+```python
+U2.bind_parameters({t: time})
+```
+
+This leads to a runtime failure due to incomplete/buggy parameter propagation inside `opflow` evolution synthesis.
+
+---
+
+2. **Reasoning**
+
+Your non-parameterized case works:
+
+```python
+U1 = Suzuki(1, order=1).convert(time * H)
+```
+
+because `time` is a plain numeric scalar, so the evolution is synthesized immediately with concrete coefficients.
+
+The parameterized case:
+
+```python
+t = Parameter('t')
+U2 = Suzuki(1, order=1).convert(t * H)
+```
+
+asks `opflow` to synthesize an evolution from a symbolic coefficient. In Terra `0.36.0`, this path is buggy for `Suzuki`/`opflow` evolution objects. The parameter exists at the expression level, but the synthesized result does not reliably support late binding through `bind_parameters`.
+
+The safe workaround is to **bind before conversion**, i.e. substitute the parameter into the Hamiltonian expression first, then call `Suzuki.convert(...)` on the fully numeric operator.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit.opflow import X, Z, Suzuki
+from qiskit.circuit import Parameter
+
+time = 11.0
+H = (X ^ X ^ X) + (Z ^ Z ^ Z)
+
+# Numeric case: works directly
+U1 = Suzuki(reps=1, order=1).convert(time * H)
+print(U1)
+
+# Parameterized case: bind the parameter in the operator first, then convert
+t = Parameter("t")
+H_param = t * H
+
+# Substitute parameter before Suzuki conversion
+H_bound = H_param.assign_parameters({t: time})
+U2_t = Suzuki(reps=1, order=1).convert(H_bound)
+print(U2_t)
+```
+
+---
+
+4. **Version-specific notes**
+
+- This issue is specific to older `qiskit-terra` / `opflow` behavior, including `0.36.0`.
+- `opflow` has been deprecated in later Qiskit versions. For newer code, prefer the modern primitives/circuit-library workflow instead of `qiskit.opflow`.
+- If you must stay on `0.36.0`, the reliable pattern is:
+  - build the operator expression,
+  - assign/bind parameters on the operator,
+  - then call `Suzuki.convert(...)`.

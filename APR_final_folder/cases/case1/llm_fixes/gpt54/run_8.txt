@@ -1,0 +1,47 @@
+1. **Root cause**
+
+`label` and `ctrl_state` are being passed to `QuantumCircuit.cx()` and `QuantumCircuit.ccx()`, but those circuit-convenience methods do not accept those keyword arguments in standard Qiskit APIs.
+
+2. **Reasoning**
+
+- `qc.cx(0, 1, ...)` is a shorthand method for appending a CNOT gate.
+- `qc.ccx(0, 1, 2, ...)` is a shorthand method for appending a Toffoli gate.
+- These methods typically accept only qubit arguments and do not expose arbitrary gate-constructor options like `label` or `ctrl_state`.
+- If you want:
+  - a **custom label**, instantiate the gate object and append it.
+  - a **non-default control state**, use a controlled gate object that supports `ctrl_state`.
+
+Also note:
+- `cx` is a 1-control gate; `ctrl_state=0` means an **open control**.
+- `ccx` is a 2-control gate; `ctrl_state=1` is not the usual full 2-bit control specification. For two controls, the control state should correspond to both control bits, e.g. `'01'`, `'10'`, `'11'`, or equivalent integer form depending on Qiskit version.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import XGate
+
+qc = QuantumCircuit(3)
+
+# Controlled-X with one control, open control state |0>
+cx_gate = XGate().control(1, ctrl_state='0', label='Label')
+qc.append(cx_gate, [0, 1])
+
+# Double-controlled-X with two controls.
+# Example: ctrl_state='01' means:
+# - qubit 0 must be |0>
+# - qubit 1 must be |1>
+ccx_gate = XGate().control(2, ctrl_state='01', label='Label')
+qc.append(ccx_gate, [0, 1, 2])
+
+print(qc)
+```
+
+4. **Version-specific notes**
+
+- In many Qiskit versions, `QuantumCircuit.cx()` and `QuantumCircuit.ccx()` do **not** support `label` or `ctrl_state` directly.
+- The robust approach is to construct the gate explicitly via `XGate().control(...)` and append it with `qc.append(...)`.
+- `ctrl_state` formatting can vary slightly by version:
+  - often accepted as a bitstring like `'0'`, `'01'`, `'11'`
+  - sometimes accepted as an integer
+- For multi-control gates, ensure the control state width matches the number of control qubits. For 2 controls, use a 2-bit state such as `'01'` rather than `1` unless your installed version explicitly documents integer handling.

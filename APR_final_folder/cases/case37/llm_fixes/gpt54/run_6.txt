@@ -1,0 +1,57 @@
+1. **Root cause**
+
+- The code uses deprecated/removed Qiskit APIs:
+  - `from qiskit import Aer, compile`
+  - `from qiskit.backends.jobstatus import JOB_FINAL_STATES`
+- `compile(...)` is obsolete; modern Qiskit uses `transpile(...)` and then `backend.run(...)`.
+- Mutating `job_list` while iterating over it is unsafe and can skip jobs.
+
+2. **Reasoning**
+
+- In older Qiskit versions, `compile` produced a `qobj` for execution. In current Qiskit, circuits are typically transpiled and submitted directly.
+- `Aer` may no longer be available from `qiskit` directly; it is commonly imported from `qiskit_aer`.
+- `JOB_FINAL_STATES` import paths have changed across versions and polling manually is unnecessary here, especially for simulator jobs.
+- Removing elements from a list during iteration can cause some jobs to be skipped because the iterator index advances while the list shrinks.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, transpile
+from qiskit_aer import Aer
+
+n_qubits = 5
+qc_list = []
+
+for i in range(n_qubits):
+    qr = QuantumRegister(n_qubits, "q")
+    cr = ClassicalRegister(n_qubits, "c")
+    qc = QuantumCircuit(qr, cr)
+    qc.x(qr[i])
+    qc.measure(qr, cr)
+    qc_list.append(qc)
+
+backend = Aer.get_backend("qasm_simulator")
+
+# Transpile each circuit for the target backend
+transpiled_circuits = [transpile(qc, backend) for qc in qc_list]
+
+# Run each circuit and collect results
+job_list = [backend.run(circuit, shots=1024) for circuit in transpiled_circuits]
+
+for job in job_list:
+    result = job.result()
+    print(result.get_counts())
+```
+
+4. **Version-specific notes**
+
+- **Modern Qiskit**:
+  - Use `from qiskit_aer import Aer`
+  - Use `transpile(...)` instead of `compile(...)`
+- If you want to run all circuits in one job, this is also valid and often cleaner:
+  ```python
+  result = backend.run(transpile(qc_list, backend), shots=1024).result()
+  for i in range(len(qc_list)):
+      print(result.get_counts(i))
+  ```
+- If you truly need asynchronous polling, avoid modifying the list in-place during iteration. Use a separate list of unfinished jobs or iterate over a copy.

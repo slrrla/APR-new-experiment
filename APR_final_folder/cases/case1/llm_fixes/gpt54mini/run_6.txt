@@ -1,0 +1,50 @@
+1. **Root cause**
+
+`QuantumCircuit.cx()` and `QuantumCircuit.ccx()` do **not** accept the keyword arguments `label` or `ctrl_state` in the way shown.  
+Those methods are convenience wrappers for fixed CNOT / Toffoli gates, and `ctrl_state` is not a valid parameter for them. Also, `label` is not supported on these wrapper methods.
+
+2. **Reasoning**
+
+- `qc.cx(0, 1, ...)` creates a standard controlled-X gate with one control and one target. If you want a **controlled-on-0** version, you must use a controlled gate object (or equivalent decomposition), not `cx(..., ctrl_state=0)`.
+- `qc.ccx(0, 1, 2, ...)` creates the standard 2-control Toffoli gate. If you need a custom control state or metadata like a label, you should build the gate explicitly and append it.
+- In Qiskit, gate customization such as `ctrl_state` is generally available on gate objects created via `.control(...)` or by constructing controlled versions, not on these shorthand circuit methods.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+
+qc = QuantumCircuit(3)
+
+# Standard CNOT (control qubit 0 -> target qubit 1)
+qc.cx(0, 1)
+
+# Standard Toffoli (controls qubits 0,1 -> target qubit 2)
+qc.ccx(0, 1, 2)
+
+print(qc)
+```
+
+If you specifically need a control-on-0 gate, use an explicitly controlled gate:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import XGate
+
+qc = QuantumCircuit(3)
+
+# Controlled-X with control state '0' on qubit 0, target qubit 1
+cx_ctrl0 = XGate().control(1, ctrl_state=0)
+qc.append(cx_ctrl0, [0, 1])
+
+# Standard Toffoli
+qc.ccx(0, 1, 2)
+
+print(qc)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, `ctrl_state` is supported on controlled gate objects, not on `qc.cx()` / `qc.ccx()` convenience methods.
+- If you need labels, use `append()` with a gate object that supports metadata, or set the label on the gate object itself where applicable.
+- API behavior around controlled gates has evolved across Qiskit releases, so code that tries to pass `ctrl_state` directly into `cx`/`ccx` is not portable.

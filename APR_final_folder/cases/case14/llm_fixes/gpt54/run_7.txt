@@ -1,0 +1,104 @@
+1. **Root cause**
+
+The circuit prepares the wrong state because `cz(0, 1)` is applied while qubit 0 is still in `|0⟩`. A controlled-Z only adds a phase when both qubits are `|1⟩`, so here it has no effect. As a result, the expectation of  
+\[
+(Z \otimes I) - i(Y \otimes I)
+\]
+is evaluated on qubit 0 in `|0⟩`, giving `1`, not the intended imaginary value.
+
+A second issue is that the code relies on `qiskit.opflow` and `QuantumInstance`, which are deprecated/removed in newer Qiskit versions.
+
+---
+
+2. **Reasoning**
+
+Let’s inspect the circuit:
+
+```python
+state = QuantumCircuit(2)
+state.h(1)
+state.sdg(1)
+state.cz(0, 1)
+state.h(1)
+```
+
+- Qubit 0 is never changed, so it remains in `|0⟩`.
+- Qubit 1 undergoes single-qubit gates.
+- `cz(0,1)` does nothing unless qubit 0 has amplitude on `|1⟩`.
+
+So the full state is separable, with qubit 0 still `|0⟩`. Since the observable acts only on qubit 0:
+
+```python
+obs = (Z ^ I) - 1j * (Y ^ I)
+```
+
+its expectation is just:
+
+- \(\langle 0 | Z | 0 \rangle = 1\)
+- \(\langle 0 | Y | 0 \rangle = 0\)
+
+therefore:
+
+\[
+\langle Z - iY \rangle = 1 - i \cdot 0 = 1
+\]
+
+So the reported expectation `0+1j` is inconsistent with the actual circuit.
+
+Also, sampling this observable with `qasm_simulator` is problematic in the old `opflow` path because the operator is non-Hermitian. Shot-based estimation is naturally defined for Hermitian observables; for a non-Hermitian operator, you should decompose into Hermitian parts and estimate them separately, or use exact statevector evaluation.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import Statevector, SparsePauliOp
+
+# Build the circuit
+state = QuantumCircuit(2)
+
+state.h(1)
+state.sdg(1)
+state.cz(0, 1)
+state.h(1)
+
+print(state)
+
+# Observable: (Z ⊗ I) - i (Y ⊗ I)
+# In qiskit.quantum_info, Pauli labels are little-endian with respect to qubit indices:
+# "IZ" means Z on qubit 0, I on qubit 1
+# "IY" means Y on qubit 0, I on qubit 1
+obs = SparsePauliOp.from_list([
+    ("IZ", 1.0),
+    ("IY", -1j),
+])
+
+# Exact expectation value from statevector
+sv = Statevector.from_instruction(state)
+exp_val = sv.expectation_value(obs)
+
+print("Exact expectation value:", exp_val)
+
+# If you want shot-based estimation, estimate Hermitian parts separately:
+# Re(<O>) = <Z ⊗ I>
+# Im(<O>) = -<Y ⊗ I>
+z_obs = SparsePauliOp.from_list([("IZ", 1.0)])
+y_obs = SparsePauliOp.from_list([("IY", 1.0)])
+
+exp_z = sv.expectation_value(z_obs)
+exp_y = sv.expectation_value(y_obs)
+
+reconstructed = exp_z - 1j * exp_y
+
+print("Reconstructed from Hermitian parts:", reconstructed)
+```
+
+---
+
+4. **Version-specific notes**
+
+- **Qiskit 1.x and newer**: `qiskit.opflow` is deprecated/removed. Use `qiskit.quantum_info` (`Statevector`, `SparsePauliOp`) instead.
+- **`QuantumInstance`** is also deprecated/removed in modern Qiskit workflows.
+- **Sampling non-Hermitian observables**: `(Z ^ I) - 1j*(Y ^ I)` is non-Hermitian. For shot-based estimation, split it into Hermitian components and estimate each separately.
+- If your intent was to create a state with expectation `1j`, then the **circuit itself must be changed**; the current circuit does not produce that value.

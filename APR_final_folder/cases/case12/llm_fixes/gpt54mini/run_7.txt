@@ -1,0 +1,35 @@
+1. **Root cause**
+
+`qc.measure_all()` adds a new measurement register and measures all qubits into it, which conflicts with the explicitly created classical register and can lead to unexpected output structure. For a simple 2-qubit Bell-like superposition, you likely want to measure into the existing classical register with `qc.measure(qr, cr)`.
+
+2. **Reasoning**
+
+- `qc.h(qr)` applies Hadamard to both qubits, creating a uniform superposition over 4 states.
+- `measure_all()` is convenient, but it auto-creates measurements into a separate classical register if needed.
+- Since the circuit already has `cr = ClassicalRegister(2, name='creg')`, the more correct and predictable approach is to measure the quantum register into that classical register explicitly.
+- In modern Qiskit/Aer usage, `backend.run(circuit)` is valid, but explicit measurement mapping is important for clean counts.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit_aer import Aer
+
+qr = QuantumRegister(2, name='qreg')
+cr = ClassicalRegister(2, name='creg')
+qc = QuantumCircuit(qr, cr)
+
+qc.h(qr)
+qc.measure(qr, cr)
+
+backend = Aer.get_backend('qasm_simulator')
+result = backend.run(qc).result()
+
+print(result.get_counts())
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, `execute(...)` is deprecated in favor of `backend.run(...)` or `transpile(...)` + `backend.run(...)`.
+- `measure_all()` is fine if you want an automatically added classical register, but then you should not also rely on a separately declared classical register for output formatting.
+- If you want deterministic bitstring ordering, remember Qiskit count keys are reported in classical-bit order, which can appear reversed relative to qubit indexing.

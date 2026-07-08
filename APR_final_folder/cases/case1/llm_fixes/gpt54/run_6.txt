@@ -1,0 +1,48 @@
+1. **Root cause**
+
+`QuantumCircuit.cx()` and `QuantumCircuit.ccx()` do not accept the keyword arguments `label` and `ctrl_state` in this direct shorthand form. Those methods are convenience wrappers with fixed signatures, so passing unsupported kwargs raises an argument error.
+
+2. **Reasoning**
+
+In Qiskit, `cx` and `ccx` are standard-gate helper methods. They typically accept only qubit indices and a few method-specific options, not arbitrary gate-construction parameters.
+
+If you want:
+
+- a custom `label`, or
+- a non-default `ctrl_state`,
+
+you should explicitly create the gate object and append it to the circuit.
+
+For controlled-X variants:
+
+- `CXGate(ctrl_state=...)` is the correct gate object for a 2-qubit controlled-X.
+- `CCXGate(ctrl_state=...)` is the correct gate object for a 3-qubit double-controlled-X.
+
+You can then set the label on the gate instance, or use `.to_mutable()` if needed before modifying attributes.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import CXGate, CCXGate
+
+qc = QuantumCircuit(3)
+
+# Controlled-X with custom control state and label
+cx_gate = CXGate(ctrl_state=0).to_mutable()
+cx_gate.label = "Label"
+qc.append(cx_gate, [0, 1])
+
+# Double-controlled-X with custom control state and label
+ccx_gate = CCXGate(ctrl_state=1).to_mutable()
+ccx_gate.label = "Label"
+qc.append(ccx_gate, [0, 1, 2])
+
+print(qc)
+```
+
+4. **Version-specific notes**
+
+- In many Qiskit versions, `qc.cx(...)` and `qc.ccx(...)` do **not** support `label` or `ctrl_state` as direct keyword arguments.
+- Using explicit gate objects via `CXGate` and `CCXGate` is the most robust approach across versions.
+- If `.label` assignment fails because the gate is immutable in your installed version, `to_mutable()` is the correct fix before setting the label.

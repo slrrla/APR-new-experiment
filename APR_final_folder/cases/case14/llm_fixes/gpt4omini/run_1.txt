@@ -1,0 +1,34 @@
+1. **Root Cause**: The problem arises from the improper use of the `StateFn` in combination with the observable and the quantum circuit. The expression `~StateFn(obs) @ StateFn(state)` is incorrect because it does not represent a valid quantum state or expectation value calculation.
+
+2. **Reasoning**: The operator `StateFn(obs)` should be applied to a state vector or density matrix. The `~` operator (which represents the adjoint) is not correctly applied in this context. Furthermore, to compute the expectation value correctly, we should be using the `PauliExpectation` class to handle the observable correctly with respect to the state defined in the quantum circuit.
+
+3. **Corrected Solution**: 
+```python
+from qiskit import Aer, QuantumCircuit
+from qiskit.opflow import CircuitSampler, StateFn, Z, Y, I, PauliExpectation
+from qiskit.utils import QuantumInstance
+
+# Create the quantum circuit
+state = QuantumCircuit(2)
+state.h(1)
+state.sdg(1)
+state.cz(0, 1)
+state.h(1)
+print(state)
+
+# Define the observable
+obs = (Z ^ I) - 1j * (Y ^ I)
+
+# Create the StateFn for the circuit and the observable
+state_fn = StateFn(state)
+observable = StateFn(obs, is_measurement=True)
+
+# Use PauliExpectation to compute the expectation value
+expectation = PauliExpectation().convert(observable @ state_fn)
+
+# Evaluate the expectation value
+print('Eval ', expectation.eval())  # Should give a complex number
+print('Qasm ', CircuitSampler(QuantumInstance(Aer.get_backend('qasm_simulator'), shots=100000)).convert(expectation).eval())  # Should give the expectation value with shot noise
+```
+
+4. **Version-specific Notes**: This solution is compatible with Qiskit version 0.26.0 and later, where the `PauliExpectation` class is introduced to manage expectation values in a more structured manner. Ensure that the correct version of Qiskit is installed to avoid compatibility issues.

@@ -1,0 +1,97 @@
+1. **Root cause**
+
+- The code uses deprecated/removed Qiskit APIs:
+  - `QuantumCircuit.cu1(...)` is no longer available in modern Qiskit.
+  - `execute(...)` is no longer the recommended/available path in newer versions.
+- The inverse QFT implementation is incomplete for standard QPE output ordering:
+  - It is missing the final qubit swaps, so measured bit order is reversed relative to the usual QFT convention.
+- There is also a logic issue:
+  - `shots = 2**17` is assigned but never used.
+  - The circuit is run twice, with the first result discarded.
+
+2. **Reasoning**
+
+- In current Qiskit, `cu1` was replaced by `cp` (controlled-phase gate). So:
+  - `circ.cu1(angle, control, target)` → `circ.cp(angle, control, target)`
+- `execute(...)` has been phased out in favor of transpiling and using `backend.run(...)`.
+- In QPE, after the controlled powers of the phase unitary, the inverse QFT is applied to the counting register. A standard inverse QFT typically includes swaps to restore the expected bit significance order. Without swaps, the output bitstring is reversed.
+- Since the unitary here is just a phase rotation on `|1⟩`, preparing `s` in `|1⟩` is correct. The controlled phase powers are also conceptually correct.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, transpile
+from qiskit_aer import AerSimulator
+import math
+
+
+def qft_dagger(circ, q, n):
+    """n-qubit inverse QFT on register q in circuit circ."""
+    # Reverse qubit order to match standard QFT convention
+    for i in range(n // 2):
+        circ.swap(q[i], q[n - i - 1])
+
+    for j in range(n):
+        # Apply controlled phase rotations
+        for m in range(j):
+            circ.cp(-math.pi / (2 ** (j - m)), q[m], q[j])
+        circ.h(q[j])
+
+
+def n_hadamard(circ, q, n):
+    """Apply Hadamard to first n qubits in q."""
+    for i in range(n):
+        circ.h(q[i])
+
+
+def build_state_vector(circ, inp, s):
+    """Prepare computational basis state from binary string inp on register s."""
+    for i, bit in enumerate(inp):
+        if bit == '1':
+            circ.x(s[i])
+
+
+nancilla = 3
+theta = 0.78
+
+q = QuantumRegister(nancilla, 'q')
+s = QuantumRegister(1, 's')
+c = ClassicalRegister(nancilla, 'c')
+
+qpe = QuantumCircuit(q, s, c)
+
+# Prepare eigenstate |1>
+build_state_vector(qpe, '1', s)
+
+# Apply Hadamards to counting register
+n_hadamard(qpe, q, nancilla)
+
+# Apply controlled-U^(2^k), where U|1> = exp(2πiθ)|1>
+for i in range(nancilla):
+    power = 2 ** (nancilla - i - 1)
+    angle = 2 * math.pi * theta * power
+    qpe.cp(angle, q[i], s[0])
+
+# Apply inverse QFT
+qft_dagger(qpe, q, nancilla)
+
+# Measure counting register
+qpe.measure(q, c)
+
+backend = AerSimulator()
+tqc = transpile(qpe, backend)
+result = backend.run(tqc, shots=1000).result()
+answer = result.get_counts()
+
+print(answer)
+```
+
+4. **Version-specific notes**
+
+- **Qiskit 1.x+**
+  - `cu1` is replaced by `cp`.
+  - Prefer `transpile(...); backend.run(...)` over `execute(...)`.
+- If you want a built-in inverse QFT in some Qiskit versions, you can also use the circuit library:
+  - `from qiskit.circuit.library import QFT`
+  - then append `QFT(num_qubits=nancilla, inverse=True, do_swaps=True)`
+- If bit order appears unexpected, remember Qiskit count strings are displayed with the most significant classical bit on the left.

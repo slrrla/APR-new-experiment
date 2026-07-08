@@ -1,0 +1,123 @@
+1. **Root cause**
+
+`ProcessTomography` is configured with the wrong **preparation basis**.  
+You passed:
+
+```python
+preparation_basis=PauliMeasurementBasis()
+```
+
+but process tomography requires a **state-preparation basis**, not a measurement basis. This mismatch may let circuit generation/run proceed, but it breaks tomography analysis when `analysis=True`.
+
+There is also a secondary issue: the keyword arguments differ across `qiskit-experiments` versions (`measurement_qubits`/`preparation_qubits`/`qubits` vs `measurement_indices`/`preparation_indices`/`physical_qubits`).
+
+---
+
+2. **Reasoning**
+
+Process tomography builds circuits of the form:
+
+- prepare an input state,
+- apply the process/circuit under test,
+- measure in a tomography basis.
+
+So the two bases have different roles:
+
+- `measurement_basis` must be a measurement basis, e.g. `PauliMeasurementBasis()`
+- `preparation_basis` must be a preparation basis, e.g. `PauliPreparationBasis()` or `Pauli6PreparationBasis()`
+
+Your code uses `PauliMeasurementBasis()` for both. That is invalid semantically. The experiment object may still generate circuits, and `run(analysis=False)` succeeds because only execution happens. But once analysis starts, tomography fitters expect valid preparation-basis metadata/operators and fail.
+
+Also, your circuit is declared as:
+
+```python
+circ = QuantumCircuit(1, 1)
+```
+
+For process tomography, the classical register is unnecessary. It usually won’t cause the core failure, but using `QuantumCircuit(1)` is cleaner because tomography appends its own measurement operations.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_experiments.library import ProcessTomography
+from qiskit_experiments.library.tomography.basis.pauli_basis import (
+    PauliMeasurementBasis,
+    PauliPreparationBasis,
+)
+from qiskit_aer import AerSimulator
+from qiskit_ibm_runtime.fake_provider import FakeParisV2
+
+# Backend
+backend = AerSimulator.from_backend(FakeParisV2())
+
+# Circuit under test
+circ = QuantumCircuit(1)
+circ.x(0)
+
+# Build ProcessTomography with the correct basis types
+# Use version-compatible argument names where possible.
+try:
+    # Newer qiskit-experiments API
+    tomo = ProcessTomography(
+        circuit=circ,
+        measurement_basis=PauliMeasurementBasis(),
+        measurement_indices=None,
+        preparation_basis=PauliPreparationBasis(),
+        preparation_indices=None,
+        basis_indices=None,
+        physical_qubits=None,
+    )
+except TypeError:
+    # Older qiskit-experiments API
+    tomo = ProcessTomography(
+        circuit=circ,
+        measurement_basis=PauliMeasurementBasis(),
+        measurement_qubits=None,
+        preparation_basis=PauliPreparationBasis(),
+        preparation_qubits=None,
+        basis_indices=None,
+        qubits=None,
+    )
+
+print(f"There are {len(tomo.circuits())} circuits to run")
+
+# Execution only
+expdata_no_analysis = tomo.run(backend=backend, analysis=False).block_for_results()
+print("Run without analysis completed")
+
+# Execution + analysis
+expdata_with_analysis = tomo.run(backend=backend, analysis=True).block_for_results()
+print("Run with analysis completed")
+
+# Optional: inspect analysis results
+for result in expdata_with_analysis.analysis_results():
+    print(result)
+```
+
+---
+
+4. **Version-specific notes**
+
+- **Main API difference**:
+  - Older versions use:
+    - `measurement_qubits`
+    - `preparation_qubits`
+    - `qubits`
+  - Newer versions use:
+    - `measurement_indices`
+    - `preparation_indices`
+    - `physical_qubits`
+
+- **Basis classes**:
+  - Use `PauliMeasurementBasis()` only for `measurement_basis`
+  - Use `PauliPreparationBasis()` or `Pauli6PreparationBasis()` for `preparation_basis`
+
+- **Backend imports**:
+  - Modern fake backends come from `qiskit_ibm_runtime.fake_provider`
+  - Older examples may use deprecated mock backends from `qiskit.test.mock`
+
+- **Circuit shape**:
+  - For tomography experiments, prefer `QuantumCircuit(n_qubits)` without classical bits unless explicitly needed.

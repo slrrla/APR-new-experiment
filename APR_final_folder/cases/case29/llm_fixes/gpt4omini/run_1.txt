@@ -1,0 +1,60 @@
+1. **Root cause**: The problem lies in the incorrect application of the controlled unitary operation `cu1`. The function `cu1` is deprecated and replaced by `cp` in newer versions of Qiskit. Additionally, the measurement of the classical register can lead to incorrect results if the qubits are measured before the completion of the quantum circuit.
+
+2. **Reasoning**: The `cu1` gate is used to apply a controlled phase shift, but since it has been deprecated, the correct approach is to use `cp` (controlled phase) for newer versions of Qiskit. Furthermore, the measurement of qubits should occur after all quantum operations are completed to ensure the results reflect the state after processing.
+
+3. **Corrected solution**:
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, execute, Aer
+import math
+
+def qft_dagger(circ, q, n):
+    """n-qubit inverse QFT on q in circ."""
+    for i in range(n-1, -1, -1):
+        for m in range(1, n-i+1):
+            circ.cp(-2 * math.pi / 2**m, q[i+m-1], q[i])
+        circ.h(q[i])
+        circ.barrier()
+
+def n_hadamard(circ, q, n):
+    """Apply n qubits Hadamard in circ on q"""
+    for i in range(n):
+        circ.h(q[i])
+
+def build_state_vector(circ, inp, s):
+    """Build state vector in circ from inp (a binary string)"""
+    for i, e in enumerate(inp):
+        if e == '1':
+            circ.x(s[i])
+
+nancilla = 3
+theta = 0.78
+q = QuantumRegister(nancilla, 'q')
+s = QuantumRegister(1, 's')
+c = ClassicalRegister(nancilla, 'c')
+
+qpe = QuantumCircuit(q, s, c)
+
+build_state_vector(qpe, '1', s)
+
+# Applying Hadamard on ancilla
+n_hadamard(qpe, q, nancilla)
+
+for i in range(nancilla):
+    # Applying U^(2^(n-j)) on qubit j 
+    qpe.cp(2 * math.pi * theta * 2**(nancilla-i-1), q[i], s[0])
+
+# Applying inverse QFT
+qft_dagger(qpe, q, nancilla)
+
+# Measure qubits after all operations
+for i in range(nancilla):
+    qpe.measure(q[i], c[i])
+
+backend = Aer.get_backend('qasm_simulator')
+shots = 2**17
+results = execute(qpe, backend, shots=1000).result()
+answer = results.get_counts()   
+print(answer)
+```
+
+4. **Version-specific notes**: This solution is applicable to Qiskit version 0.26.0 and later, where `cu1` has been deprecated in favor of `cp`. Ensure that your environment is up to date to use the latest features and improvements.

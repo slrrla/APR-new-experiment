@@ -1,0 +1,45 @@
+1. **Root cause**  
+The issue lies in the placement of the measurement operations. The measurement of qubits should be done after the necessary quantum operations are complete and should not interfere with the state preparation for further operations. In this case, the measurement of qubits is performed before the final operations needed for the teleportation protocol are applied.
+
+2. **Reasoning**  
+In the quantum teleportation protocol, after performing the necessary operations (including the conditional operations based on measurements), the measurements should be performed on the qubits that are being teleported. If measurements are done too early, it collapses the quantum state and prevents the subsequent operations from having the intended effect. Additionally, the measurement of the third qubit should happen after the conditional operations based on the results of measuring the first two qubits.
+
+3. **Corrected solution**  
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import Aer
+
+qc = QuantumCircuit(3, 3)
+
+qc.x(0)  # q -> 1
+qc.barrier()
+
+qc.h(1)
+qc.cx(1, 2)
+qc.barrier()
+
+# Next, apply the teleportation protocol.
+qc.cx(0, 1)
+qc.h(0)
+qc.barrier()
+
+# We measure these qubits and use the classical results to perform an operation
+qc.measure(0, 0)
+qc.measure(1, 1)
+
+# After measuring, we perform the operations based on the results
+qc.cx(1, 2)  # This operation depends on the measurement of qubit 1
+qc.cz(0, 2)  # This operation depends on the measurement of qubit 0
+
+# Finally, measure the last qubit
+qc.measure(2, 2)
+
+backend = Aer.get_backend('qasm_simulator')
+job = backend.run(qc, shots=1, memory=True).result()
+result = job.get_memory()[0]
+print(result)  # Output the measurement results
+qc.draw()
+```
+
+4. **Version-specific notes if relevant**  
+Ensure that you are using a compatible version of Qiskit where the `QuantumCircuit` and `Aer` functionalities are consistent. As of Qiskit version 0.24.0 and later, the use of `StatevectorSampler` has been made optional and should not impact the basic functionality demonstrated in this code. Always refer to the latest documentation for any updates on API changes or deprecations.

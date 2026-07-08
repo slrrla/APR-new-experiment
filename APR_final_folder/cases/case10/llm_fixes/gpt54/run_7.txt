@@ -1,0 +1,42 @@
+1. **Root cause**
+
+`qc.p(0.24, 0)` is not the bug. The likely issue is the import style and version compatibility around gate names and decomposition behavior.
+
+Two common failure modes here are:
+
+- Using `from qiskit import *`, which is fragile and discouraged.
+- Expecting `decompose()` to expand `p` into lower-level gates, even though `p` is already a standard basis gate in modern Qiskit and may print unchanged.
+
+2. **Reasoning**
+
+- In older Qiskit versions, `u1` existed and was commonly used for a phase rotation.
+- In newer Qiskit versions, `u1` is deprecated/removed in favor of `p`, which is the correct replacement:
+  - `u1(λ)` ≈ `p(λ)`
+- So changing `qc.u1(0.24, 0)` to `qc.p(0.24, 0)` is correct for modern Qiskit.
+- However, `qc.decompose()` only decomposes composite instructions. Since `p` is already a primitive instruction, `decompose()` may not change the circuit.
+- If the goal is just to verify the circuit, print `qc` instead of relying on `decompose()`.
+- If the goal is compatibility across versions, use explicit imports and optionally fall back to `u1` for old releases.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+
+qc = QuantumCircuit(1)
+
+# Modern Qiskit: use phase gate p instead of deprecated u1
+qc.p(0.24, 0)
+
+# Print the circuit directly
+print(qc)
+
+# If you specifically want a decomposed form, this may remain unchanged
+# because 'p' is already a standard gate.
+print(qc.decompose())
+```
+
+4. **Version-specific notes**
+
+- **Modern Qiskit**: `u1` is deprecated/removed; use `p(theta, qubit)`.
+- **Older Qiskit**: `p` may not exist yet; `u1(lambda, qubit)` was the older API.
+- `decompose()` does **not** guarantee that every gate will be rewritten; it only expands composite instructions. For a primitive gate like `p`, no visible change is expected.

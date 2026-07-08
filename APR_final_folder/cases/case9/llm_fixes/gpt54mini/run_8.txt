@@ -1,0 +1,33 @@
+1. **Root cause**
+
+`pulse.build(FakeArmonk())` is being used with a backend whose pulse configuration does not provide a usable drive channel in the way this code expects. As a result, the builder context produces an empty schedule, so `phase_test_sched.instructions` is `()`.
+
+2. **Reasoning**
+
+`ShiftPhase` must be applied to a valid pulse channel inside a backend-supported pulse program. The issue is not the `Parameter('phase')` itself; it is the backend choice and/or channel access pattern. In newer Qiskit versions, fake backends may differ in pulse support and channel availability. If the backend does not expose the expected pulse configuration, the schedule builder may silently yield no instructions.
+
+A robust fix is to use a backend with known pulse support and to obtain the drive channel from the backend configuration, rather than hard-coding assumptions about channel availability.
+
+3. **Fixed solution**
+
+```python
+from qiskit.circuit import Parameter
+from qiskit import pulse
+from qiskit.providers.fake_provider import FakeOpenPulse2Q  # pulse-capable fake backend
+
+phase = Parameter("phase")
+
+backend = FakeOpenPulse2Q()
+
+with pulse.build(backend) as phase_test_sched:
+    ch0 = pulse.drive_channel(0)
+    pulse.shift_phase(phase, ch0)
+
+print(phase_test_sched.instructions)
+```
+
+4. **Version-specific notes**
+
+- In Qiskit 0.45+, `FakeArmonk` may not be the best choice for pulse examples because fake backend pulse support varies.
+- Prefer a backend explicitly designed for pulse workflows, such as `FakeOpenPulse*` backends.
+- Also note the modern lowercase pulse builder API: `pulse.shift_phase(...)` is the current style; `pulse.ShiftPhase(...)` may be deprecated or less consistent across versions.

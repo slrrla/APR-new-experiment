@@ -1,0 +1,69 @@
+1. **Root cause**
+
+`Operator(...)` cannot be constructed from a circuit that still contains an instruction with an unresolved **global phase parameter** inside a custom gate definition. In this code, `x` is assigned only on `base`, but the appended gate `custom` was created from a parameterized circuit via `.to_gate()`, and its internal/global-phase parameterization is not resolved in a way `Operator` can evaluate directly.
+
+2. **Reasoning**
+
+- `custom` is created from:
+
+  ```python
+  QuantumCircuit(1, global_phase=x).to_gate()
+  ```
+
+  so the resulting gate carries a parameterized definition whose effect is only a global phase.
+
+- `base.append(custom, [0], [])` inserts that parameterized gate into `base`.
+
+- Although `base.assign_parameters({x: math.pi})` appears to bind the parameter, conversion to `Operator` may still fail because:
+  - `Operator` requires a fully numeric circuit/unitary.
+  - Parameterized custom instructions, especially those involving `global_phase`, are not always resolved cleanly through nested gate definitions during operator construction.
+
+- The simplest robust fix is to avoid embedding the parameterized global phase inside a custom gate. Instead, assign the global phase directly on the circuit you want to convert, or decompose/bind before conversion.
+
+3. **Corrected solution**
+
+```python
+import math
+
+from qiskit.circuit import Parameter, QuantumCircuit
+from qiskit.quantum_info import Operator
+
+x = Parameter("x")
+
+# Put the parameterized global phase directly on the circuit
+qc = QuantumCircuit(1, global_phase=x)
+
+# Bind the parameter before converting to Operator
+qc_bound = qc.assign_parameters({x: math.pi})
+
+op = Operator(qc_bound)
+print(op)
+```
+
+If you specifically need a reusable gate-like object, bind before converting to a gate:
+
+```python
+import math
+
+from qiskit.circuit import Parameter, QuantumCircuit
+from qiskit.quantum_info import Operator
+
+x = Parameter("x")
+
+template = QuantumCircuit(1, global_phase=x)
+bound_gate = template.assign_parameters({x: math.pi}).to_gate()
+
+base = QuantumCircuit(1)
+base.append(bound_gate, [0])
+
+op = Operator(base)
+print(op)
+```
+
+4. **Version-specific notes**
+
+- Qiskit behavior around parameter binding in nested custom instructions and handling of `global_phase` has varied across versions.
+- In general, `Operator` works most reliably when:
+  - all parameters are numerically bound, and
+  - custom gates are already concrete before being appended.
+- If using an older Qiskit release, parameter propagation through `Gate.definition` may be less robust, especially for metadata-like properties such as `global_phase`.

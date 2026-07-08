@@ -1,0 +1,66 @@
+1. **Root cause**
+
+The code builds `test_Z` and `test_X` incorrectly and submits the job with an invalid `backend` argument:
+
+- `measure_Z.measure(qr, cr)` is called, but `measure_X` never gets any gates or measurements.
+- `qc.compose(measure_Z)` and `qc.compose(measure_X)` do **not** modify `qc` in place; they return new circuits, but `test_X` still has no measurement, so `get_counts(test_X)` would fail or be meaningless.
+- `my_backend.run([test_Z, test_X], backend='my_backend', shots=1000)` is wrong because `run()` is already bound to the backend object. The `backend=` keyword is invalid here.
+- `print(qc.h(qr[0]))` and `print(measure_Z.measure(qr,cr))` print `InstructionSet`/`None`, not useful circuit content.
+
+2. **Reasoning**
+
+In Qiskit:
+
+- `qc.h(qr[0])` mutates `qc`; it does not return the circuit.
+- `measure()` also mutates the circuit it is called on.
+- To create separate measurement-basis circuits, first prepare the state, then copy it and append basis-specific operations:
+  - Z-basis: just measure.
+  - X-basis: apply `H` before measurement.
+- `Aer.get_backend("qasm_simulator")` returns a backend object, so execution is done with `backend.run(circuits, shots=...)`.
+- Counts are only available for circuits with measurements.
+
+3. **Corrected solution**
+
+```python
+import qiskit as qk
+from qiskit_aer import Aer
+
+# Backend
+backend = Aer.get_backend("qasm_simulator")
+
+# Base state-preparation circuit
+qr = qk.QuantumRegister(2, "q")
+cr = qk.ClassicalRegister(2, "c")
+qc = qk.QuantumCircuit(qr, cr)
+
+qc.h(qr[0])  # prepare |+0>
+
+# Z-basis measurement circuit
+test_Z = qc.copy()
+test_Z.measure(qr, cr)
+
+# X-basis measurement circuit
+test_X = qc.copy()
+test_X.h(qr[0])      # rotate X basis to Z basis before measurement
+test_X.measure(qr, cr)
+
+# Run both circuits
+job = backend.run([test_Z, test_X], shots=1000)
+result = job.result()
+
+# Print circuits and counts
+print("Z-basis circuit:")
+print(test_Z)
+print("Z-basis counts:", result.get_counts(test_Z))
+
+print("\nX-basis circuit:")
+print(test_X)
+print("X-basis counts:", result.get_counts(test_X))
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit, `Aer` is typically imported from `qiskit_aer`, not `qiskit`.
+- `execute()` usage has changed across versions; `backend.run(...)` is the safer modern pattern here.
+- `compose()` returns a new circuit and does not mutate in place unless `inplace=True` is used.
+- If using Qiskit 1.x, this code pattern is compatible as long as `qiskit-aer` is installed.

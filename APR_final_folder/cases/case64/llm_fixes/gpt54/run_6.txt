@@ -1,0 +1,49 @@
+1. **Root cause**
+
+`qc.control(4, ctrl_state=0)` is invalid here because `QuantumCircuit.control(...)` creates a **controlled version of an entire circuit/instruction**, not a control on the last gate already appended to `qc`. In this code, `qc` is a 5-qubit circuit, so calling `.control(4)` attempts to build a new controlled circuit object, which is not what you want for “a controlled `ry` on qubit 4”.
+
+Also, a controlled single-qubit gate needs:
+- explicit **control qubits**
+- a **target qubit**
+
+The current code only applies `ry(theta1, 4)` to qubit 4, then incorrectly calls `.control(...)` on the whole circuit.
+
+2. **Reasoning**
+
+If the goal is a multi-controlled `RY` with `ctrl_state=0`, you should construct the controlled gate from the gate itself, then append it to the circuit with the correct qubit list.
+
+Typical pattern:
+- create the base gate: `RYGate(theta1)`
+- convert it to a controlled gate: `.control(num_ctrl_qubits=4, ctrl_state='0000')`
+- append it to 5 qubits: 4 controls + 1 target
+
+For example, with qubits `0,1,2,3` as controls and `4` as target:
+- controls in state `0000`
+- apply `RY(theta1)` on qubit `4`
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit import Parameter
+from qiskit.circuit.library import RYGate
+
+theta1 = Parameter('θ1')
+
+# 4 control qubits (0,1,2,3) and 1 target qubit (4)
+qc = QuantumCircuit(5)
+
+# Create a 4-controlled RY gate with open controls (control state = 0000)
+mcry = RYGate(theta1).control(num_ctrl_qubits=4, ctrl_state='0000')
+
+# Append to the circuit: controls first, then target
+qc.append(mcry, [0, 1, 2, 3, 4])
+
+qc.draw("mpl")
+```
+
+4. **Version-specific notes**
+
+- In Qiskit, `QuantumCircuit.control()` is meant for converting a **circuit** into a controlled circuit, not for modifying a previously appended gate in place.
+- `ctrl_state` may be passed as an integer or bitstring depending on version/context; using a bitstring like `'0000'` is often the clearest for multi-control gates.
+- If `qc.draw("mpl")` fails, ensure `matplotlib` is installed.

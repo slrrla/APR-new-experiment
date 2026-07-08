@@ -1,0 +1,56 @@
+1. **Root cause**
+
+The code uses deprecated/removed Qiskit APIs and has a logic issue in how jobs are polled:
+
+- `compile` is deprecated/removed in modern Qiskit; use `transpile`.
+- `Aer` import location may differ depending on installed package version (`qiskit-aer` vs older `qiskit` meta-package).
+- `JOB_FINAL_STATES` and manual job polling are outdated and unnecessarily error-prone.
+- The loop removes items from `job_list` while iterating over it, which can skip jobs or behave inconsistently.
+
+2. **Reasoning**
+
+In current Qiskit versions, circuits should be transpiled for the backend before execution. The old `compile()` workflow was part of earlier Qiskit releases and no longer applies. Also, `backend.run()` returns a job that can be queried directly; if you want all results, it is simpler and safer to wait for completion with `job.result()` rather than mutating the list during iteration.
+
+The circuit construction itself is fine: it prepares one `X` on each qubit in separate circuits and measures all qubits. The main issue is execution/API compatibility and job handling.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, transpile
+from qiskit_aer import AerSimulator
+
+n_qubits = 5
+qc_list = []
+
+for i in range(n_qubits):
+    qr = QuantumRegister(n_qubits, name="q")
+    cr = ClassicalRegister(n_qubits, name="c")
+    qc = QuantumCircuit(qr, cr)
+    qc.x(qr[i])
+    qc.measure(qr, cr)
+    qc_list.append(qc)
+
+backend = AerSimulator()
+
+# Transpile all circuits for the chosen backend
+tqc_list = transpile(qc_list, backend)
+
+# Run as a batch
+job = backend.run(tqc_list)
+result = job.result()
+
+for idx, qc in enumerate(tqc_list):
+    print(f"Circuit {idx}: {result.get_counts(qc)}")
+```
+
+4. **Version-specific notes**
+
+- **Modern Qiskit (0.40+ / 1.x)**:
+  - Use `from qiskit import transpile`
+  - Use `from qiskit_aer import AerSimulator`
+  - Do **not** use `compile`
+  - Avoid `JOB_FINAL_STATES`; prefer `job.result()` or `job.status()` only when needed
+
+- **Older Qiskit versions**:
+  - `Aer` may be imported from `qiskit` instead of `qiskit_aer`
+  - `compile` and `JOB_FINAL_STATES` may exist, but they are legacy APIs and should be replaced for forward compatibility

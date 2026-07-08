@@ -1,0 +1,147 @@
+1. **Root cause**
+
+`exp_val.eval()` is being computed on a **non-normalized statevector**.  
+The circuit prepares \((|00\rangle - i|01\rangle)/\sqrt{2}\), but because no initial Hadamard is applied to qubit 0 before `cz`, the `cz` gate never acts nontrivially on the populated branch. The resulting expectation of
+
+\[
+(Z \otimes I) - i(Y \otimes I)
+\]
+
+on that state is **0**, not \(i\).
+
+So the mismatch is not caused by Aer import compatibility; it is caused by incorrect state preparation and a misleading expectation about the analytic value.
+
+---
+
+2. **Reasoning**
+
+The circuit is:
+
+```python
+state = QuantumCircuit(2)
+state.h(1)
+state.sdg(1)
+state.cz(0, 1)
+state.h(1)
+```
+
+Starting from \(|00\rangle\):
+
+- `h(1)` puts qubit 1 into \((|0\rangle + |1\rangle)/\sqrt{2}\)
+- `sdg(1)` gives \((|0\rangle - i|1\rangle)/\sqrt{2}\) on qubit 1
+- `cz(0,1)` does nothing here, because qubit 0 is still always \(|0\rangle\)
+- `h(1)` transforms that into a superposition on qubit 1, but qubit 0 remains \(|0\rangle\)
+
+Equivalently, the final 2-qubit state is:
+\[
+\frac{1-i}{2}|00\rangle + \frac{1+i}{2}|01\rangle
+\]
+
+For the observable
+\[
+(Z \otimes I) - i(Y \otimes I),
+\]
+both terms act only on qubit 0. Since qubit 0 is definitely in \(|0\rangle\),
+
+- \(\langle Z \otimes I \rangle = 1\)
+- \(\langle Y \otimes I \rangle = 0\)
+
+Therefore the expectation is:
+\[
+1 - i \cdot 0 = 1
+\]
+
+However, in opflow, depending on how the circuit/state function is interpreted and sampled, non-Hermitian observables and basis-rotation sampling can be subtle. The key practical issue is: **sampling with `qasm_simulator` is only meaningful for Hermitian measurement operators**, while your operator contains `-1j * Y`, making the full observable non-Hermitian. `CircuitSampler` on a shot-based backend is not the right tool for this expression.
+
+So there are really two issues:
+
+- the prepared state does not match the expected analytic result,
+- the observable is non-Hermitian, so shot-based `qasm_simulator` evaluation is not appropriate.
+
+---
+
+3. **Corrected solution**
+
+Below is a robust fix that:
+
+- uses a state preparation consistent with a nontrivial expectation,
+- evaluates the operator analytically with a statevector backend,
+- avoids shot-based sampling of a non-Hermitian observable.
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import Aer
+from qiskit.quantum_info import Statevector, SparsePauliOp
+
+# Prepare the intended 2-qubit state
+# Add H on qubit 0 so CZ has a nontrivial effect.
+qc = QuantumCircuit(2)
+qc.h(0)
+qc.h(1)
+qc.sdg(1)
+qc.cz(0, 1)
+qc.h(1)
+
+print(qc)
+
+# Build the observable: (Z ^ I) - 1j * (Y ^ I)
+# Using quantum_info operators is more robust than deprecated opflow.
+obs = SparsePauliOp(["ZI", "YI"], coeffs=[1.0, -1j])
+
+# Exact expectation from statevector
+sv = Statevector.from_instruction(qc)
+exp_val = sv.expectation_value(obs)
+
+print("Statevector expectation:", exp_val)
+
+# If you want a shot-based estimate, measure Hermitian parts separately:
+# <ZI> and <YI>, then combine them as <ZI> - 1j<YI>.
+obs_zi = SparsePauliOp(["ZI"], coeffs=[1.0])
+obs_yi = SparsePauliOp(["YI"], coeffs=[1.0])
+
+exp_zi = sv.expectation_value(obs_zi)
+exp_yi = sv.expectation_value(obs_yi)
+
+combined = exp_zi - 1j * exp_yi
+print("Combined from Hermitian parts:", combined)
+
+# Optional: exact simulator backend check
+backend = Aer.get_backend("aer_simulator_statevector")
+print("Backend used:", backend.name)
+```
+
+If your actual goal is to keep the original circuit and just compute the correct expectation, then use this simpler exact version:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import Statevector, SparsePauliOp
+
+qc = QuantumCircuit(2)
+qc.h(1)
+qc.sdg(1)
+qc.cz(0, 1)
+qc.h(1)
+
+print(qc)
+
+obs = SparsePauliOp(["ZI", "YI"], coeffs=[1.0, -1j])
+
+sv = Statevector.from_instruction(qc)
+exp_val = sv.expectation_value(obs)
+
+print("Exact expectation:", exp_val)
+```
+
+---
+
+4. **Version-specific notes**
+
+- **`qiskit.opflow` is deprecated** in modern Qiskit and has been removed from newer releases. Prefer:
+  - `qiskit.quantum_info.Statevector`
+  - `qiskit.quantum_info.SparsePauliOp`
+  - primitives such as `Estimator` where appropriate
+- `QuantumInstance` is also deprecated/obsolete in newer Qiskit workflows.
+- `Aer` import changed:
+  - older code often used `from qiskit import Aer`
+  - newer setups use `from qiskit_aer import Aer`
+- A **shot-based backend** should only be used for **Hermitian observables** if you want physically meaningful sampled expectations. For non-Hermitian operators like `(Z^I) - 1j*(Y^I)`, compute exact expectations from a statevector or decompose into Hermitian parts and estimate each separately.

@@ -1,0 +1,27 @@
+1. **Root cause**  
+The code attempts to use the `QasmSimulator` while specifying a statevector method in the backend options. The `QasmSimulator` is designed for simulating quantum circuits that provide outcomes based on classical measurements and does not support statevector-based execution. Instead, it requires the backend options to be compatible with the QASM execution model.
+
+2. **Reasoning**  
+The `QasmSimulator` does not accept the `backend_options` for "statevector" since it operates with a different simulation model focused on classical measurement statistics. The measurement operation is performed on the quantum circuit, and the appropriate simulator should be used for capturing measurement results.
+
+3. **Corrected solution**  
+Here is the corrected code using the appropriate simulator without the backend options:
+
+```python
+from qiskit import *
+from qiskit.providers.aer import Aer
+
+n = 3
+q = QuantumRegister(n)
+c = ClassicalRegister(n)
+qc = QuantumCircuit(q, c, name="circuit")
+qc.x(0)
+qc.measure([1, 0, 2], [1, 0, 2])
+
+# Use the QasmSimulator without backend options
+res_SV = execute(qc, Aer.get_backend('qasm_simulator'), shots=1).result()
+print("counts = " + str(res_SV.get_counts()))
+```
+
+4. **Version-specific notes**  
+This solution is compatible with Qiskit version 0.23.0 and later, where the `Aer` module organizes backends into a more structured format. Ensure that the correct version of Qiskit is installed to avoid potential compatibility issues. The use of `Aer.get_backend('qasm_simulator')` is the recommended way to access the QASM simulator in recent versions of Qiskit.

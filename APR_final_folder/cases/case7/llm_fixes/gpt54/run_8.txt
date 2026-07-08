@@ -1,0 +1,94 @@
+1. **Root cause**
+
+The bug is in the construction of `unctl_dag` before `substitute_node_with_dag`. The replacement DAG is built with the **wrong qubit structure**:
+
+- it adds **all qubits from the original circuit** instead of only the qubits used by the substituted node,
+- then applies `node.op.base_gate` only on the target subset,
+- and passes `node.op.params` incorrectly as the `cargs` positional argument to `apply_operation_back`.
+
+This makes the replacement DAG incompatible with `dag.substitute_node_with_dag(...)`, which expects a DAG matching the node’s wiring semantics.
+
+---
+
+2. **Reasoning**
+
+For a controlled gate node like `cghz`, the node acts on:
+
+- 1 control qubit
+- 3 target qubits
+
+So `node.qargs` has 4 qubits total.
+
+When replacing that node with its uncontrolled base gate, the replacement DAG should represent the operation on the **same number of qubits expected by the substitution mapping**, or you must explicitly provide a wire mapping. The buggy code instead creates a DAG containing the full register from the parent DAG, which is not a valid minimal replacement for the node.
+
+There are two additional issues:
+
+- `unctl_dag` is instantiated twice redundantly.
+- `apply_operation_back(node.op.base_gate, node.qargs[node.op.num_ctrl_qubits:], node.op.params)` is wrong because the third positional argument is interpreted as `cargs`, not gate parameters. The parameters already belong to `node.op.base_gate`.
+
+A robust fix is:
+
+- create a fresh replacement DAG with exactly the qubits needed for the base gate,
+- apply `node.op.base_gate` to those qubits,
+- substitute with an explicit wire map from replacement DAG qubits to the target qubits of the original node.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, QuantumCircuit
+from qiskit.converters import dag_to_circuit, circuit_to_dag
+from qiskit.circuit import ControlledGate
+from qiskit.dagcircuit import DAGCircuit
+
+# Build example circuit
+qr = QuantumRegister(4, "qr")
+ghz_circuit = QuantumCircuit(3, name="ghz")
+ghz_circuit.h(0)
+ghz_circuit.cx(0, 1)
+ghz_circuit.cx(1, 2)
+
+ghz = ghz_circuit.to_gate()
+cghz = ghz.control(1)
+
+circuit = QuantumCircuit(qr)
+circuit.append(cghz, [3, 1, 0, 2])
+
+print("Original circuit:")
+print(circuit)
+
+dag = circuit_to_dag(circuit)
+
+for node in list(dag.topological_op_nodes()):
+    if isinstance(node.op, ControlledGate):
+        num_ctrl = node.op.num_ctrl_qubits
+        target_qargs = list(node.qargs[num_ctrl:])
+        base_gate = node.op.base_gate
+
+        # Build a replacement DAG only for the base gate's qubits
+        repl_dag = DAGCircuit()
+        repl_qr = QuantumRegister(len(target_qargs), "t")
+        repl_dag.add_qreg(repl_qr)
+
+        repl_dag.apply_operation_back(base_gate, repl_qr[:])
+
+        print("\nReplacement circuit:")
+        print(dag_to_circuit(repl_dag))
+
+        # Map replacement DAG qubits onto the original target qubits
+        wire_map = {repl_qr[i]: target_qargs[i] for i in range(len(target_qargs))}
+
+        dag.substitute_node_with_dag(node, repl_dag, wires=wire_map)
+
+print("\nModified circuit:")
+print(dag_to_circuit(dag))
+```
+
+---
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, `DAGCircuit.substitute_node_with_dag(...)` supports a `wires=` mapping and this is the safest way to substitute a node with a DAG acting on a subset of the original node’s qubits.
+- `apply_operation_back(op, qargs, cargs=None)` does **not** take gate parameters separately. Passing `node.op.params` as the third positional argument is incorrect.
+- If you are using an older Qiskit release, the exact signature of `substitute_node_with_dag` may differ slightly. The key requirement remains the same: the replacement DAG must have a compatible qubit layout, and explicit wire mapping is often necessary.

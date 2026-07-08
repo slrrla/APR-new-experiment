@@ -1,0 +1,42 @@
+1. **Root cause**
+
+`global_phase` is being set to a **symbolic parameter** (`x`) on a circuit that is immediately converted to a gate and then embedded into another circuit. `Operator(...)` requires a fully numerical unitary, but the parameterized global phase is not always handled consistently through `to_gate()` / `append()` / `assign_parameters()` in this pattern, leading to an invalid or unresolved parameterized object at operator construction time.
+
+2. **Reasoning**
+
+- `QuantumCircuit(1, global_phase=x)` creates a circuit whose phase depends on a `Parameter`.
+- `to_gate()` converts that circuit into a gate, but global phase is not always preserved as a normal gate parameter in a way that downstream objects can reliably bind.
+- `base.assign_parameters({x: math.pi})` may not fully resolve the embedded global phase in the appended gate structure.
+- `Operator(...)` needs a concrete, parameter-free circuit/unitary, so any remaining symbolic phase causes failure.
+
+The safe fix is to avoid parameterizing `global_phase` through gate conversion. Instead, either:
+- bind the phase before converting to a gate, or
+- use an explicit phase gate (`p` / `u1`) on a qubit if a physical phase operation is intended.
+
+3. **Corrected solution**
+
+```python
+import math
+
+from qiskit.circuit import Parameter, QuantumCircuit
+from qiskit.quantum_info import Operator
+
+x = Parameter("x")
+
+# Bind the parameter before converting to a gate
+custom_circuit = QuantumCircuit(1, global_phase=x)
+custom_circuit = custom_circuit.assign_parameters({x: math.pi})
+custom = custom_circuit.to_gate()
+
+base = QuantumCircuit(1)
+base.append(custom, [0], [])
+
+op = Operator(base)
+print(op)
+```
+
+4. **Version-specific notes if relevant**
+
+- This issue is most likely to appear in Qiskit versions where `global_phase` is not robustly supported as a parameter through `to_gate()` and later parameter binding.
+- If you need symbolic phases in a reusable component, prefer explicit phase operations on qubits rather than parameterized `global_phase`.
+- In newer Qiskit releases, parameter handling may be improved, but `Operator` still requires all parameters to be bound before evaluation.

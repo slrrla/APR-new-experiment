@@ -1,0 +1,58 @@
+1. **Root cause**
+
+The code has two issues:
+
+- A syntax/import typo: `rom qiskit import QuantumCircuit` should be `from qiskit import QuantumCircuit`.
+- `final_layout` is expected to be `None` because transpilation may satisfy the coupling constraint by inserting routing operations without performing a terminal qubit permutation. `final_layout` is not guaranteed to be populated just because routing occurred.
+
+2. **Reasoning**
+
+`c1` applies a CNOT between qubits `0` and `2`, while the coupling map only connects `0–1–2`. During transpilation, Qiskit can route this interaction through qubit `1`, typically by inserting SWAPs or equivalent rewrites.
+
+However, `layout.final_layout` specifically represents the final permutation of qubits after transpilation. If the transpiler does not leave the circuit in a permuted qubit order, or if that metadata is not set for the chosen transpilation path/version, `final_layout` can remain `None`.
+
+So this line:
+
+```python
+print(c2.layout.final_layout is None)  # True
+```
+
+is not evidence of a bug in routing. It is only checking metadata that may legitimately be absent.
+
+Also, in newer Qiskit versions, layout handling has changed, and directly relying on `c2.layout.final_layout` is not robust across versions.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit.transpiler import CouplingMap
+
+# Original circuit
+c1 = QuantumCircuit(3)
+c1.cx(0, 2)
+
+# Linear connectivity: 0 - 1 - 2
+coupling_map = CouplingMap([[0, 1], [1, 2]])
+
+# Transpile for the coupling constraints
+c2 = transpile(c1, coupling_map=coupling_map)
+
+print("Original circuit:")
+print(c1)
+print("\nTranspiled circuit:")
+print(c2)
+
+# Do not assume final_layout is populated.
+# Use getattr for compatibility across versions.
+layout = getattr(c2, "layout", None)
+final_layout = getattr(layout, "final_layout", None) if layout is not None else None
+
+print("\nfinal_layout:", final_layout)
+print("final_layout is None:", final_layout is None)
+```
+
+4. **Version-specific notes**
+
+- `cnot` is deprecated/less commonly used; `cx` is the standard method name and is preferred.
+- `layout` / `final_layout` behavior is version-dependent in Qiskit. In some versions, these attributes may be absent, `None`, or represented differently.
+- If your goal is to verify routing, inspect the transpiled circuit itself or check that all 2-qubit gates respect the coupling map, rather than assuming `final_layout` must be non-`None`.

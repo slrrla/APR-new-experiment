@@ -1,0 +1,46 @@
+1. **Root cause**
+
+`QuantumCircuit.cx()` and `QuantumCircuit.ccx()` do **not** accept `label` or `ctrl_state` as direct keyword arguments in the way shown.  
+- `cx` is a fixed 2-qubit controlled-X convenience method.
+- `ccx` is a fixed 3-qubit Toffoli convenience method.
+- `ctrl_state` is supported on **controlled gate objects** (for example via `.control()` or by constructing a controlled gate), not as an argument to these shortcut methods.
+
+2. **Reasoning**
+
+The buggy code is trying to specify:
+- a custom gate label, and
+- a non-default control state
+
+for standard convenience methods. In Qiskit, those methods are thin wrappers with fixed semantics and signatures. If you need a control-state other than the default `1...1`, you should build the controlled gate explicitly and append it to the circuit.  
+Also, if you want a label, set it on the gate object before appending.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import XGate
+
+qc = QuantumCircuit(3)
+
+# Controlled-X with control state |0> on qubit 0 controlling qubit 1
+cx_gate = XGate().control(1, ctrl_state=0)
+cx_gate.label = "Label"
+qc.append(cx_gate, [0, 1])
+
+# Toffoli-like gate with explicit control state on the two controls
+ccx_gate = XGate().control(2, ctrl_state=1)
+ccx_gate.label = "Label"
+qc.append(ccx_gate, [0, 1, 2])
+
+print(qc)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit, `ctrl_state` belongs to the **controlled gate construction path**, not to `cx()` / `ccx()` convenience methods.
+- Exact behavior and accepted keyword arguments can vary slightly across Qiskit versions, but the robust pattern is:
+  - create a gate,
+  - call `.control(...)`,
+  - set `label` on the resulting gate,
+  - append it to the circuit.
+- If you only need a standard CNOT or Toffoli, use `qc.cx(0, 1)` and `qc.ccx(0, 1, 2)` without extra keywords.

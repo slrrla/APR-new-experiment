@@ -1,0 +1,55 @@
+1. Root cause
+
+`PauliEvolutionGate` with `MatrixExponential()` cannot synthesize an evolution from an `opflow` operator (`I ^ X ^ Y`, etc.) in this Terra version. The gate synthesis path expects a compatible operator representation, and in `qiskit-terra==0.19.0` this combination is buggy/incompatible, leading to a runtime failure when the circuit is decomposed or otherwise forced to synthesize.
+
+A second issue is API usage: `bind_parameters` is not the right method for all circuit versions here; `assign_parameters` is the safer choice for parameterized circuits in this Terra generation.
+
+2. Reasoning
+
+- `op = (I ^ X ^ Y) + (I ^ Y ^ X) - (Z ^ Z ^ I)` creates an `opflow` expression.
+- `PauliEvolutionGate` is intended to represent `exp(-i t H)` for a Pauli-based operator, but the synthesis backend matters.
+- `MatrixExponential()` synthesizes by converting the operator to a matrix and exponentiating it. In older Terra versions, this path does not robustly handle the `opflow` object passed into `PauliEvolutionGate`.
+- The failure typically appears only when synthesis is triggered, e.g. by `decompose()`, because the gate is initially stored symbolically.
+- Using a `SparsePauliOp`/Pauli-list style Hamiltonian avoids the problematic conversion path and is the correct modern representation for evolution gates.
+- Replacing `bind_parameters` with `assign_parameters` improves compatibility and avoids parameter-binding API issues.
+
+3. Corrected solution
+
+```python
+from qiskit.circuit import QuantumCircuit, Parameter
+from qiskit.circuit.library import PauliEvolutionGate
+from qiskit.synthesis import MatrixExponential
+from qiskit.quantum_info import SparsePauliOp
+
+# evolution time
+time = Parameter("t")
+
+# Use a Pauli operator representation compatible with PauliEvolutionGate synthesis
+# Qubit order follows Qiskit's Pauli string convention.
+op = SparsePauliOp.from_list([
+    ("IXY", 1.0),
+    ("IYX", 1.0),
+    ("ZZI", -1.0),
+])
+
+# evolution gate
+evo = PauliEvolutionGate(op, time=time, synthesis=MatrixExponential())
+
+# plug into circuit
+circuit = QuantumCircuit(op.num_qubits)
+circuit.append(evo, range(op.num_qubits))
+print(circuit.draw())
+
+# bind time and decompose
+value = 0.23
+bound = circuit.assign_parameters({time: value})
+
+print(bound.decompose())
+```
+
+4. Version-specific notes
+
+- In `qiskit-terra==0.19.0`, `PauliEvolutionGate` is relatively new and interactions with `opflow` plus `MatrixExponential` are fragile.
+- Prefer `SparsePauliOp` over `qiskit.opflow` for Hamiltonian specification. `opflow` has since been deprecated/removed in newer Qiskit versions.
+- `assign_parameters(...)` is the preferred parameter-binding API for circuits across newer and many older versions.
+- If you must stay on Terra 0.19.0 and still hit synthesis issues, another workaround is to bypass `PauliEvolutionGate` entirely and directly exponentiate the matrix with `Operator`, but the `SparsePauliOp` fix above is the proper solution for this use case.

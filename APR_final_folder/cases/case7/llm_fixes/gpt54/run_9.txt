@@ -1,0 +1,91 @@
+1. Root cause
+
+The bug is in how the replacement DAG `unctl_dag` is built and passed to `substitute_node_with_dag`:
+
+- `apply_operation_back` is called with `node.op.params` as the third positional argument. In a `DAGCircuit`, the third positional argument is `cargs`, not gate parameters.
+- The replacement DAG includes the full circuit qregs, but the inserted operation only acts on the target subset. For substitution, the replacement DAG must match the node’s wire interface correctly.
+- The code recreates `unctl_dag` twice unnecessarily.
+- More importantly, substituting a controlled gate node with only its base gate changes the number of qubits used by the node. This requires an explicit wire mapping; otherwise substitution is invalid or behaves incorrectly.
+
+2. Reasoning
+
+`node.op` is a `ControlledGate` acting on:
+
+- control qubits: `node.qargs[:node.op.num_ctrl_qubits]`
+- target qubits: `node.qargs[node.op.num_ctrl_qubits:]`
+
+For `cghz`, the base gate is the 3-qubit `ghz` gate, while the controlled version acts on 4 qubits total. Replacing a 4-qubit node with a 3-qubit DAG is not a direct one-to-one substitution unless you specify which wires in the replacement DAG correspond to which original wires.
+
+Also, this line is wrong:
+
+```python
+unctl_dag.apply_operation_back(node.op.base_gate,
+                               node.qargs[node.op.num_ctrl_qubits:],
+                               node.op.params)
+```
+
+because `node.op.params` is being interpreted as classical arguments. Gate parameters are already part of `node.op.base_gate`; they are not passed separately here.
+
+The safest fix is:
+
+- Build a replacement DAG using only fresh quantum wires for the target qubits.
+- Apply the base gate to those wires.
+- Substitute the original controlled node using an explicit wire map from the replacement DAG wires to the original target wires.
+
+3. Corrected solution
+
+```python
+from qiskit import QuantumRegister, QuantumCircuit
+from qiskit.converters import dag_to_circuit, circuit_to_dag
+from qiskit.circuit import ControlledGate
+from qiskit.dagcircuit import DAGCircuit
+
+# Build example circuit
+qr = QuantumRegister(4, "qr")
+ghz_circuit = QuantumCircuit(3, name="ghz")
+ghz_circuit.h(0)
+ghz_circuit.cx(0, 1)
+ghz_circuit.cx(1, 2)
+
+ghz = ghz_circuit.to_gate()
+cghz = ghz.control(1)
+
+circuit = QuantumCircuit(qr)
+circuit.append(cghz, [3, 1, 0, 2])
+
+print("Original circuit:")
+print(circuit)
+
+dag = circuit_to_dag(circuit)
+
+for node in list(dag.topological_op_nodes()):
+    if isinstance(node.op, ControlledGate):
+        num_ctrl = node.op.num_ctrl_qubits
+        target_qargs = list(node.qargs[num_ctrl:])
+
+        # Build a replacement DAG for the uncontrolled base gate
+        unctl_dag = DAGCircuit()
+        target_reg = QuantumRegister(len(target_qargs), "t")
+        unctl_dag.add_qreg(target_reg)
+
+        # Apply the base gate to the replacement DAG wires
+        unctl_dag.apply_operation_back(node.op.base_gate, list(target_reg))
+
+        print("\nReplacement subcircuit:")
+        print(dag_to_circuit(unctl_dag))
+
+        # Map replacement DAG wires to the original target wires
+        wire_map = {target_reg[i]: target_qargs[i] for i in range(len(target_qargs))}
+
+        dag.substitute_node_with_dag(node, unctl_dag, wires=wire_map)
+
+print("\nModified circuit:")
+print(dag_to_circuit(dag))
+```
+
+4. Version-specific notes
+
+- In modern Qiskit versions, `DAGCircuit.apply_operation_back(op, qargs, cargs=None, check=True)` does not take gate parameters as a separate positional argument. Passing `node.op.params` there is incorrect.
+- `substitute_node_with_dag` may require the `wires=` mapping when the replacement DAG has a different wire set or fewer qubits than the original node.
+- Depending on the Qiskit version, the exact signature of `substitute_node_with_dag` can vary slightly. If `wires=` is not accepted, check your installed version’s API; some older releases use a positional wire mapping argument or have stricter substitution requirements.
+- If your intent is to decompose the controlled gate structurally rather than remove the control, using `transpile(..., basis_gates=...)` or `.decompose()` may be more appropriate than DAG substitution.

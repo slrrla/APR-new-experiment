@@ -1,0 +1,38 @@
+1. **Root cause**
+
+`qc.measure_all()` adds **new classical bits and measurements** to the circuit, but the circuit already has a 2-bit classical register (`cr`). This can lead to unexpected register layout / counts formatting and is unnecessary here. Also, using `Aer.get_backend('qasm_simulator')` is the legacy-style path; with modern Qiskit/Aer, `AerSimulator` is the more robust choice.
+
+2. **Reasoning**
+
+- `qc.h(qr)` is fine: it applies Hadamards to both qubits.
+- The issue is measurement:
+  - You already created `cr = ClassicalRegister(2, ...)`.
+  - `measure_all()` measures all qubits into **fresh classical bits**, not into your existing `cr`.
+  - For a simple 2-qubit circuit, it is better to explicitly measure `qr -> cr`.
+- `bkd.run(qc)` works in some versions, but modern Qiskit workflows usually use `AerSimulator` and transpile the circuit before running.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, transpile
+from qiskit_aer import AerSimulator
+
+qr = QuantumRegister(2, name='qreg')
+cr = ClassicalRegister(2, name='creg')
+qc = QuantumCircuit(qr, cr)
+
+qc.h(qr)
+qc.measure(qr, cr)
+
+backend = AerSimulator()
+tqc = transpile(qc, backend)
+result = backend.run(tqc).result()
+
+print(result.get_counts())
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, `execute(...)` is generally discouraged/deprecated in favor of `transpile(...)` + `backend.run(...)`.
+- `AerSimulator` is preferred over `Aer.get_backend('qasm_simulator')` for compatibility with current Qiskit Aer releases.
+- If you want to use `measure_all()`, remove the explicit classical register or be aware it creates extra classical bits and changes the output format.

@@ -1,0 +1,122 @@
+1. **Root cause**
+
+`U` is a **3-qubit operator**, but it is appended to qubits in the wrong order:
+
+```python
+qc.append(U, [qae[0], reg_b[0], reg_b[1]])
+```
+
+The original circuit `circ` was defined on qubits `[0, 1, 2]`, where qubit `2` is the control for both `crz` gates. When converted to an `Operator`, that qubit ordering is preserved. In the append call above, `circ` qubit 0 is mapped to `qae[0]`, qubit 1 to `reg_b[0]`, and qubit 2 to `reg_b[1]`, which changes the intended logical role of the qubits.
+
+---
+
+2. **Reasoning**
+
+Your source circuit is:
+
+```python
+circ = QuantumCircuit(3)
+circ.crz(pi/2, 2, 0)
+circ.crz(pi/4, 2, 1)
+```
+
+This means:
+
+- qubit 2 controls a `RZ(pi/2)` on qubit 0
+- qubit 2 controls a `RZ(pi/4)` on qubit 1
+
+So the intended logical mapping is likely:
+
+- control qubit = `qae[0]`
+- targets = `reg_b[0]`, `reg_b[1]`
+
+But `Operator(circ)` stores the operator according to the original circuit qubit order `[0, 1, 2]`. Therefore, when appending `U`, you must map:
+
+- original qubit 0 -> `reg_b[0]`
+- original qubit 1 -> `reg_b[1]`
+- original qubit 2 -> `qae[0]`
+
+So the correct append order is:
+
+```python
+qc.append(U, [reg_b[0], reg_b[1], qae[0]])
+```
+
+Your current code instead places the control on `reg_b[1]`, which is not what the original circuit represents.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister
+from math import pi
+import numpy as np
+from qiskit.quantum_info import Operator
+
+# Define the 3-qubit unitary:
+# qubit 2 controls phase rotations on qubits 0 and 1
+circ = QuantumCircuit(3)
+circ.crz(pi / 2, 2, 0)
+circ.crz(pi / 4, 2, 1)
+U = Operator(circ)
+
+# Build the larger circuit
+qae = QuantumRegister(2, 'qae')
+reg_b = QuantumRegister(2, 'b')
+qc = QuantumCircuit(qae, reg_b)
+
+# Correct qubit mapping:
+# original circ qubits [0,1,2] -> [b[0], b[1], qae[0]]
+qc.append(U, [reg_b[0], reg_b[1], qae[0]])
+
+# Convert to operator and print
+uni = Operator(qc)
+print(np.round(uni.data, 1))
+
+# Draw circuit
+print(qc.draw())
+```
+
+If you want to avoid this kind of qubit-ordering bug entirely, define the unitary directly on the intended registers:
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister
+from math import pi
+import numpy as np
+from qiskit.quantum_info import Operator
+
+qae = QuantumRegister(2, 'qae')
+reg_b = QuantumRegister(2, 'b')
+qc = QuantumCircuit(qae, reg_b)
+
+# Directly express the intended action
+qc.crz(pi / 2, qae[0], reg_b[0])
+qc.crz(pi / 4, qae[0], reg_b[1])
+
+uni = Operator(qc)
+print(np.round(uni.data, 1))
+print(qc.draw())
+```
+
+---
+
+4. **Version-specific notes**
+
+- In modern Qiskit, prefer:
+  ```python
+  from qiskit.quantum_info import Operator
+  ```
+  instead of:
+  ```python
+  from qiskit.quantum_info.operators import Operator
+  ```
+  though the latter may still work in some versions.
+
+- `qc.draw('mpl')` requires Matplotlib and suitable rendering support. If running in a non-notebook or headless environment, use:
+  ```python
+  print(qc.draw())
+  ```
+  or save the figure explicitly.
+
+- `from qiskit import *` is discouraged. Explicit imports are more robust across Qiskit versions.

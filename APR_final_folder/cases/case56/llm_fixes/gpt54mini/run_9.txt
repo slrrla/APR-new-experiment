@@ -1,0 +1,39 @@
+1. **Root cause**
+
+`qiskit.opflow.Suzuki` expects an operator expression it can decompose, but in Terra 0.36 the `convert()` path is fragile for `ParameterExpression`-scaled OpFlow sums. The problematic part is using `t * H` and then binding later; this can trigger a runtime failure in the OpFlow synthesis/conversion pipeline.
+
+2. **Reasoning**
+
+- `H = (X^X^X) + (Z^Z^Z)` is an `OperatorBase` sum in OpFlow.
+- `Suzuki(...).convert(time * H)` works only when the scalar is already numeric and the operator can be directly synthesized.
+- `Suzuki(...).convert(t * H)` introduces a symbolic parameter into the OpFlow object.
+- In Terra 0.36, OpFlow’s parameter handling in synthesis/decomposition is incomplete/unstable for this use case, so binding after conversion is not reliable.
+- The robust approach is to **bind the parameter before calling `convert()`**, or better, avoid OpFlow for this and use `PauliEvolutionGate` / `PauliTrotterEvolution` in newer Qiskit versions.
+
+3. **Corrected solution**
+
+```python
+from qiskit.opflow import X, Z, Suzuki
+from qiskit.circuit import Parameter
+
+time = 11.0
+H = (X ^ X ^ X) + (Z ^ Z ^ Z)
+
+# Numeric time: convert directly
+U1 = Suzuki(order=1).convert(time * H)
+print(U1)
+
+# Symbolic parameter: bind before conversion
+t = Parameter('t')
+U2_param = t * H
+U2 = Suzuki(order=1).convert(U2_param.bind_parameters({t: time}))
+print(U2)
+```
+
+4. **Version-specific notes if relevant**
+
+- This is specific to older OpFlow-based workflows in **Qiskit Terra 0.36.0**.
+- `qiskit.opflow` is deprecated/removed in newer Qiskit releases; for forward-compatible code, prefer:
+  - `qiskit.circuit.library.PauliEvolutionGate`
+  - `qiskit.synthesis.evolution` / `PauliTrotterEvolution`
+- If you must stay on Terra 0.36, binding parameters **before** OpFlow conversion is the safest workaround.

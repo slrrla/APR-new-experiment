@@ -1,0 +1,54 @@
+1. **Root cause**
+
+`Gradient.convert()` in the `qiskit.opflow.gradients` stack does **not** accept a bare `CircuitStateFn(ansatz)` for these gradient methods. It expects a differentiable expression, typically an **expectation value** such as  
+\(\langle \psi(\theta) | H | \psi(\theta) \rangle\), not just a state function by itself.
+
+Also, `qiskit.opflow` is deprecated/removed in newer Qiskit versions, so this code is version-sensitive.
+
+2. **Reasoning**
+
+`ansatz` is parameterized, but `CircuitStateFn(ansatz)` only represents the quantum state \(|\psi(\theta)\rangle\). Gradient methods like:
+
+- `param_shift`
+- `fin_diff`
+- `lin_comb`
+
+are generally defined in Qiskit OpFlow for measurable scalar expressions, most commonly expectation values. In practice, you need something like:
+
+```python
+~StateFn(H) @ CircuitStateFn(ansatz)
+```
+
+where `H` is an observable, e.g. `Z`.
+
+Without an observable, the gradient framework does not have the correct operator structure to differentiate into a scalar quantity.
+
+3. **Corrected solution**
+
+```python
+from qiskit.circuit.library import RealAmplitudes
+from qiskit.opflow import CircuitStateFn, PauliSumOp, StateFn
+from qiskit.opflow.gradients import Gradient
+
+# Parameterized ansatz
+ansatz = RealAmplitudes(num_qubits=1, reps=1)
+
+# Observable for an expectation value <psi(theta)| Z |psi(theta)>
+observable = PauliSumOp.from_list([("Z", 1.0)])
+
+# Build differentiable scalar expression
+expr = ~StateFn(observable) @ CircuitStateFn(ansatz)
+
+for method in ["param_shift", "fin_diff", "lin_comb"]:
+    grad = Gradient(method).convert(expr)
+    print(f"{method} is ok: {grad}")
+```
+
+4. **Version-specific notes**
+
+- **Qiskit Terra / OpFlow older versions**: the fix above is appropriate if `qiskit.opflow` is available.
+- **Newer Qiskit versions**: `qiskit.opflow` is deprecated or removed. Prefer the modern primitives-based workflow using:
+  - `Estimator`
+  - `EstimatorGradient` / framework-specific gradient tools
+
+If you are on a recent Qiskit release and `qiskit.opflow` import fails, the correct fix is to migrate away from OpFlow rather than patch this code in place.

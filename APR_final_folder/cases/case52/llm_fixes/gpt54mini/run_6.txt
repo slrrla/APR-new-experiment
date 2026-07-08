@@ -1,0 +1,69 @@
+1. **Root cause**
+
+`QuantumCircuit.tensor(..., inplace=True)` in Qiskit Terra 0.19.1 incorrectly duplicates the **ancilla register metadata** when composing circuits. The ancilla qubits from the appended circuit are not remapped/merged correctly, so the resulting circuit ends up with repeated references to the same `AncillaRegister`/indices in `c.ancillas`.
+
+2. **Reasoning**
+
+- `c` is created with a `QuantumRegister`, `ClassicalRegister`, and `AncillaRegister`.
+- `bell` has only a 2-qubit quantum register.
+- When `c.tensor(bell, inplace=True)` is called, Qiskit should append `bell`’s qubits to `c` and preserve distinct register bookkeeping.
+- In Terra 0.19.1, the internal tensor composition path mishandles ancilla bookkeeping, causing the ancilla list to be extended with duplicate entries instead of maintaining a consistent register mapping.
+- This is a circuit metadata bug, not a quantum-state issue.
+
+3. **Fixed solution**
+
+Avoid `tensor(..., inplace=True)` for this case and use explicit composition with fresh registers, or rebuild the circuit using `compose`/`extend`-style logic that preserves register identity correctly.
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, AncillaRegister
+
+# Build the Bell circuit
+bell = QuantumCircuit(2, name="bell")
+bell.h(0)
+bell.cx(0, 1)
+
+# Create the target circuit
+q = QuantumRegister(2, "q")
+c = ClassicalRegister(2, "c")
+a = AncillaRegister(2, "a")
+circ = QuantumCircuit(q, c, a)
+
+print(circ.ancillas)
+# [AncillaQubit(AncillaRegister(2, 'a'), 0),
+#  AncillaQubit(AncillaRegister(2, 'a'), 1)]
+
+# Compose instead of tensoring in-place
+# If you want bell appended to the existing circuit, map its qubits explicitly.
+circ = circ.compose(bell, qubits=[q[0], q[1]], inplace=False)
+
+print(circ.ancillas)
+# [AncillaQubit(AncillaRegister(2, 'a'), 0),
+#  AncillaQubit(AncillaRegister(2, 'a'), 1)]
+```
+
+If the goal is specifically to concatenate circuits rather than place `bell` onto chosen qubits, create a new circuit and compose both circuits explicitly with proper register handling:
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, AncillaRegister
+
+bell = QuantumCircuit(2, name="bell")
+bell.h(0)
+bell.cx(0, 1)
+
+q = QuantumRegister(2, "q")
+c = ClassicalRegister(2, "c")
+a = AncillaRegister(2, "a")
+circ = QuantumCircuit(q, c, a)
+
+new_circ = QuantumCircuit(q, c, a)
+new_circ.compose(circ, inplace=True)
+new_circ.compose(bell, qubits=[q[0], q[1]], inplace=True)
+
+print(new_circ.ancillas)
+```
+
+4. **Version-specific notes if relevant**
+
+- This is a **Terra 0.19.1** bug in circuit tensor/composition bookkeeping involving ancillas.
+- Newer Qiskit versions have improved circuit composition internals; upgrading is the best long-term fix.
+- If you must stay on 0.19.1, avoid `tensor(inplace=True)` with circuits that include `AncillaRegister`s. Use `compose` with explicit qubit mapping instead.

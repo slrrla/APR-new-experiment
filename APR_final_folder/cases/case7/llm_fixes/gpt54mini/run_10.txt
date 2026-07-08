@@ -1,0 +1,89 @@
+1. **Root cause**
+
+The code builds the replacement `DAGCircuit` incorrectly for a controlled gate:
+
+- It creates `unctl_dag` twice, discarding the first instance.
+- More importantly, it **does not map the base gate’s qubits into a new DAG using the correct qubit register structure** before substitution.
+- `substitute_node_with_dag` requires the replacement DAG to be structurally compatible with the node being replaced. For a controlled gate, the replacement must preserve the same qubit ordering/arity expected by the original node, or the substitution can fail or produce incorrect wiring.
+
+A secondary issue is that the code manually checks `isinstance(node.op, ControlledGate)`, but controlled gates can appear as other instruction types depending on Qiskit version and decomposition path. The main bug, however, is the malformed replacement DAG construction.
+
+---
+
+2. **Reasoning**
+
+`node.op.base_gate` is the underlying uncontrolled gate, but `apply_operation_back` on a fresh DAG must be given a DAG whose qubit registers match the operation being inserted. In your code:
+
+- `controlled_qubits` is computed but never used.
+- The replacement DAG is created with the same quantum registers as the original DAG, but the operation is appended only on `node.qargs[node.op.num_ctrl_qubits:]`, which is fine only if the replacement DAG is intended to act on the exact target wires and is substituted with matching semantics.
+- Since the DAG is meant to replace the controlled gate node, the safer and correct approach is to create a minimal DAG containing the base gate on the target qubits, then let substitution handle the external qubit mapping.
+
+Also, the duplicate `unctl_dag = DAGCircuit()` block is redundant and indicates the DAG is being reinitialized accidentally.
+
+If the goal is to decompose a controlled gate into its base gate inside the circuit DAG, the replacement should be done with a properly constructed sub-DAG that uses the same target qubits and no extra unused registers.
+
+---
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumRegister, QuantumCircuit
+from qiskit.converters import dag_to_circuit, circuit_to_dag
+from qiskit.circuit.controlledgate import ControlledGate
+from qiskit.dagcircuit import DAGCircuit
+
+qr = QuantumRegister(4, 'qr')
+
+ghz_circuit = QuantumCircuit(3, name='ghz')
+ghz_circuit.h(0)
+ghz_circuit.cx(0, 1)
+ghz_circuit.cx(1, 2)
+
+ghz = ghz_circuit.to_gate()
+cghz = ghz.control(1)
+
+circuit = QuantumCircuit(qr)
+circuit.append(cghz, [3, 1, 0, 2])
+
+print("Original circuit:")
+print(circuit)
+
+dag = circuit_to_dag(circuit)
+
+for node in list(dag.topological_op_nodes()):
+    if isinstance(node.op, ControlledGate):
+        # Build a replacement DAG containing only the base gate on the target qubits
+        replacement_dag = DAGCircuit()
+
+        # Add the same quantum registers needed for the target gate placement
+        # Use only the qubits that the base gate acts on
+        target_qargs = node.qargs[node.op.num_ctrl_qubits:]
+
+        # Create a minimal register for the replacement DAG
+        base_qr = QuantumRegister(len(target_qargs), "base")
+        replacement_dag.add_qreg(base_qr)
+
+        # Apply the base gate to the replacement DAG
+        replacement_dag.apply_operation_back(
+            node.op.base_gate,
+            base_qr[:],
+            node.op.base_gate.params
+        )
+
+        print("\nReplacement subcircuit:")
+        print(dag_to_circuit(replacement_dag))
+
+        # Substitute the controlled gate node with the replacement DAG
+        dag.substitute_node_with_dag(node, replacement_dag)
+
+print("\nTransformed circuit:")
+print(dag_to_circuit(dag))
+```
+
+---
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, `ControlledGate` is typically imported from `qiskit.circuit.controlledgate`, not `qiskit.circuit`.
+- `substitute_node_with_dag` is sensitive to qubit/register compatibility across versions; if you see mapping errors, ensure the replacement DAG uses a register layout consistent with the node being replaced.
+- For gates created via `.control()`, the internal decomposition can differ across Qiskit releases, so checking `node.op.name` or using `Instruction`-based logic may be more robust than relying only on `isinstance(..., ControlledGate)`.

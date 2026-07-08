@@ -1,0 +1,99 @@
+1. **Root cause**
+
+The main bug is that the circuit includes **measurements** and is then executed on the **`statevector_simulator`** while calling `get_statevector()`. A measured circuit is not appropriate for extracting a clean final statevector in the intended way. In current Qiskit/Aer usage, this commonly leads to failure or confusing behavior.
+
+There is also a **bitstring expectation mismatch** in the output label: the circuit actually prepares `|111⟩`, not `|011⟩`.
+
+---
+
+2. **Reasoning**
+
+- The circuit does:
+  - `x(0)` and `x(1)` → qubits 0 and 1 become `1`
+  - `ccx(0,1,2)` → since controls are both `1`, qubit 2 flips to `1`
+  - Final quantum state before measurement is therefore `|111⟩`
+
+- The code then measures all qubits:
+  ```python
+  circuit.measure(bit_lst, bit_lst)
+  ```
+  After measurement, asking the statevector simulator for a statevector is problematic. If you want the statevector, compute it from a circuit **without measurements**.
+
+- Best practice:
+  - Use one circuit for **statevector simulation** (no measurements)
+  - Use another circuit for **shot-based counts** (with measurements)
+
+- The file output currently says:
+  ```python
+  print(f'011 - {statevector} - {counts1}', file=f)
+  ```
+  but the expected deterministic result is `111`.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import Aer
+from qiskit.visualization import plot_histogram
+import matplotlib.pyplot as plt
+
+bit = 3
+bit_lst = list(range(bit))
+
+# Base circuit: prepare the quantum state
+base_circuit = QuantumCircuit(bit, bit)
+base_circuit.reset(0)
+base_circuit.reset(1)
+base_circuit.reset(2)
+base_circuit.x(0)
+base_circuit.x(1)
+base_circuit.ccx(0, 1, 2)
+base_circuit.barrier()
+
+# Optional: draw the circuit
+base_circuit.draw(output='mpl')
+plt.show()
+
+# --- Statevector simulation: use circuit WITHOUT measurements ---
+sv_backend = Aer.get_backend('statevector_simulator')
+sv_result = sv_backend.run(base_circuit).result()
+statevector = sv_result.get_statevector()
+print("Statevector:", statevector)
+
+# --- QASM simulation: use circuit WITH measurements ---
+meas_circuit = base_circuit.copy()
+meas_circuit.measure(bit_lst, bit_lst)
+
+qasm_backend = Aer.get_backend('qasm_simulator')
+qasm_result = qasm_backend.run(meas_circuit, shots=1024).result()
+counts1 = qasm_result.get_counts()
+print("Counts:", counts1)
+
+with open('result.txt', 'a') as f:
+    print(f'111 - {statevector} - {counts1}', file=f)
+
+plot_histogram([counts1], legend=['Simulator'])
+plt.show()
+```
+
+---
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions:
+  - `assemble()` and `execute()` are often no longer needed for simple simulator runs.
+  - `backend.run(circuit)` is the standard approach.
+- `Aer` should be imported from:
+  ```python
+  from qiskit_aer import Aer
+  ```
+  not `from qiskit import Aer` in modern setups.
+- If `get_statevector()` raises issues in some versions, an alternative is:
+  ```python
+  from qiskit.quantum_info import Statevector
+  statevector = Statevector.from_instruction(base_circuit)
+  ```
+  This is often the cleanest way to obtain the statevector of an unmeasured circuit.
+- Bitstring ordering in Qiskit is little-endian internally, but `get_counts()` displays classical bitstrings in the usual left-to-right string form. For this circuit, the deterministic measured output is `111`.

@@ -1,0 +1,47 @@
+1. **Root cause**
+
+`get_counts()` is being called with the **circuit object** instead of the **executed experiment/result key**. With Aer results, `get_counts()` should typically be called with no argument, or with the exact circuit name used in the job. Here, passing `circuit` can fail or return mismatched data depending on Qiskit version and result structure.
+
+2. **Reasoning**
+
+- `backend.run(transpile(circuit, backend), shots=1024)` executes a transpiled circuit.
+- `result_sim.get_counts(...)` expects either:
+  - no argument, if there is only one experiment in the result, or
+  - the experiment name / index corresponding to the executed circuit.
+- The original code passes the original `QuantumCircuit` object, which may not match the transpiled circuit identity stored in the result.
+- Also, `transpile` is used but not explicitly imported in the snippet; relying on `from qiskit import *` is fragile across versions.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import QasmSimulator
+
+# Create Bell state circuit
+circuit = QuantumCircuit(2)
+circuit.h(0)
+circuit.h(1)
+circuit.cx(0, 1)
+circuit.measure_all()
+
+backend = QasmSimulator()
+
+# Transpile for the backend and run
+transpiled_circuit = transpile(circuit, backend)
+job_sim = backend.run(transpiled_circuit, shots=1024)
+result_sim = job_sim.result()
+
+# Get counts from the single experiment
+counts = result_sim.get_counts()
+
+print(counts)
+print(circuit)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit/Aer versions, prefer explicit imports:
+  - `from qiskit import QuantumCircuit, transpile`
+  - `from qiskit_aer import QasmSimulator`
+- `result.get_counts()` without arguments is the most robust choice for a single-circuit job.
+- If you run multiple circuits in one job, use the circuit name or experiment index, e.g. `result.get_counts(0)`.

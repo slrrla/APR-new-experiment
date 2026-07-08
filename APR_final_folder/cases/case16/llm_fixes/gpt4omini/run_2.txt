@@ -1,0 +1,35 @@
+1. **Root cause**  
+The issue in the provided code is that the `measure` method is incorrectly trying to measure all qubits in the quantum register (`qr`) into the classical register (`cr`) without properly specifying the number of shots in the `execute` function. Additionally, the statevector simulator does not provide measurement outcomes in the same way as other backends.
+
+2. **Reasoning**  
+When measuring qubits in a quantum circuit, the results should be captured in a classical register. However, the statevector simulator is designed to provide the quantum state rather than measurement results. Therefore, if you want to use the statevector simulator, you shouldn't call the `measure` method. If you want to get measurement results, you should switch to a different backend, or simply avoid measuring the qubits when using a statevector simulator.
+
+3. **Fixed solution**  
+Here’s the corrected code that omits the measurement step for the statevector simulator:
+
+```python
+from qiskit import *
+
+qr = QuantumRegister(5, 'qr')
+cr = ClassicalRegister(5, 'cr')
+ghz = QuantumCircuit(qr, cr)
+
+ghz.h(qr[0])
+ghz.cx(qr[0], qr[1])
+ghz.cx(qr[1], qr[2])
+ghz.cx(qr[2], qr[3])
+ghz.cx(qr[3], qr[4])
+ghz.barrier(qr)
+
+# Commenting out the measurement step for statevector simulator
+# ghz.measure(qr, cr)
+
+ghz.draw()
+
+sim_backend = BasicAer.get_backend('statevector_simulator')
+sim_result = execute(ghz, sim_backend).result()
+print(sim_result.get_statevector())
+```
+
+4. **Version-specific notes if relevant**  
+This code is compatible with Qiskit version 0.25.0 and later, as it uses the `BasicAer` backend for the statevector simulator. Ensure that you have the appropriate version installed to avoid compatibility issues. If measurements are needed for a different type of backend (like 'qasm_simulator'), you can implement the measurement step and specify the number of shots accordingly.

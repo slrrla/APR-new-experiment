@@ -1,0 +1,22 @@
+1. **Root cause**  
+The issue arises from the fact that the `pulse.ShiftPhase` instruction is not being added to the schedule correctly. The instruction needs to be appended to the schedule within the context of a `with` statement, but in this case, it is not being executed properly because it requires a valid time specification.
+
+2. **Reasoning**  
+In Qiskit's pulse module, when building a schedule, each instruction must be associated with a specific time. The `pulse.ShiftPhase` command must be invoked with a time parameter to dictate when the phase shift occurs in the pulse sequence. Therefore, specifying a start time is necessary to ensure the instruction is correctly added to the `phase_test_sched`.
+
+3. **Corrected solution**  
+```python
+from qiskit.circuit import Parameter
+from qiskit import pulse
+from qiskit.test.mock.backends import FakeAlmaden
+
+phase = Parameter('phase')
+
+with pulse.build(FakeAlmaden()) as phase_test_sched:
+    pulse.ShiftPhase(phase, pulse.drive_channel(0), time=0)
+
+print(phase_test_sched.instructions)  # This should now show the ShiftPhase instruction.
+```
+
+4. **Version-specific notes if relevant**  
+This correction should work across recent versions of Qiskit where the pulse module is available, including Qiskit 0.25 and later. Always ensure that your installed version of Qiskit supports the features used in the code.

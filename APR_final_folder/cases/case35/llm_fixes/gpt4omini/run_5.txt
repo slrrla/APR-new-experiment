@@ -1,0 +1,35 @@
+1. **Root cause**  
+The error occurs because the `initial_layout` provided in the transpilation step does not match the qubit indices that are being used in the measurement calibration circuit (`meas_calibs`). In the measurement calibration, the `qubit_list` is defined as `[0, 1, 2]`, which refers to the logical qubits, but the `initial_layout` provided maps logical qubits to physical qubit indices that may not correspond to the ones used in the calibration.
+
+2. **Reasoning**  
+In Qiskit, when you perform measurement calibration, you need to ensure that the physical layout of the qubits (as defined in the `initial_layout`) aligns with the qubit indices used in your measurement calibration circuit. The `initial_layout` should map the qubits in the calibration circuit to the appropriate physical qubit indices that the backend recognizes. If there is a mismatch, Qiskit will raise an error, as it cannot find the qubits in the layout.
+
+3. **Corrected solution**  
+To fix the issue, we need to ensure that the `initial_layout` correctly maps logical qubits `[0, 1, 2]` to their corresponding physical qubit indices in the layout dictionary. Here’s the corrected code:
+
+```python
+import qiskit as qk
+from qiskit.ignis.mitigation import complete_meas_cal
+
+qreg = qk.QuantumRegister(7)
+layout = {qreg[0]: 12, 
+          qreg[1]: 11,
+          qreg[2]: 13, 
+          qreg[3]: 17, 
+          qreg[4]: 14, 
+          qreg[5]: 12, 
+          qreg[6]: 6}
+
+########## error mitigation ##########
+
+meas_calibs, state_labels = complete_meas_cal(
+    qubit_list=[0, 1, 2], qr=qreg, circlabel='mcal') 
+print(meas_calibs[0])
+
+# Update initial_layout to match the qubit_list indices
+initial_layout = {0: 12, 1: 11, 2: 13}
+qk.compiler.transpile(meas_calibs, initial_layout=initial_layout)
+```
+
+4. **Version-specific notes if relevant**  
+This code is compatible with Qiskit versions up to October 2023. Ensure that the `qiskit-ignis` package is installed and properly imported, as it may have been migrated in newer versions. If you are using a newer version of Qiskit, consider checking the latest documentation for any updates on the `complete_meas_cal` function or the use of measurement error mitigation techniques.

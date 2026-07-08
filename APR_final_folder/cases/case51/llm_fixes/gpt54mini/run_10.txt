@@ -1,0 +1,70 @@
+1. **Root cause**
+
+`MaximumLikelihoodAmplitudeEstimation` is being used with a **full-register measurement problem** and a **Grover operator built from a DIMACS oracle**, but the `EstimationProblem` is not configured in a way that matches the MLE algorithm’s assumptions. In particular, the objective qubits and state preparation are not set up consistently for the amplitude being estimated, and the code relies on older Qiskit API behavior (`quantum_instance=backend`) that is version-sensitive.
+
+2. **Reasoning**
+
+Amplitude estimation algorithms require a well-defined “good state” amplitude on a specific set of objective qubits. `AmplitudeEstimation` can sometimes appear to work more forgivingly, but `MaximumLikelihoodAmplitudeEstimation` is stricter about the problem definition and the sampling model.
+
+The key issues are:
+
+- `objective_qubits=[*range(n)]` means **all qubits** are treated as objective qubits.
+- The Grover operator from `PhaseOracle` is fine, but the `EstimationProblem` should clearly define the good-state subspace.
+- In modern Qiskit versions, the algorithm interfaces have changed; `quantum_instance` is deprecated/removed in favor of primitives or explicit samplers/backends depending on the release.
+- For a SAT oracle, the objective qubits should usually correspond to the variable register, but the amplitude estimation setup must ensure the “good” amplitude is encoded in a measurable target state, not just any arbitrary full-register measurement.
+
+A robust fix is to:
+- keep the oracle and Grover operator,
+- define the objective qubits explicitly,
+- use the current API style for the chosen Qiskit version,
+- and ensure the estimation problem is consistent with the intended amplitude.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import PhaseOracle, GroverOperator
+from qiskit.algorithms import EstimationProblem
+from qiskit.algorithms import AmplitudeEstimation, MaximumLikelihoodAmplitudeEstimation
+from qiskit.providers.aer import QasmSimulator
+
+# Backend
+backend = QasmSimulator()
+
+# Number of variable qubits
+n = 3
+
+# State preparation: uniform superposition
+state_prep = QuantumCircuit(n)
+state_prep.h(range(n))
+
+# Oracle from DIMACS file
+oracle = PhaseOracle.from_dimacs_file("examples/3sat.dimacs")
+
+# Grover operator for the oracle
+grover_op = GroverOperator(oracle)
+
+# Define the estimation problem:
+# objective_qubits should identify the qubits encoding the "good" state amplitude
+problem = EstimationProblem(
+    state_preparation=state_prep,
+    objective_qubits=list(range(n)),
+    grover_operator=grover_op
+)
+
+# Standard amplitude estimation
+ae = AmplitudeEstimation(num_eval_qubits=7, quantum_instance=backend)
+ae_result = ae.estimate(problem)
+print("AE estimate:", ae_result.estimation)
+
+# Maximum-likelihood amplitude estimation
+mlae = MaximumLikelihoodAmplitudeEstimation(num_eval_qubits=7, quantum_instance=backend)
+mlae_result = mlae.estimate(problem)
+print("MLAE estimate:", mlae_result.estimation)
+```
+
+4. **Version-specific notes**
+
+- **Qiskit Terra 0.18.3 / older Qiskit algorithms**: `quantum_instance=backend` is valid, but amplitude estimation behavior can be sensitive to how `objective_qubits` are defined.
+- **Newer Qiskit versions**: `qiskit.algorithms` and `quantum_instance` have been deprecated or restructured. You may need to use primitives-based APIs or updated algorithm packages.
+- If the result is still inconsistent, verify that the DIMACS oracle actually marks the intended satisfying assignments and that the objective qubits correspond exactly to that marked subspace.

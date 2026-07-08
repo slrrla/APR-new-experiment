@@ -1,0 +1,45 @@
+1. **Root cause**
+
+- The circuit uses `save_statevector()` multiple times, but the result is retrieved with `get_statevector()`, which returns only a single statevector and does not match the saved-data workflow.
+- In Aer, when you insert save instructions, you should retrieve the saved snapshots from the result data (e.g. `result.data(0)`), not call `get_statevector()` as if the circuit were run in statevector mode.
+- Also, `execute` and `qiskit.providers.aer.library` are legacy-style imports; modern Qiskit uses `qiskit_aer.AerSimulator`.
+
+2. **Reasoning**
+
+`save_statevector()` stores labeled snapshots in the simulator result. Since the circuit contains three save points, the output is not a single implicit statevector. `job.result().get_statevector()` is intended for circuits run in a statevector-like mode or when a single statevector is available, but here the simulator produces saved data entries. The correct approach is to access the saved snapshots by their labels from the result data dictionary.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import AerSimulator
+
+# Build circuit
+qc = QuantumCircuit(2)
+qc.save_statevector(label="sv0")   # Initial state
+qc.h(0)
+qc.save_statevector(label="sv1")   # After H
+qc.cx(0, 1)
+qc.save_statevector(label="sv2")   # After CX
+
+# Simulate
+backend = AerSimulator(method="statevector")
+tqc = transpile(qc, backend)
+result = backend.run(tqc).result()
+
+# Retrieve saved snapshots
+data = result.data(0)
+sv0 = data["sv0"]
+sv1 = data["sv1"]
+sv2 = data["sv2"]
+
+print("Initial:", sv0)
+print("After H:", sv1)
+print("After CX:", sv2)
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit/Aer versions, prefer `from qiskit_aer import AerSimulator` over `from qiskit.providers.aer...`.
+- `execute(...)` is increasingly discouraged in favor of `backend.run(...)` plus `transpile(...)`.
+- If you want a single final statevector without snapshots, omit `save_statevector()` and use `result.get_statevector()`.

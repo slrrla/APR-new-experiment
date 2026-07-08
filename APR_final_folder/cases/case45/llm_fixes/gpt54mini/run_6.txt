@@ -1,0 +1,46 @@
+1. **Root cause**
+
+- `execute(..., backend='local_statevector_simulator')` is not a valid backend specification in modern Qiskit usage.
+- The circuit has no measurements or statevector-saving instruction, so `get_data(qc)` is not the right way to retrieve a statevector result.
+- `get_data(qc)` is typically used for count-like or experiment data from measurement-based jobs, not for a plain statevector simulation output.
+
+2. **Reasoning**
+
+- A statevector simulator returns the quantum state, but only if the backend and result access method match that output type.
+- In current Qiskit versions, statevector simulation is usually done with `StatevectorSimulator` from `qiskit_aer`, or directly using `Statevector.from_instruction(qc)`.
+- If you want the statevector, the circuit does not need measurement; instead, you should retrieve the statevector from the result object or construct it directly.
+- The original code mixes an outdated backend name with a result accessor that does not correspond to statevector output.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumRegister, QuantumCircuit
+from qiskit_aer import Aer
+from qiskit import transpile
+
+q = QuantumRegister(1)
+qc = QuantumCircuit(q)
+
+backend = Aer.get_backend('statevector_simulator')
+tqc = transpile(qc, backend)
+job = backend.run(tqc)
+result = job.result()
+
+statevector = result.get_statevector(tqc)
+print(statevector)
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit releases, `execute` is discouraged or removed from some workflows; use `backend.run(...)` plus `transpile(...)` instead.
+- `local_statevector_simulator` is an older backend name from pre-Aer/legacy setups; the modern equivalent is usually `qiskit_aer.Aer.get_backend('statevector_simulator')`.
+- If you are using very recent Qiskit versions, an even simpler option is:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import Statevector
+
+qc = QuantumCircuit(1)
+sv = Statevector.from_instruction(qc)
+print(sv)
+```

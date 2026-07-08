@@ -1,0 +1,27 @@
+1. **Root cause**: The issue arises from the way the controlled phase gate is constructed and applied. In Qiskit 0.19.0, the `QuantumCircuit.p()` method creates a single qubit rotation, which is then incorrectly converted to a controlled gate without specifying the correct qubit indices for the control and target qubits.
+
+2. **Reasoning**: When creating a controlled version of a gate, it is essential to ensure that the gate is properly defined and that the qubit indices match the intended control and target qubits. The `QuantumCircuit.append()` method requires the correct qubit indices to apply the controlled gate accurately. In this case, `cu` should be a controlled gate that acts on two qubits, and the target qubit must be specified correctly in the `qc.append()` method. 
+
+3. **Corrected solution**:
+```python
+import math
+from qiskit import QuantumCircuit
+
+def CPhase(angle, exponent):
+    qc = QuantumCircuit(1, name=f"U^{exponent}")
+    qc.p(angle * exponent, 0)  # Create the phase gate
+    phase_gate = qc.to_gate().control(1)  # Convert to controlled gate
+    phase_gate.name = f"controlled_phase_{angle}_{exponent}"
+    return phase_gate
+
+qc = QuantumCircuit(4)
+repetition = 1
+for j in range(3):
+    cu = CPhase(2 * math.pi * (1 / 8), repetition)  # Get the controlled phase gate
+    qc.append(cu, [j, 3])  # Apply the controlled gate to qubits j (control) and 3 (target)
+    repetition *= 2
+
+qc.qasm(filename="qpe.qasm")
+```
+
+4. **Version-specific notes**: In Qiskit version 0.19.0, ensure that you are using the correct methods for creating and manipulating quantum circuits. The method `QuantumCircuit.to_gate()` followed by `.control(1)` is the correct approach to create a controlled version of the gate. Always check the documentation for any changes in method signatures or functionality in newer versions of Qiskit.

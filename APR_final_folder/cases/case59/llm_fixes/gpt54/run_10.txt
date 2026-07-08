@@ -1,0 +1,70 @@
+1. **Root cause**
+
+The code transpiles the circuit **before** binding the parameter, then tries to call `bind_parameters` on the transpiled circuit object. In many Qiskit versions, this is incorrect or fragile because:
+
+- parameter binding should generally be done on the original circuit before transpilation, or
+- the correct API may be `assign_parameters(...)` instead of `bind_parameters(...)`.
+
+There is also a secondary issue: after `circ.control(1)`, the circuit gains an extra control qubit, so the final circuit width changes and should be handled consistently before simulation.
+
+2. **Reasoning**
+
+- `circ` starts as a 3-qubit circuit.
+- `circ.crx(beta, 2, 0)` creates a parameterized controlled-RX gate.
+- `c1 = circ.control(1)` turns the **entire circuit** into a controlled circuit, adding one more qubit. So `c1` is now a larger circuit with a free parameter `θ`.
+- `transpile(c1, backend)` may preserve parameters, but parameter binding after transpilation is version-dependent and less reliable.
+- The line:
+  ```python
+  circuits = c.bind_parameters({c.parameters[0]: 2})
+  ```
+  is the main failure point:
+  - `bind_parameters` is not available in all Qiskit versions for `QuantumCircuit`.
+  - even where supported, parameter handling after transpilation is not the best workflow.
+- Best practice is:
+  1. build the parameterized circuit,
+  2. bind/assign parameters,
+  3. transpile the bound circuit,
+  4. run it.
+
+3. **Corrected solution**
+
+```python
+from qiskit.circuit import Parameter, QuantumCircuit
+from qiskit_aer import Aer
+from qiskit import transpile
+
+# Parameterized base circuit
+beta = Parameter('θ')
+circ = QuantumCircuit(3)
+circ.crx(beta, 2, 0)
+
+# Add one control to the whole circuit
+c1 = circ.control(1)
+
+# Add measurements to all qubits
+c1.measure_all()
+
+# Bind parameter BEFORE transpilation
+bound_circuit = c1.assign_parameters({beta: 2.0})
+
+# Simulate
+backend = Aer.get_backend('aer_simulator')
+compiled = transpile(bound_circuit, backend)
+
+job = backend.run(compiled, shots=1024)
+counts = job.result().get_counts()
+print(counts)
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, `Aer` is typically imported from:
+  ```python
+  from qiskit_aer import Aer
+  ```
+  rather than:
+  ```python
+  from qiskit import Aer
+  ```
+- `assign_parameters(...)` is the preferred modern API. Older code may use `bind_parameters(...)`, but `assign_parameters(...)` is more broadly compatible with current Qiskit releases.
+- If you want to keep the circuit parameterized through transpilation, some versions support it, but binding before transpilation is the most robust approach.

@@ -1,0 +1,63 @@
+1. **Root cause**
+
+`Suzuki.convert(...)` in `qiskit.opflow` does not reliably support a **parameterized scalar multiplying a PauliSumOp/ListOp** in Terra 0.36.0.  
+Specifically, `t * H` produces a parameterized opflow expression that the Suzuki/Trotter converter cannot fully decompose/bind, and the resulting object does not support `bind_parameters` in the way the code expects.
+
+2. **Reasoning**
+
+- `H = (X^X^X) + (Z^Z^Z)` is an opflow operator.
+- `time * H` is numeric, so `Suzuki(...).convert(time * H)` works.
+- `t * H` introduces a symbolic coefficient.
+- In Terra 0.36.0, the opflow evolution/conversion path for `Suzuki` has limitations with symbolic coefficients on composite operators.
+- As a result, creating `U2` from `t * H` and then calling `U2.bind_parameters(...)` triggers a runtime failure.
+
+A robust fix is to avoid passing a symbolic scalar into `Suzuki.convert`. Instead:
+- either bind the parameter **before** conversion by constructing the numeric Hamiltonian first, or
+- build the evolution circuit with a modern synthesis path that supports parameters better.
+
+Since your code is already using opflow, the simplest safe fix is to convert only after substituting a numeric value.
+
+3. **Corrected solution**
+```python
+from qiskit.opflow import X, Z, Suzuki
+from qiskit.circuit import Parameter
+
+time = 11.0
+t = Parameter('t')
+
+# Hamiltonian
+H = (X ^ X ^ X) + (Z ^ Z ^ Z)
+
+# Numeric evolution works
+U1 = Suzuki(reps=1, order=1).convert(time * H)
+print(U1)
+
+# Safe parameter workflow for Terra 0.36.0:
+# bind the scalar first, then call Suzuki.convert on the numeric operator
+param_values = {t: time}
+bound_time = param_values[t]
+
+U2_t = Suzuki(reps=1, order=1).convert(bound_time * H)
+print(U2_t)
+```
+
+If you want a reusable helper for different parameter values:
+```python
+from qiskit.opflow import X, Z, Suzuki
+from qiskit.circuit import Parameter
+
+t = Parameter('t')
+H = (X ^ X ^ X) + (Z ^ Z ^ Z)
+
+def suzuki_evolution(time_value):
+    return Suzuki(reps=1, order=1).convert(float(time_value) * H)
+
+U_at_11 = suzuki_evolution(11.0)
+print(U_at_11)
+```
+
+4. **Version-specific notes**
+
+- `qiskit.opflow` is deprecated in newer Qiskit versions and has known parameterization limitations.
+- In Terra 0.36.0, symbolic parameter handling through `Suzuki.convert(t * H)` is unreliable.
+- For newer Qiskit releases, prefer the modern circuit-library evolution tools such as `PauliEvolutionGate` with synthesis methods, which are the replacement path for opflow-based evolution.

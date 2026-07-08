@@ -1,0 +1,78 @@
+1. **Root cause**
+
+The code has two issues:
+
+- A syntax/import typo: `rom qiskit import QuantumCircuit` should be `from qiskit import QuantumCircuit`.
+- `final_layout` is expected to be `None` because this circuit does not require any routed SWAPs. Transpilation can satisfy the coupling map by decomposing `cx(0, 2)` through basis translation/routing without producing a nontrivial final qubit permutation, so `c2.layout.final_layout` being `None` is not a bug.
+
+2. **Reasoning**
+
+`final_layout` records the final permutation of qubits after routing, mainly when routing inserts SWAPs that change which physical qubit holds each logical qubit at the end.
+
+Here:
+
+- The circuit is a single `CX` between qubits 0 and 2.
+- The coupling map is a line: `0 - 1 - 2`.
+- During transpilation, Qiskit may insert gates to make the interaction hardware-compliant, but if no lasting qubit permutation remains, `final_layout` can legitimately stay `None`.
+
+So the printed `True` is not evidence of failure. If your goal is to verify connectivity handling, inspect the transpiled circuit itself, not `final_layout`.
+
+Also, `cnot` is not the standard modern method name in Qiskit; `cx` is the canonical API.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit.transpiler import CouplingMap
+
+# Build circuit
+qc = QuantumCircuit(3)
+qc.cx(0, 2)
+
+# Linear connectivity: 0 - 1 - 2
+coupling_map = CouplingMap([[0, 1], [1, 2]])
+
+# Transpile for the given connectivity
+tqc = transpile(qc, coupling_map=coupling_map)
+
+print("Original circuit:")
+print(qc)
+
+print("\nTranspiled circuit:")
+print(tqc)
+
+# final_layout may validly be None if no final permutation is needed
+layout = getattr(tqc, "layout", None)
+final_layout = getattr(layout, "final_layout", None) if layout is not None else None
+
+print("\nfinal_layout:", final_layout)
+print("final_layout is None:", final_layout is None)
+```
+
+If you want to force routing details to be more visible, you can also specify basis gates commonly associated with hardware targets:
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit.transpiler import CouplingMap
+
+qc = QuantumCircuit(3)
+qc.cx(0, 2)
+
+coupling_map = CouplingMap([[0, 1], [1, 2]])
+
+tqc = transpile(
+    qc,
+    coupling_map=coupling_map,
+    basis_gates=["cx", "u"]
+)
+
+print(tqc)
+print("layout:", tqc.layout)
+print("final_layout:", getattr(tqc.layout, "final_layout", None))
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit, `cx` is the preferred gate method; `cnot` may be unavailable or discouraged depending on version.
+- The structure and availability of `layout` / `final_layout` can vary across Qiskit versions and transpiler flows.
+- `final_layout is None` is not inherently an error; it usually means no final qubit permutation needed to be recorded.

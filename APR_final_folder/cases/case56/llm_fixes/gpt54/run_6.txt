@@ -1,0 +1,69 @@
+1. **Root cause**
+
+`Suzuki.convert(...)` in Terra 0.36.0 does not robustly support a **parameterized scalar multiplied by an `OperatorBase` expression** in this form:
+
+```python
+t * H
+```
+
+When `t` is a `Parameter`, the resulting opflow expression contains symbolic coefficients that the `Suzuki` evolution converter cannot correctly process/bind afterward, leading to a runtime failure. In contrast, a fully numeric coefficient like `time * H` works.
+
+---
+
+2. **Reasoning**
+
+- `H = (X^X^X) + (Z^Z^Z)` is an opflow operator.
+- `Suzuki(...).convert(...)` expects an operator it can decompose into exponentiated Pauli terms.
+- With:
+  ```python
+  U1 = Suzuki(1, order=1).convert(time * H)
+  ```
+  the coefficient is numeric, so conversion succeeds.
+
+- With:
+  ```python
+  t = Parameter('t')
+  U2 = Suzuki(1, order=1).convert(t * H)
+  ```
+  the coefficient is symbolic. In this Qiskit version, the opflow/Suzuki path does not reliably propagate this symbolic parameter through conversion and later binding:
+  ```python
+  U2_t = U2.bind_parameters({t: time})
+  ```
+  This triggers the runtime error.
+
+- The safe workaround is to **bind before conversion**, i.e. keep the Hamiltonian numeric when passing it to `Suzuki.convert(...)`.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit.opflow import X, Z, Suzuki
+from qiskit.circuit import Parameter
+
+time = 11.0
+H = (X ^ X ^ X) + (Z ^ Z ^ Z)
+
+# Numeric evolution works
+U1 = Suzuki(reps=1, order=1).convert(time * H)
+print(U1)
+
+# If you need a symbolic parameter, bind it BEFORE calling Suzuki.convert
+t = Parameter("t")
+param_value = {t: time}
+
+# Build the symbolic scalar expression separately, then substitute to numeric
+scaled_H = t * H
+scaled_H_bound = scaled_H.assign_parameters(param_value)
+
+U2_t = Suzuki(reps=1, order=1).convert(scaled_H_bound)
+print(U2_t)
+```
+
+---
+
+4. **Version-specific notes**
+
+- This is specific to older **opflow-based** Qiskit/Terra behavior, including **Terra 0.36.0**.
+- In older releases, symbolic parameter handling inside `Suzuki.convert()` is limited/buggy for expressions like `Parameter * OperatorBase`.
+- `qiskit.opflow` has since been deprecated in newer Qiskit versions. For modern code, prefer newer primitives and evolution-synthesis workflows instead of relying on opflow parameterized evolution objects.

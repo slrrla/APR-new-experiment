@@ -1,0 +1,32 @@
+1. **Root Cause**  
+The error arises because the `initial_layout` provided to `qk.compiler.transpile()` does not match the qubit indices in the measurement calibration circuits (`meas_calibs`). The calibration circuits use logical qubit indices (0, 1, 2), while the `layout` dictionary maps logical qubits to physical qubits that are not directly compatible without proper indexing.
+
+2. **Reasoning**  
+When using `transpile` with a custom layout, the `initial_layout` must correctly map the logical qubits used in the measurement calibration circuits to the corresponding physical qubits. Since the measurement calibration circuits (`meas_calibs`) are constructed from logical qubit indices `[0, 1, 2]`, the layout dictionary should reflect this mapping accurately for those qubits.
+
+3. **Corrected Solution**  
+The layout dictionary should be modified to reflect the mapping of only the qubits being used in the measurement calibration. Here’s the corrected code:
+
+```python
+import qiskit as qk
+from qiskit.ignis.mitigation import complete_meas_cal
+
+qreg = qk.QuantumRegister(7)
+layout = {0: 12,  # Map logical qubit 0 to physical qubit 12
+          1: 11,  # Map logical qubit 1 to physical qubit 11
+          2: 13}  # Map logical qubit 2 to physical qubit 13
+
+########## error mitigation ##########
+
+meas_calibs, state_labels = complete_meas_cal(
+    qubit_list=[0, 1, 2], qr=qreg, circlabel='mcal') 
+print(meas_calibs[0])
+
+# Correctly transpile with initial_layout reflecting the qubits used in meas_calibs
+transpiled_calibs = qk.compiler.transpile(meas_calibs, initial_layout=layout)
+
+# Proceed to execute transpiled_calibs as needed
+```
+
+4. **Version-specific notes if relevant**  
+Ensure that you are using a version of Qiskit where `complete_meas_cal` and its outputs are compatible with the `transpile` function. This solution is expected to work with Qiskit versions 0.19.0 and above, where the `ignis` module is integrated correctly into the main Qiskit framework. If using an earlier version, consider updating Qiskit to avoid compatibility issues.

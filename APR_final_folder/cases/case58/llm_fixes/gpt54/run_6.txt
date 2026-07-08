@@ -1,0 +1,42 @@
+1. **Root cause**
+
+`Diagonal` is a circuit/library instruction whose decomposition or matrix handling was inconsistent with `unitary_simulator` in the stated Qiskit version stack. In this environment, appending `Diagonal(...)` and then asking Aer’s `unitary_simulator` for the circuit unitary triggers a `QiskitError` due to version-specific support/translation issues between Terra `0.21.2` and Aer.
+
+2. **Reasoning**
+
+- `Diagonal([1,1,-1,1,1,1,1,1])` is a valid 3-qubit diagonal unitary.
+- The circuit itself is conceptually correct.
+- The failure is not from the diagonal values or qubit count; the list length is `2^3 = 8`, which matches 3 qubits.
+- The problem arises when Aer tries to process the `Diagonal` instruction directly for unitary extraction in that version combination.
+- A robust fix is to convert the diagonal gate into a representation Aer can reliably simulate, e.g. an explicit `Operator`/`UnitaryGate` matrix before running.
+
+3. **Corrected solution**
+
+```python
+import numpy as np
+from qiskit import QuantumCircuit
+from qiskit_aer import Aer
+from qiskit.circuit.library import UnitaryGate
+
+# Explicit diagonal unitary matrix
+diag = [1, 1, -1, 1, 1, 1, 1, 1]
+U = np.diag(diag)
+
+qc = QuantumCircuit(3)
+qc.append(UnitaryGate(U, label="diag"), [0, 1, 2])
+
+backend = Aer.get_backend("unitary_simulator")
+job = backend.run(qc)
+result = job.result()
+
+print(result.get_unitary(qc, decimals=3))
+```
+
+4. **Version-specific notes**
+
+- In older Qiskit Terra/Aer combinations, some library instructions such as `Diagonal` were not handled consistently by all simulators/methods.
+- Using `from qiskit import Aer` may also be fragile depending on installed package versions; with modern package layouts, prefer:
+  ```python
+  from qiskit_aer import Aer
+  ```
+- If you want to keep using `Diagonal`, another possible workaround in some environments is to transpile/decompose first, but the explicit `UnitaryGate(np.diag(...))` approach is the most direct and version-robust here.

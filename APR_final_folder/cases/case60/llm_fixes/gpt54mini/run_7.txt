@@ -1,0 +1,36 @@
+1. **Root cause**
+
+- The code uses an outdated/incorrect API call: `cnot(0, 2)` should be `cx(0, 2)` in modern Qiskit.
+- More importantly, the transpilation is not constrained to preserve the qubit layout because the circuit is not explicitly mapped with an initial layout and the coupling map does not directly support the `0 -> 2` interaction. As a result, the transpiler may return no `final_layout` in the way the code expects.
+
+2. **Reasoning**
+
+- In Qiskit, the standard controlled-NOT gate method is `QuantumCircuit.cx`, not `cnot`.
+- A `CouplingMap([[0, 1], [1, 2]])` allows only nearest-neighbor connectivity. A CNOT between qubits 0 and 2 is not directly supported and must be routed through qubit 1.
+- If you want a meaningful physical mapping, it is often best to specify the backend connectivity via `coupling_map` and inspect the transpiled circuit’s layout after routing. Depending on Qiskit version and transpiler settings, `final_layout` may be `None` unless routing/layout is actually produced and preserved in the returned object.
+- The safest fix is to use supported gate syntax and explicitly request a routing/layout pass that yields a physical mapping.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit.transpiler import CouplingMap
+
+# Build the circuit with the correct gate name
+qc = QuantumCircuit(3)
+qc.cx(0, 2)
+
+# Linear connectivity: 0 -- 1 -- 2
+coupling_map = CouplingMap([[0, 1], [1, 2]])
+
+# Transpile for the given connectivity
+tqc = transpile(qc, coupling_map=coupling_map, optimization_level=1)
+
+print(tqc)
+print("final_layout is None:", tqc.layout.final_layout is None)
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, `QuantumCircuit.cnot(...)` is deprecated/unsupported in favor of `cx(...)`.
+- Layout behavior can vary across Qiskit versions and transpiler settings. If you need a non-`None` final layout for inspection, ensure the transpilation actually performs routing and that you are checking the correct layout attribute for your installed version.

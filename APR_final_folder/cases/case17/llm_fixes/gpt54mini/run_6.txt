@@ -1,0 +1,45 @@
+1. **Root cause**
+
+The circuit is being run on a **`QasmSimulator` with `method='statevector'`**, but the circuit contains **measurements** and is being executed as a **shot-based sampling job**. In modern Qiskit Aer versions, the more reliable way is to use a simulator configured for shot-based execution and avoid relying on deprecated `execute` patterns or ambiguous backend setup.
+
+A secondary issue is that the code mixes old-style imports and newer Aer usage, which can break across Qiskit versions.
+
+---
+
+2. **Reasoning**
+
+- `QasmSimulator` is intended for **measurement-based sampling**.
+- Setting `method='statevector'` is not necessary for this circuit and can be confusing because the circuit is not being used as a pure statevector simulation.
+- The circuit measures qubits in a permuted order: `[1, 0, 2] -> [1, 0, 2]`. That is valid, but the output bitstring ordering in `get_counts()` follows **classical bit ordering**, which often looks reversed relative to qubit indices.
+- The code should use a cleaner Aer backend invocation that is compatible with current Qiskit Aer APIs.
+
+---
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
+from qiskit_aer import AerSimulator
+
+n = 3
+q = QuantumRegister(n, "q")
+c = ClassicalRegister(n, "c")
+qc = QuantumCircuit(q, c, name="circuit")
+
+qc.x(0)
+qc.measure([1, 0, 2], [1, 0, 2])
+
+backend = AerSimulator()
+result = backend.run(qc, shots=1).result()
+
+print("counts =", result.get_counts())
+```
+
+---
+
+4. **Version-specific notes**
+
+- In **Qiskit Aer 0.45+**, `execute(...)` is no longer the preferred path for Aer jobs; use `backend.run(...)`.
+- If you specifically want **statevector output**, remove measurements and use `Statevector.from_instruction(qc)` or an Aer simulator configured for statevector analysis.
+- `get_counts()` is meaningful only for circuits with measurements and shot-based execution.
+- The bitstring returned by `get_counts()` reflects **classical register ordering**, not necessarily the intuitive qubit index order.

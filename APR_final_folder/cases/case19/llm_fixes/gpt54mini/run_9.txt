@@ -1,0 +1,59 @@
+1. **Root cause**
+
+`qiskit.quantum_info.Operator.from_label()` does **not** support the label `"CX"`.  
+`from_label()` is intended for **single-qubit Pauli-like labels** and a small set of **single-qubit gate labels** (e.g. `"I"`, `"X"`, `"Y"`, `"Z"`, `"H"`, etc.), not multi-qubit controlled gates like CNOT/CX.
+
+---
+
+2. **Reasoning**
+
+- `qi.Operator.from_label('HI')` works because it is interpreted as a tensor product of valid single-qubit labels:
+  - `H ⊗ I`
+- `qi.Operator.from_label('CX')` fails because `"C"` is not a valid label in that API.
+- A `CX` gate is a **2-qubit unitary**, so it should be created from:
+  - a circuit (`QuantumCircuit`)
+  - a gate object (`CXGate`)
+  - or a matrix representation directly
+
+If the goal is to get the operator corresponding to the circuit you built, the correct approach is to convert the circuit to an operator.
+
+---
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import HGate, CXGate
+import qiskit.quantum_info as qi
+
+qc = QuantumCircuit(2)
+qc.h(0)
+qc.cx(0, 1)
+
+# Draw circuit
+qc.draw('mpl')
+
+# Valid: single-qubit label tensor product
+op_hi = qi.Operator.from_label('HI')
+
+# Correct way: build operator from the actual CX gate
+op_cx = qi.Operator(CXGate())
+
+# Or, if you want the operator for the whole circuit:
+op_qc = qi.Operator(qc)
+
+print(op_hi)
+print(op_cx)
+print(op_qc)
+```
+
+---
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, importing `HGate` and `CXGate` from `qiskit.circuit.library` is the correct path.
+- `Operator.from_label()` remains limited to label-based single-qubit/tensor-product constructions; it is **not** a general gate parser.
+- If you want a controlled-X unitary in a version-agnostic way, prefer:
+  - `qi.Operator(CXGate())`
+  - or `qi.Operator(QuantumCircuit(2).cx(0, 1))` via a full circuit
+

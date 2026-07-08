@@ -1,0 +1,71 @@
+1. **Root cause**
+
+The conditional gate syntax is invalid:
+
+```python
+qc.x(q[0]).c[0]_if(c[0], 0)
+```
+
+Problems:
+- `.c[0]_if(...)` is not valid Python or Qiskit syntax.
+- `c_if` must be applied to the instruction object, not indexed like a classical bit.
+- In older Qiskit conditional operations are applied using a **ClassicalRegister** or sometimes an integer-valued classical condition, not by attaching `_if` to `c[0]`.
+
+---
+
+2. **Reasoning**
+
+The circuit intends to:
+1. Put qubit 0 into superposition with `H`.
+2. Measure it into `c[0]`.
+3. Apply `X` only if the first measurement result is `0`.
+4. Measure again into `c[1]`.
+
+To express a classically conditioned gate in Qiskit, the gate instruction must be created first, then conditioned. For legacy syntax this is:
+
+```python
+qc.x(q[0]).c_if(classical_register, value)
+```
+
+Since the circuit uses a 2-bit classical register, conditioning on just `c[0]` is awkward in older APIs because `c_if` typically checks the value of an entire classical register. A clean fix is to use a separate 1-bit classical register for the first measurement and another 1-bit register for the second measurement.
+
+Also, `qc.h(q)` works on the whole register, but since there is only one qubit, `qc.h(q[0])` is clearer.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit.visualization import circuit_drawer
+
+# Definitions
+q = QuantumRegister(1, "q")
+c0 = ClassicalRegister(1, "c0")
+c1 = ClassicalRegister(1, "c1")
+qc = QuantumCircuit(q, c0, c1)
+
+# Build the circuit
+qc.h(q[0])
+qc.measure(q[0], c0[0])
+
+# Apply X if first measurement result is 0
+qc.x(q[0]).c_if(c0, 0)
+
+qc.measure(q[0], c1[0])
+
+# Draw the circuit
+circuit_drawer(qc)
+```
+
+---
+
+4. **Version-specific notes**
+
+- **Older Qiskit**: `.c_if(...)` is the standard way to attach a classical condition to an instruction.
+- **Newer Qiskit / dynamic-circuit style**: conditional logic may be expressed using control-flow constructs such as `if_test`. Example style:
+  ```python
+  with qc.if_test((c0[0], 0)):
+      qc.x(q[0])
+  ```
+- If `.c_if` is unavailable or deprecated in your installed version, use `if_test` instead.

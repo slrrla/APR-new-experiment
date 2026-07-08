@@ -1,0 +1,35 @@
+1. **Root cause**
+
+- `execute` is being given a backend as a **string** (`'local_statevector_simulator'`) instead of a backend object.
+- `job.result().get_data(qc)` is not the right way to access statevector data here; for a statevector simulation you typically use `result.get_statevector(circuit)` or a statevector save instruction.
+- `local_statevector_simulator` is from older Qiskit/Aer usage and is not valid in modern Qiskit setups.
+
+2. **Reasoning**
+
+- In Qiskit, simulation backends are usually obtained via `AerSimulator` or `Aer.get_backend(...)`, then passed to `execute`.
+- A bare circuit with no operations will simulate the all-zero state, but the result is not automatically stored under generic data keys unless you explicitly request it or use the statevector result accessor.
+- The code also creates a quantum register and circuit correctly, but it never adds any gates or measurement, so the meaningful output is simply the initial statevector `|0⟩`.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumRegister, QuantumCircuit, transpile
+from qiskit_aer import AerSimulator
+
+q = QuantumRegister(1, name="q")
+qc = QuantumCircuit(q)
+
+backend = AerSimulator(method="statevector")
+tqc = transpile(qc, backend)
+
+result = backend.run(tqc).result()
+statevector = result.get_statevector(tqc)
+
+print(statevector)
+```
+
+4. **Version-specific notes if relevant**
+
+- For **modern Qiskit**, prefer `qiskit_aer.AerSimulator` over legacy backend strings like `'local_statevector_simulator'`.
+- In older Qiskit versions, `execute(..., backend=Aer.get_backend('statevector_simulator'))` may have worked, but this is not the recommended pattern now.
+- If you want to read circuit data via `result.get_data(...)`, you must first add a save instruction such as `qc.save_statevector()` when using Aer.

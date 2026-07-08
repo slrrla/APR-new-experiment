@@ -1,0 +1,63 @@
+1. **Root cause**
+
+`qc.measure_all()` adds a **new classical register** for the measurements, but the circuit already contains `cr = ClassicalRegister(2, ...)`. This creates a circuit with **4 classical bits total**: the original `cr` plus the auto-added measurement register. As a result, `get_counts()` returns bitstrings for all classical bits, which is often not what is intended and can look incorrect or confusing.
+
+2. **Reasoning**
+
+- You explicitly created:
+  - 2 qubits in `qr`
+  - 2 classical bits in `cr`
+- Then `qc.measure_all()` measures all qubits into a newly created classical register instead of using `cr`.
+- So the circuit ends up with:
+  - `cr` unused
+  - another classical register used for measurement
+
+This is a common source of unexpected count keys such as longer bitstrings than expected.
+
+Also:
+- `qc.h(qr)` is valid in modern Qiskit and applies `H` to both qubits.
+- `bkd.run(qc).result()` is fine with Aer.
+- The main bug is the measurement/register mismatch.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit_aer import Aer
+
+# Create registers
+qr = QuantumRegister(2, name='qreg')
+cr = ClassicalRegister(2, name='creg')
+qc = QuantumCircuit(qr, cr)
+
+# Apply H to both qubits
+qc.h(qr)
+
+# Measure qubits into the existing classical register
+qc.measure(qr, cr)
+
+# Run on simulator
+backend = Aer.get_backend('qasm_simulator')
+result = backend.run(qc, shots=1024).result()
+
+# Print counts
+print(result.get_counts(qc))
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, `execute(...)` is less commonly used; `backend.run(...)` is the preferred pattern.
+- If you want to use `measure_all()`, then do **not** predefine a classical register unless you specifically want extra classical bits:
+  ```python
+  from qiskit import QuantumCircuit
+  from qiskit_aer import Aer
+
+  qc = QuantumCircuit(2)
+  qc.h([0, 1])
+  qc.measure_all()
+
+  backend = Aer.get_backend('qasm_simulator')
+  result = backend.run(qc, shots=1024).result()
+  print(result.get_counts(qc))
+  ```
+- `result.get_counts(qc)` is slightly safer than `result.get_counts()` when working with multiple circuits.

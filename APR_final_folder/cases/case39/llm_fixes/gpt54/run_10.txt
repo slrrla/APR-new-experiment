@@ -1,0 +1,105 @@
+1. **Root cause**
+
+The main bug is the wrong import for `plot_histogram`:
+
+```python
+from qiskit_ibm_runtime.visualization import plot_histogram
+```
+
+`plot_histogram` is normally provided by **Qiskit visualization**, not `qiskit_ibm_runtime.visualization`. Depending on installed versions, that import can fail or be incompatible.
+
+A secondary compatibility issue is relying on `from qiskit import *` and older execution patterns that differ across Qiskit versions.
+
+---
+
+2. **Reasoning**
+
+- `plot_histogram` is the standard histogram utility for counts data from circuit measurements.
+- In current and most common Qiskit setups, it should be imported as:
+
+  ```python
+  from qiskit.visualization import plot_histogram
+  ```
+
+- Your simulation call:
+
+  ```python
+  Aer.get_backend('qasm_simulator').run(qc, shots=1024)
+  ```
+
+  is valid for modern `qiskit-aer`, so that part is generally fine.
+
+- The circuit itself is syntactically valid:
+  - 4 qubits, 4 classical bits
+  - legal `cx` and `ccx` operations
+  - measurements correctly mapped
+
+- To make the code robust and explicit, avoid wildcard imports and import only what is needed.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.visualization import plot_histogram
+from qiskit_aer import Aer
+import matplotlib.pyplot as plt
+
+# Create circuit
+qc = QuantumCircuit(4, 4)
+qc.cx(3, 1)
+qc.cx(1, 0)
+qc.cx(0, 1)
+qc.ccx(3, 2, 1)
+qc.cx(1, 2)
+qc.cx(3, 2)
+
+# Measure all qubits
+qc.measure(0, 0)
+qc.measure(1, 1)
+qc.measure(2, 2)
+qc.measure(3, 3)
+
+# Run on Aer simulator
+backend = Aer.get_backend("qasm_simulator")
+job = backend.run(qc, shots=1024)
+result = job.result()
+counts = result.get_counts(qc)
+
+# Plot results
+plot_histogram(counts)
+plt.show()
+```
+
+---
+
+4. **Version-specific notes**
+
+- **Qiskit visualization import**
+  - Correct import in standard Qiskit:
+    ```python
+    from qiskit.visualization import plot_histogram
+    ```
+  - Do not import it from `qiskit_ibm_runtime.visualization` unless you specifically know that package/version provides it.
+
+- **Execution API differences**
+  - Older code often uses:
+    ```python
+    execute(qc, backend, shots=1024)
+    ```
+  - Newer code commonly uses:
+    ```python
+    backend.run(qc, shots=1024)
+    ```
+  - Your updated `backend.run(...)` style is appropriate for modern Aer usage.
+
+- **Aer installation**
+  - If `from qiskit_aer import Aer` fails, ensure `qiskit-aer` is installed:
+    ```bash
+    pip install qiskit-aer
+    ```
+
+- **Notebook vs script plotting**
+  - In scripts, `plt.show()` is often needed to display the histogram.
+  - In Jupyter notebooks, the plot may render without it.

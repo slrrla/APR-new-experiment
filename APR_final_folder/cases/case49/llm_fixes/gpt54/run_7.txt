@@ -1,0 +1,52 @@
+1. **Root cause**
+
+`qobj_header` is being passed to `execute(...)`, but the code later tries to read it from `test_job.result().header`. In this Qiskit version, the custom `qobj_header` is attached to the generated Qobj / experiment metadata, not exposed as `Result.header` in the way the code expects. So the failure is a logical/API misuse: the header is being written to one place and read from another.
+
+2. **Reasoning**
+
+- `execute(...)` submits a circuit to a backend and returns a `Job`.
+- The `qobj_header` argument is metadata for the assembled job object, not a guaranteed field on `job.result().header`.
+- In Terra 0.18.x, `Result` does not reliably expose that custom header through `result().header.to_dict()` for this usage.
+- If the goal is to preserve and retrieve custom metadata, the robust approach is:
+  - either assemble the Qobj explicitly and inspect its header before submission, or
+  - attach metadata to the circuit and inspect result structures that preserve experiment metadata, depending on the backend/API behavior.
+
+For this specific code, the clean fix is to explicitly assemble the Qobj, submit it, and inspect the Qobj header directly rather than expecting it on `Result.header`.
+
+3. **Corrected solution**
+
+```python
+from qiskit import IBMQ, QuantumCircuit
+from qiskit.circuit.random import random_circuit
+from qiskit.compiler import assemble
+
+provider = IBMQ.load_account()
+backend = provider.get_backend('ibmq_qasm_simulator')
+
+qc = random_circuit(3, 3, measure=True)
+
+# Build the Qobj explicitly so the custom header is attached where expected
+qobj = assemble(
+    qc,
+    backend=backend,
+    qobj_header={'test_header': 'test'}
+)
+
+# Submit the assembled job
+job = backend.run(qobj)
+result = job.result()
+
+# Read the custom header from the Qobj, not from result().header
+print(qobj.header.to_dict())
+
+# Optional: still inspect the result object if needed
+print(result.to_dict().keys())
+```
+
+4. **Version-specific notes**
+
+- In **Qiskit Terra 0.18.3**, `qobj_header` is not reliably retrievable via `job.result().header`.
+- `execute(...)` is a convenience wrapper; for metadata-sensitive workflows, `assemble(...)` + `backend.run(...)` is clearer and more reliable.
+- Also note that newer Qiskit versions have significant API changes:
+  - `IBMQ` has been replaced by newer provider flows in modern IBM Quantum packages.
+  - Qobj-based workflows have been gradually deemphasized in favor of newer primitives/transpiler/runtime patterns.

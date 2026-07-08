@@ -1,0 +1,59 @@
+1. **Root cause**
+
+- The code uses deprecated/removed Qiskit APIs:
+  - `from qiskit import Aer, compile`
+  - `from qiskit.backends.jobstatus import JOB_FINAL_STATES`
+- It also mutates `job_list` while iterating over it, which can skip jobs or behave unpredictably.
+
+2. **Reasoning**
+
+- In modern Qiskit, `compile()` is no longer the correct interface. Use `transpile()` and pass the transpiled circuit directly to `backend.run(...)`.
+- `Aer` is typically imported from `qiskit_aer`, not `qiskit`.
+- `JOB_FINAL_STATES` import paths have changed across versions and polling manually is unnecessary here since simulator jobs can be awaited directly with `job.result()`.
+- Removing items from a list during iteration is a Python bug pattern:
+  ```python
+  for job in job_list:
+      job_list.remove(job)
+  ```
+  This can cause some jobs to be skipped.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, transpile
+from qiskit_aer import Aer
+
+n_qubits = 5
+qc_list = []
+
+for i in range(n_qubits):
+    qr = QuantumRegister(n_qubits, "q")
+    cr = ClassicalRegister(n_qubits, "c")
+    qc = QuantumCircuit(qr, cr)
+    qc.x(qr[i])
+    qc.measure(qr, cr)
+    qc_list.append(qc)
+
+backend = Aer.get_backend("aer_simulator")
+
+job_list = []
+for qc in qc_list:
+    tqc = transpile(qc, backend)
+    job = backend.run(tqc, shots=1024)
+    job_list.append(job)
+
+for job in job_list:
+    result = job.result()
+    print(result.get_counts())
+```
+
+4. **Version-specific notes**
+
+- **Old Qiskit**:
+  - `compile()` and `qasm_simulator` were used in older releases.
+  - `Aer` could sometimes be imported from `qiskit`.
+- **Modern Qiskit**:
+  - Use `transpile()` instead of `compile()`.
+  - Use `from qiskit_aer import Aer`.
+  - Prefer `"aer_simulator"` as backend name.
+- If you specifically want asynchronous polling, use `job.status()` safely without modifying the list during iteration, e.g. iterate over a copy or collect finished jobs separately.

@@ -1,0 +1,22 @@
+1. **Root cause**  
+The quantum gate `u1` is deprecated in Qiskit. Instead, it has been replaced by `u` or `rz` followed by a rotation about the Z-axis. Using deprecated functions can lead to compatibility issues with newer versions of Qiskit.
+
+2. **Reasoning**  
+The `u1` gate was previously used to apply a phase rotation to a qubit. However, in recent versions of Qiskit, it is recommended to use the `u` gate, which allows for more general rotations and is not deprecated. The correct parameters for the `u` gate include the angles for rotations around the X, Y, and Z axes. Since we are only interested in a phase shift, we can effectively use the `u` gate with the appropriate angles.
+
+3. **Corrected solution**  
+```python
+from qiskit import QuantumCircuit
+
+# Create a quantum circuit with 1 qubit
+qc = QuantumCircuit(1)
+
+# Use the u gate for a phase shift. Here, we can use (0, 0.24, 0) which is equivalent to u1(0.24)
+qc.u(0, 0.24, 0, 0)
+
+# Print the decomposed circuit
+print(qc.decompose())
+```
+
+4. **Version-specific notes**  
+Ensure that you are using Qiskit version 0.24 or later to avoid issues with deprecated gates. The `u1` function will raise an error in these versions, so it's essential to switch to the `u` gate as demonstrated. If you are working with an earlier version, the code may still function, but it is recommended to adopt the latest practices for future compatibility.

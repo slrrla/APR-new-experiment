@@ -1,0 +1,51 @@
+1. **Root cause**
+
+- The code uses **deprecated/removed Qiskit APIs**:
+  - `from qiskit.extensions.simulator import *`
+  - `circuit.wait(...)`
+- `wait` is not a valid modern circuit instruction in Qiskit.
+- `circuit.x(qubit)` and `circuit.rx(..., qubit)` are also incorrectly applied to a **QuantumRegister object** instead of a **specific qubit index**.
+
+2. **Reasoning**
+
+- In Qiskit, gates are applied to **qubit references**, such as `qubit[0]`, not the whole register object.
+- The `wait` instruction belonged to older Qiskit versions and is no longer part of the standard circuit API. If a delay is needed in current Qiskit, use `delay(...)` with a duration and explicit unit.
+- For a statevector simulation, the circuit should be built using supported instructions only. Since `delay` is a timing instruction and does not change the statevector, it can be omitted if the goal is only to inspect the quantum state.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumRegister, QuantumCircuit
+from qiskit_aer import AerSimulator
+from qiskit import transpile
+
+# Create a 1-qubit circuit
+qubit = QuantumRegister(1, 'qubit')
+circuit = QuantumCircuit(qubit)
+
+# Apply gates to the actual qubit, not the register
+circuit.x(qubit[0])
+circuit.rx(3.1416, qubit[0])
+
+# Statevector simulation
+backend = AerSimulator(method="statevector")
+compiled_circuit = transpile(circuit, backend)
+result = backend.run(compiled_circuit).result()
+
+outputstate = result.get_statevector(compiled_circuit)
+print(outputstate)
+```
+
+4. **Version-specific notes**
+
+- In **modern Qiskit**, prefer:
+  - `qiskit_aer.AerSimulator` instead of `Aer.get_backend('statevector_simulator')`
+  - `transpile(...)` before execution
+- `wait` is from **old/deprecated Qiskit versions** and should not be used.
+- If you specifically need a delay in current Qiskit, use:
+
+```python
+circuit.delay(1000, qubit[0], unit="dt")
+```
+
+or another supported unit, depending on your backend timing model.

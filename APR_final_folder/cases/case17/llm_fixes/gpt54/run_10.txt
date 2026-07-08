@@ -1,0 +1,55 @@
+1. **Root cause**
+
+The code mixes an old execution pattern with a simulator configuration that is unnecessary and potentially misleading for this task. The main issue is using `QasmSimulator(method='statevector')` to run a circuit that contains measurements and then expecting normal shot counts. For counts, a standard qasm-style simulation is sufficient; using the `statevector` method here is not the right fix for API compatibility.
+
+2. **Reasoning**
+
+- `qc.x(0)` flips qubit 0 to `|1⟩`.
+- `qc.measure([1, 0, 2], [1, 0, 2])` maps:
+  - qubit 1 → classical bit 1
+  - qubit 0 → classical bit 0
+  - qubit 2 → classical bit 2
+
+So the measured classical register should be:
+- `c0 = 1`
+- `c1 = 0`
+- `c2 = 0`
+
+Hence the expected count key is `'001'` in Qiskit’s bitstring convention.
+
+The clean modern approach is:
+- build the circuit,
+- use `qiskit_aer.AerSimulator()` or `QasmSimulator()` normally,
+- call `backend.run(...)`,
+- read counts from the result.
+
+There is no need to force `method='statevector'` just to get counts from a measured circuit.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
+from qiskit_aer import AerSimulator
+
+n = 3
+q = QuantumRegister(n, "q")
+c = ClassicalRegister(n, "c")
+qc = QuantumCircuit(q, c, name="circuit")
+
+qc.x(q[0])
+qc.measure([q[1], q[0], q[2]], [c[1], c[0], c[2]])
+
+backend = AerSimulator()
+result = backend.run(qc, shots=1).result()
+
+print("counts =", result.get_counts(qc))
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, `execute(...)` is deprecated/removed from common usage patterns. Prefer:
+  - `backend.run(circuit, shots=...)`
+- `qiskit_aer` should be imported separately:
+  - `from qiskit_aer import AerSimulator`
+- If you specifically want a statevector, use `StatevectorSimulator` or save the statevector before measurement. But for measurement counts, use `AerSimulator()` or `QasmSimulator()` without forcing `method='statevector'`.
+- `result.get_counts(qc)` is safer than `result.get_counts()` when multiple circuits may be involved.

@@ -1,0 +1,17 @@
+# Generation harness (not required to inspect the archived artifacts)
+openai==2.43.0
+python-dotenv==1.2.1
+
+# General test/runtime support. Individual cases may require additional
+# packages compatible with the selected Qiskit version.
+matplotlib>=3.7,<4
+pytest>=8,<10
+
+# Qiskit must be installed in separate environments because these versions
+# cannot coexist in one Python environment:
+# qiskit==0.25.0  -> conda env qiskit_025
+# qiskit==0.45.0  -> conda env qiskit_045
+# qiskit==1.0.0   -> conda env qiskit_100
+# qiskit==1.1.1   -> conda env qiskit_111
+# qiskit==2.0.*   -> separate environment
+# qiskit==2.3.1   -> conda env qiskit_231

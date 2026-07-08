@@ -1,0 +1,17 @@
+1. **Root cause**  
+The `QuantumCircuit` methods `cx` and `ccx` do not accept a `label` or `ctrl_state` keyword argument. These arguments are not part of the method signature for these gates in Qiskit.
+
+2. **Reasoning**  
+The `cx` (CNOT) and `ccx` (Toffoli) gates in Qiskit are defined to take only the qubit indices as arguments for their control and target qubits. The presence of unsupported keyword arguments will lead to a `TypeError` during execution. Therefore, we need to remove the unsupported arguments from the methods to correctly construct the quantum circuit.
+
+3. **Corrected solution**  
+```python
+from qiskit import QuantumCircuit
+
+qc = QuantumCircuit(3)
+qc.cx(0, 1)  # CNOT gate with qubit 0 as control and qubit 1 as target
+qc.ccx(0, 1, 2)  # Toffoli gate with qubits 0 and 1 as controls, and qubit 2 as target
+```
+
+4. **Version-specific notes**  
+This code is compatible with Qiskit versions up to 0.37.0, where such methods are defined without the `label` and `ctrl_state` parameters. Always check the latest Qiskit documentation for any changes in method signatures.

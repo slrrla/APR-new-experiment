@@ -1,0 +1,38 @@
+1. **Root cause**: The problem arises from the incorrect use of the `cu1` gate, which has been deprecated in favor of the `cp` gate in the latest versions of Qiskit. Additionally, when creating a `QuantumCircuit`, the `name` argument should not be used in this context as it is not a valid parameter for the constructor.
+
+2. **Reasoning**: The `cu1` gate is intended to create controlled phase rotations, but it is no longer recommended to use `cu1` as it has been replaced by `cp`. The circuit construction also needs to be adjusted to ensure compatibility with the latest Qiskit updates. The `QuantumCircuit` constructor should not have the `name` parameter included.
+
+3. **Corrected solution**:
+```python
+from math import pi, pow
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, BasicAer, execute
+
+def IQFT(circuit, qin, n):
+    for i in range(int(n/2)):
+        circuit.swap(qin[i], qin[n - 1 - i])
+    for i in range(n):
+        circuit.h(qin[i])
+        for j in range(i + 1, n):
+            circuit.cp(-pi / pow(2, j - i), qin[i], qin[j])
+
+n = 3
+qin = QuantumRegister(n)
+cr = ClassicalRegister(n)
+circuit = QuantumCircuit(qin, cr)
+
+circuit.h(qin)
+circuit.z(qin[2])
+circuit.s(qin[1])
+circuit.z(qin[0])
+circuit.t(qin[0])
+
+IQFT(circuit, qin, n)
+circuit.measure(qin, cr)
+
+backend = BasicAer.get_backend("qasm_simulator")
+result = execute(circuit, backend, shots=500).result()
+counts = result.get_counts(circuit)
+print(counts)
+```
+
+4. **Version-specific notes**: This fix is compatible with Qiskit version 0.26.0 or later, where `cu1` is deprecated in favor of `cp`. If using an older version of Qiskit, revert to `cu1` but be aware of the potential for future incompatibilities.

@@ -1,0 +1,45 @@
+1. **Root cause**
+
+You are running a circuit with **measurements** on the **`statevector_simulator`** backend and then calling **`get_counts()`**. That is a backend/result mismatch.
+
+2. **Reasoning**
+
+- `statevector_simulator` is intended to return a **statevector**, not shot-based measurement counts.
+- `get_counts()` expects a backend/run path that produces sampled classical outcomes, such as a **qasm-style simulator**.
+- Although `backend.run(qc, shots=100)` may accept `shots`, counts are not the natural output of a statevector backend.
+- Since your circuit includes:
+  - `h(0)`
+  - `cx(0,1)`
+  - `measure([0,1], [0,1])`
+  
+  you want sampled bitstrings like `00` and `11`, so the correct backend is a **shot-based simulator** such as `aer_simulator`.
+- Minor issue: `qc = QuantumCircuit(2, 2)` appears twice; the first assignment is redundant.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import Aer
+
+if __name__ == "__main__":
+    backend = Aer.get_backend("aer_simulator")
+
+    qc = QuantumCircuit(2, 2)
+    qc.h(0)
+    qc.cx(0, 1)
+    qc.measure([0, 1], [0, 1])
+
+    result = backend.run(qc, shots=100).result()
+    counts = result.get_counts(qc)
+
+    print(counts)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit/Aer versions, **`aer_simulator`** is the appropriate general-purpose simulator for circuits with measurement and shot-based results.
+- If you actually want the **statevector** instead of counts:
+  - remove measurements,
+  - run on `statevector_simulator` or use `save_statevector()`,
+  - then retrieve the statevector rather than counts.
+- Older examples often used `execute(...)`; newer code commonly uses `backend.run(...)`. Both patterns depend on installed Qiskit versions and imports.

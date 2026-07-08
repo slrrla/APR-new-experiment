@@ -1,0 +1,31 @@
+1. **Root cause**  
+The root cause of the issue is that the `.control()` method is being incorrectly applied to a `QuantumCircuit` object instead of a specific gate or operation. Quantum circuits in Qiskit need to have specific gates controlled rather than an entire circuit.
+
+2. **Reasoning**  
+The `.control()` method is intended to create a controlled version of a quantum gate. In this case, `outer_level` is a circuit, and calling `.control()` on it does not yield a valid controlled gate. Instead, the controlled operation should be applied to a specific gate within the outer circuit. To fix this, we need to extract the relevant gates from `inner_level` and apply the control properly.
+
+3. **Corrected solution**  
+```python
+from qiskit import QuantumCircuit
+
+# Create the main quantum circuit
+qc = QuantumCircuit(3)
+
+# Create the inner-level circuit
+inner_level = QuantumCircuit(2)
+inner_level.x(0)  # Apply an X gate to the first qubit
+
+# Create the outer-level circuit
+outer_level = QuantumCircuit(2)
+outer_level.append(inner_level.to_gate(), [0, 1])  # Convert inner_level to a gate and append
+
+# Append the controlled version of the outer-level circuit
+qc.append(outer_level.control(), [0, 1])  # Control on qubits 0 and 1
+qc.measure_all()  # Optional: Add measurement for the output
+
+# Display the circuit
+print(qc)
+```
+
+4. **Version-specific notes if relevant**  
+This solution is based on Qiskit version as of October 2023. The use of `to_gate()` is necessary to convert the inner circuit to a gate that can be appended to the outer circuit. Make sure your Qiskit installation is updated to the latest version to avoid any potential issues with deprecated methods or features.

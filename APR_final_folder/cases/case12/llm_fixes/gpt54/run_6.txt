@@ -1,0 +1,63 @@
+1. **Root cause**
+
+`qc.measure_all()` adds a **new classical register** for the measurements, even though the circuit already has `cr = ClassicalRegister(2, name='creg')`.  
+This creates a circuit with **4 classical bits total**: the original `creg` plus an extra measurement register. The result counts are then keyed by a 4-bit classical memory layout, which is usually not what is intended and can appear buggy or confusing.
+
+2. **Reasoning**
+
+- The circuit is created with:
+  - 2 qubits in `qreg`
+  - 2 classical bits in `creg`
+- `qc.h(qr)` is fine: it applies Hadamard to both qubits.
+- The issue is here:
+  ```python
+  qc.measure_all()
+  ```
+  Since the circuit already has classical bits, `measure_all()` does not reuse `creg` the way many users expect; it appends measurements into a newly added classical register.
+- This can lead to:
+  - unexpected classical register structure
+  - confusing `get_counts()` output
+  - mismatch between intended and actual measured bits
+
+If you already created a classical register, the correct approach is to measure explicitly into it:
+```python
+qc.measure(qr, cr)
+```
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit_aer import Aer
+
+qr = QuantumRegister(2, name='qreg')
+cr = ClassicalRegister(2, name='creg')
+qc = QuantumCircuit(qr, cr)
+
+qc.h(qr)
+qc.measure(qr, cr)
+
+backend = Aer.get_backend('qasm_simulator')
+result = backend.run(qc, shots=1024).result()
+
+print(result.get_counts(qc))
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, using:
+  ```python
+  backend.run(qc).result()
+  ```
+  is valid for Aer backends.
+- In older code, this was common:
+  ```python
+  from qiskit import execute
+  result = execute(qc, backend=backend, shots=1024).result()
+  ```
+  but `backend.run(...)` is the more current style.
+- `measure_all()` is useful when a circuit has **no classical register yet**. If classical bits already exist and you want to control where measurements go, prefer:
+  ```python
+  qc.measure(qr, cr)
+  ```
+- `from qiskit import *` is discouraged; explicit imports are more robust across versions.

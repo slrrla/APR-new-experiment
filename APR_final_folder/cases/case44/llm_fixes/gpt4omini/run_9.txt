@@ -1,0 +1,37 @@
+1. **Root cause**: The use of the `~` operator on `StateFn(obs)` is incorrect. In Qiskit, the `~` operator is intended to represent the adjoint of an operator, but in this context, it is not suitable for measurement expectation value calculations. The `CircuitSampler` and `StateFn` should be used differently to evaluate the expectation value.
+
+2. **Reasoning**: The expectation value of an observable with respect to a quantum state should be computed by creating a combined state and observable, then using the `CircuitSampler` to evaluate the circuit corresponding to the observable on the state defined in the quantum circuit. The `eval()` method should be called on the combined state and observable, rather than using an adjoint operation.
+
+3. **Corrected solution**:
+```python
+from qiskit import Aer, QuantumCircuit
+from qiskit.opflow import CircuitSampler, StateFn, Z, Y, I
+from qiskit.utils import QuantumInstance
+
+# Define the quantum circuit
+state = QuantumCircuit(2)
+state.h(1)
+state.sdg(1)
+state.cz(0, 1)
+state.h(1)
+
+# Define the observable
+obs = (Z ^ I) - 1j * (Y ^ I)
+
+# Create the state function from the quantum circuit
+state_fn = StateFn(state)
+
+# Create the expectation value expression
+exp_val = state_fn.adjoint() @ StateFn(obs) @ state_fn
+
+# Use a quantum simulator to evaluate the expectation value
+backend = Aer.get_backend('qasm_simulator')
+quantum_instance = QuantumInstance(backend, shots=100000)
+sampler = CircuitSampler(quantum_instance)
+
+# Evaluate the expectation value
+print('Eval ', exp_val.eval())  # Expecting a complex number
+print('Qasm ', sampler.convert(exp_val).eval())  # Expecting a value (up to shot noise)
+```
+
+4. **Version-specific notes**: Ensure that you are using a version of Qiskit where the `StateFn` and `CircuitSampler` functionality is fully integrated, as changes may occur in future releases that could affect their behavior. The latest version as of October 2023 should support the operations as shown.

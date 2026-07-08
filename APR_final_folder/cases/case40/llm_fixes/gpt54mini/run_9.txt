@@ -1,0 +1,62 @@
+1. **Root cause**
+
+The circuit is being simulated with the **unitary simulator**, but it contains **state-preparation / reset-style operations** (`initialize`), which are **not unitary gates**. Also, the code initializes **both qubits to `|0⟩`**, so the comment saying the second qubit is set to `|1⟩` is incorrect. Finally, the code uses older Qiskit patterns (`assemble`, `Aer.get_backend(...)`) that may fail or be deprecated depending on the installed Qiskit version.
+
+2. **Reasoning**
+
+- `qc.initialize(0, 0)` is not the right way to “set a qubit to 0” in a unitary circuit.  
+  - `initialize` prepares a state and is generally **non-unitary**.
+  - The **unitary simulator** only supports circuits made of unitary operations.
+- The intended initial state appears to be `|01⟩`:
+  - first qubit: `|0⟩`
+  - second qubit: `|1⟩`
+  - This should be done with `qc.x(1)` after starting from `|00⟩`.
+- If the goal is to inspect the circuit’s unitary, the circuit must contain only unitary gates.
+- Depending on Qiskit version, `assemble` and `Aer.get_backend` may need updating to the newer primitives / Aer import style.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import Aer
+from qiskit.visualization import array_to_latex
+
+# Create a quantum circuit with two qubits
+qc = QuantumCircuit(2)
+
+# Prepare |01>:
+# qubit 0 -> |0> (default)
+# qubit 1 -> |1>
+qc.x(1)
+
+# Apply Hadamard to both qubits
+qc.h(0)
+qc.h(1)
+
+# Apply CNOT: control qubit 0, target qubit 1
+qc.cx(0, 1)
+
+# Apply Hadamard to both qubits
+qc.h(0)
+qc.h(1)
+
+# Draw circuit if desired
+# print(qc.draw())
+
+# Compute the unitary
+backend = Aer.get_backend("unitary_simulator")
+unitary = backend.run(qc).result().get_unitary(qc)
+
+array_to_latex(unitary, pretext=r"\text{Circuit = }\n")
+```
+
+4. **Version-specific notes**
+
+- **Qiskit Aer import**:
+  - Newer versions commonly use `from qiskit_aer import Aer`
+  - Older code may use `from qiskit import Aer`, but that is less reliable across versions.
+- **`assemble` is often unnecessary**:
+  - Many modern Aer backends accept the circuit directly via `backend.run(qc)`.
+- **`initialize` vs unitary simulation**:
+  - If you need `initialize`, use a **statevector simulator**, not a unitary simulator.
+  - For unitary extraction, keep the circuit strictly unitary.

@@ -1,0 +1,47 @@
+1. **Root cause**
+
+`save_statevector()` is used multiple times, but the result is retrieved with `get_statevector()`, which expects a single final statevector result. Multiple save instructions store data under separate result entries, not as one implicit final statevector. Also, the Aer import path and `execute` usage are version-sensitive.
+
+2. **Reasoning**
+
+- `save_statevector()` adds simulator snapshot data to the result object.
+- When you call it three times, Aer records three saved statevectors.
+- `result().get_statevector()` is intended for retrieving a final statevector in simpler cases, not multiple saved snapshots.
+- To access all saved states, give each save a label and read them from `result.data()`.
+- For Aer simulator workflows, it is also more robust to use `AerSimulator` directly and run the transpiled circuit on it.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import AerSimulator
+
+# Build circuit
+qc = QuantumCircuit(2)
+qc.save_statevector(label="init")      # Initial state
+qc.h(0)
+qc.save_statevector(label="after_h")   # After Hadamard
+qc.cx(0, 1)
+qc.save_statevector(label="final")     # After CNOT
+
+# Use AerSimulator
+sim = AerSimulator()
+tqc = transpile(qc, sim)
+result = sim.run(tqc).result()
+
+# Access all saved statevectors
+data = result.data(0)
+sv_init = data["init"]
+sv_after_h = data["after_h"]
+sv_final = data["final"]
+
+print("Initial statevector:", sv_init)
+print("After H:", sv_after_h)
+print("Final statevector:", sv_final)
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, Aer is typically imported from `qiskit_aer`, not `qiskit.providers.aer`.
+- `execute()` is deprecated/less preferred in modern Qiskit usage; `transpile(...); backend.run(...)` is the recommended pattern.
+- If you only want the final statevector, you can omit intermediate `save_statevector()` calls and retrieve just the final saved data or use a statevector simulation method directly.

@@ -1,0 +1,26 @@
+1. **Root cause**  
+The code mistakenly uses `QasmSimulator()` for the execution of a circuit that is intended to be simulated with a statevector method. The `QasmSimulator` is designed to handle circuits with a classical measurement and returns counts, but the backend options specify "statevector", which is not compatible with `QasmSimulator`.
+
+2. **Reasoning**  
+The `QasmSimulator()` is for running quantum circuits that are measured and produce output counts from multiple shots, while the `statevector` method is intended to be used with `StatevectorSimulator()`. To correct the issue, the appropriate simulator must be used that matches the desired method of simulation.
+
+3. **Corrected solution**  
+```python
+from qiskit import *
+from qiskit.providers.aer import *
+
+n = 3
+q = QuantumRegister(n)
+c = ClassicalRegister(n)
+qc = QuantumCircuit(q, c, name="circuit")
+qc.x(0)
+qc.measure([1, 0, 2], [1, 0, 2])
+
+# Use the StatevectorSimulator instead of QasmSimulator 
+BACKEND_OPTS_SV = {"method": "statevector"}
+res_SV = execute(qc, StatevectorSimulator(), backend_options=BACKEND_OPTS_SV).result()
+print("statevector = " + str(res_SV.get_statevector()))
+```
+
+4. **Version-specific notes if relevant**  
+Ensure you have the latest version of Qiskit installed to use `StatevectorSimulator` properly, as older versions may not support this simulator or have different APIs. As of my last training cut-off in October 2023, the latest stable release should be compatible.

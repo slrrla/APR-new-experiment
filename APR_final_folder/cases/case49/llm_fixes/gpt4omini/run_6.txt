@@ -1,0 +1,34 @@
+1. **Root cause**  
+The error arises from the use of the `qobj_header` parameter in the `execute` function, which has been deprecated in recent versions of Qiskit. Instead, the `execute` function should use the `shots` parameter and other relevant execution parameters directly.
+
+2. **Reasoning**  
+As of Qiskit Terra version 0.18.3 and later, the `execute` function no longer accepts `qobj_header`. Instead, it focuses on execution configuration like `shots`, as well as additional job metadata through job options. Attempting to use deprecated parameters leads to runtime errors or unexpected behavior.
+
+3. **Corrected solution**  
+Here’s the corrected code without the deprecated parameter:
+
+```python
+from qiskit import IBMQ, QuantumCircuit, execute
+from qiskit.circuit.random import random_circuit
+
+# Load IBMQ account
+provider = IBMQ.load_account()
+backend = provider.get_backend('ibmq_qasm_simulator')
+
+# Generate a random quantum circuit
+qc = random_circuit(3, 3)
+
+# Execute the quantum circuit
+test_job = execute(
+    qc,
+    backend=backend,
+    shots=1024  # Specify the number of shots for the execution
+)
+
+# Access the results
+result = test_job.result()
+print(result.header.to_dict())
+```
+
+4. **Version-specific notes if relevant**  
+In Qiskit versions 0.18.3 and later, ensure to check the latest documentation for the `execute` function, as parameter names and accepted values may have changed. This fix assumes a basic understanding of Qiskit's execution model; ensure to adapt the code as necessary for other parameters or features that may be required in your specific use case.

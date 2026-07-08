@@ -1,0 +1,34 @@
+1. **Root cause**  
+The error arises because `initial_layout` in `qk.compiler.transpile` expects a mapping of qubit indices to physical qubits, but the indices in the `layout` dictionary are being incorrectly defined using quantum register objects instead of integer indices.
+
+2. **Reasoning**  
+In the `layout` dictionary, the keys should be the integer indices of the qubits in the quantum register, not the `QuantumRegister` object itself. Since `meas_calibs` is a circuit that will be transpiled, it needs to reference the correct qubit indices as keys in the `initial_layout`. The current code is causing a mismatch between the intended layout and the qubit indices used by the measurement calibration circuits.
+
+3. **Corrected solution**  
+Here is the corrected code that uses the correct integer indices for the `initial_layout`.
+
+```python
+import qiskit as qk
+from qiskit.ignis.mitigation import complete_meas_cal
+
+qreg = qk.QuantumRegister(7)
+layout = {0: 12, 
+          1: 11,
+          2: 13, 
+          3: 17, 
+          4: 14, 
+          5: 12, 
+          6: 6}
+
+########## error mitigation ##########
+
+meas_calibs, state_labels = complete_meas_cal(
+    qubit_list=[0, 1, 2], qr=qreg, circlabel='mcal') 
+print(meas_calibs[0])
+
+# Correctly use integer indices in the initial_layout
+qk.compiler.transpile(meas_calibs, initial_layout=layout)
+```
+
+4. **Version-specific notes**  
+This solution is compatible with Qiskit versions 0.23.0 and later, where `complete_meas_cal` and `transpile` are available in the specified manner. If using an earlier version, please ensure that the methods and their parameters are supported as described in the documentation for that specific version.

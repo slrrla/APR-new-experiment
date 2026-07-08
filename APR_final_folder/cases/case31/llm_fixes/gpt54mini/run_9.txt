@@ -1,0 +1,42 @@
+1. **Root cause**  
+   The code mixes an older Qiskit execution pattern with the newer `qiskit-aer` API expectations. In particular, `Aer.get_backend('qasm_simulator')` is from the legacy-style Aer provider interface, and `result.get_counts(circuit)` is unnecessary and can be brittle depending on the backend/job object behavior. The circuit itself is fine; the issue is mainly API compatibility and best-practice usage.
+
+2. **Reasoning**  
+   In current Qiskit versions, the recommended way to run a circuit on Aer is to use an Aer simulator backend directly and call `backend.run(...)`. Measurement and count extraction work most reliably when you query the result without passing the circuit object unless required. Also, `circuit.draw()` returns a drawing object; in scripts/notebooks you usually want to display or print it explicitly.
+
+3. **Corrected solution**
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import Aer
+
+# Get the Aer qasm simulator backend
+backend = Aer.get_backend("qasm_simulator")
+
+# Create a 3-qubit, 3-classical-bit circuit
+circuit = QuantumCircuit(3, 3)
+
+# Prepare state
+circuit.x(0)
+circuit.cx(0, 1)
+
+circuit.barrier()
+
+# Measure all qubits into matching classical bits
+circuit.measure([0, 1, 2], [0, 1, 2])
+
+# Run the circuit
+job = backend.run(circuit, shots=1000)
+result = job.result()
+
+# Get counts
+counts = result.get_counts()
+print("\nTotal count:", counts)
+
+# Draw circuit
+print(circuit.draw())
+```
+
+4. **Version-specific notes**  
+   - If you are using older Qiskit, `execute(...)` may still work, but it is deprecated in newer releases.
+   - In newer Qiskit/Aer versions, prefer `backend.run(circuit, shots=...)` or the primitives-based workflow.
+   - `result.get_counts()` without passing the circuit is the safer modern usage for a single-circuit job.

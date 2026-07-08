@@ -1,0 +1,146 @@
+1. **Root cause**
+
+`exp_val.eval()` is being computed on a **non-normalized / physically invalid state preparation**.  
+The circuit
+
+```python
+state.h(1)
+state.sdg(1)
+state.cz(0, 1)
+state.h(1)
+```
+
+starts from `|00⟩`, but qubit 0 is never put into superposition, so `cz(0,1)` has no effect at all. The resulting state is just a 1-qubit transformed `|0⟩` on qubit 1 tensor `|0⟩` on qubit 0. For that state, the operator
+
+\[
+(Z \otimes I) - i(Y \otimes I)
+\]
+
+has expectation value `1`, not `1j`.
+
+The apparent discrepancy comes from mixing:
+- symbolic/statevector evaluation via `StateFn(...).eval()`
+- shot-based sampling via `CircuitSampler(... qasm_simulator ...)`
+
+for an operator containing a **non-Hermitian combination** (`Z - iY`) and expecting them to match a value derived from an incorrect state interpretation.
+
+---
+
+2. **Reasoning**
+
+A few technical points:
+
+- `cz(0, 1)` only applies a phase when the control qubit is `|1⟩`.
+- Since qubit 0 remains in `|0⟩` throughout, the CZ gate is identity here.
+- So the circuit reduces to acting only on qubit 1:
+  - `H`
+  - `Sdg`
+  - `H`
+
+while qubit 0 stays in `|0⟩`.
+
+Because the observable is `(Z ^ I) - 1j * (Y ^ I)`, it acts on the **first tensor factor** in opflow ordering. In this setup, that qubit is effectively still `|0⟩`, so:
+
+- \(\langle Z \rangle = 1\)
+- \(\langle Y \rangle = 0\)
+
+thus the expectation is:
+
+\[
+\langle Z - iY \rangle = 1 - i\cdot 0 = 1
+\]
+
+So the code comment claiming `exp_val.eval() == 0+1j` is incorrect.
+
+Also, `CircuitSampler` with `qasm_simulator` is not a good fit for directly validating arbitrary complex non-Hermitian expectations in modern Qiskit workflows. If you want a reliable expectation value:
+- use a **statevector backend** for exact evaluation, or
+- decompose into Hermitian parts and estimate them separately from measurements.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import Aer
+from qiskit.quantum_info import Statevector, SparsePauliOp
+
+# Build the circuit
+qc = QuantumCircuit(2)
+qc.h(1)
+qc.sdg(1)
+qc.cz(0, 1)
+qc.h(1)
+
+print(qc)
+
+# Exact final state
+sv = Statevector.from_instruction(qc)
+
+# Observable: (Z ^ I) - i * (Y ^ I)
+# In qiskit.quantum_info, use SparsePauliOp instead of opflow.
+obs = SparsePauliOp(["ZI", "YI"], coeffs=[1.0, -1.0j])
+
+# Exact expectation value
+exp_val = sv.expectation_value(obs)
+
+print("Exact expectation value:", exp_val)
+
+# If you want to verify the circuit behavior explicitly:
+print("Final statevector:", sv)
+
+# Optional: show that CZ had no effect because qubit 0 stayed |0>
+qc_no_cz = QuantumCircuit(2)
+qc_no_cz.h(1)
+qc_no_cz.sdg(1)
+qc_no_cz.h(1)
+
+sv_no_cz = Statevector.from_instruction(qc_no_cz)
+print("State equal with/without CZ:", sv.equiv(sv_no_cz))
+```
+
+If your intent was to create a state whose expectation is actually `1j` or another complex value, then the **state preparation must be changed**, not just the imports.
+
+For example, if you want CZ to matter, you need qubit 0 in superposition first:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import Statevector, SparsePauliOp
+
+qc = QuantumCircuit(2)
+qc.h(0)      # put control into superposition so CZ is nontrivial
+qc.h(1)
+qc.sdg(1)
+qc.cz(0, 1)
+qc.h(1)
+
+print(qc)
+
+sv = Statevector.from_instruction(qc)
+obs = SparsePauliOp(["ZI", "YI"], coeffs=[1.0, -1.0j])
+exp_val = sv.expectation_value(obs)
+
+print("Exact expectation value:", exp_val)
+```
+
+---
+
+4. **Version-specific notes**
+
+- **`qiskit.opflow` is deprecated/removed** in newer Qiskit versions. Prefer:
+  - `qiskit.quantum_info.Statevector`
+  - `qiskit.quantum_info.SparsePauliOp`
+  - primitives such as `Estimator` for expectation values
+- Your import split:
+  ```python
+  from qiskit import QuantumCircuit
+  from qiskit_aer import Aer
+  ```
+  is correct for newer Qiskit/Aer packaging.
+- `QuantumInstance` and `CircuitSampler` are legacy APIs. In current Qiskit, use:
+  - exact simulation via `Statevector`
+  - or `Estimator` / `StatevectorEstimator` for expectation values
+- If you need shot-based estimation of a non-Hermitian observable like `Z - iY`, estimate the Hermitian parts separately:
+  - \(\langle Z \rangle\)
+  - \(\langle Y \rangle\)
+  and combine them as \(\langle Z \rangle - i\langle Y \rangle\).

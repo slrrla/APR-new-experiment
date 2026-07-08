@@ -1,0 +1,105 @@
+1. **Root cause**
+
+- The code uses deprecated/removed APIs:
+  - `circ.cu1(...)` is no longer available in modern Qiskit.
+  - `execute(...)` is removed in Qiskit 1.x.
+- The inverse QFT implementation is incomplete for QPE output ordering:
+  - It is missing the final qubit swaps typically required to reverse bit order.
+- There is also a logic inconsistency:
+  - `shots = 2**17` is assigned but never used.
+  - The circuit is run twice, and the first result is discarded.
+
+2. **Reasoning**
+
+- In current Qiskit versions, `u1`/`cu1` were replaced by phase-gate based APIs such as `p`, `cp`, or lower-level controlled gate constructions. For controlled phase in QPE, `cp(angle, control, target)` is the correct replacement.
+- `execute()` used to be a convenience wrapper, but in Qiskit 1.x the supported pattern is `backend.run(transpile(circuit, backend), shots=...)`.
+- In Quantum Phase Estimation, the inverse QFT must match the qubit significance ordering used during controlled-\(U^{2^k}\) application. Without the final swaps, the measured bitstring is reversed relative to the expected phase estimate.
+- The code prepares an eigenstate `|1⟩` of the phase gate, which is correct for estimating the phase of \(U = \text{diag}(1, e^{2\pi i \theta})\). So the main issues are API breakage and bit-order correctness.
+
+3. **Corrected solution**
+
+```python
+import math
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, transpile
+from qiskit_aer import AerSimulator
+
+
+def qft_dagger(circ, qreg, n):
+    """n-qubit inverse QFT on qreg in circ."""
+    # Reverse qubit order to match standard QFT/IQFT convention
+    for i in range(n // 2):
+        circ.swap(qreg[i], qreg[n - i - 1])
+
+    for j in range(n - 1, -1, -1):
+        for m in range(n - 1, j, -1):
+            angle = -math.pi / (2 ** (m - j))
+            circ.cp(angle, qreg[m], qreg[j])
+        circ.h(qreg[j])
+
+
+def n_hadamard(circ, qreg, n):
+    """Apply H to the first n qubits in qreg."""
+    for i in range(n):
+        circ.h(qreg[i])
+
+
+def build_state_vector(circ, inp, qreg):
+    """Prepare computational basis state from binary string inp."""
+    for i, bit in enumerate(inp):
+        if bit == "1":
+            circ.x(qreg[i])
+
+
+# Parameters
+nancilla = 3
+theta = 0.78
+
+# Registers
+q = QuantumRegister(nancilla, "q")
+s = QuantumRegister(1, "s")
+c = ClassicalRegister(nancilla, "c")
+
+# Circuit
+qpe = QuantumCircuit(q, s, c)
+
+# Prepare eigenstate |1> of the phase unitary
+build_state_vector(qpe, "1", s)
+
+# Hadamards on ancilla
+n_hadamard(qpe, q, nancilla)
+
+# Controlled-U^(2^k), where U|1> = exp(2πiθ)|1>
+for i in range(nancilla):
+    power = 2 ** (nancilla - i - 1)
+    angle = 2 * math.pi * theta * power
+    qpe.cp(angle, q[i], s[0])
+
+# Inverse QFT
+qft_dagger(qpe, q, nancilla)
+
+# Measurement
+qpe.measure(q, c)
+
+# Simulate
+backend = AerSimulator()
+t_qpe = transpile(qpe, backend)
+shots = 1000
+result = backend.run(t_qpe, shots=shots).result()
+answer = result.get_counts()
+
+print(qpe.draw(output="text"))
+print(answer)
+```
+
+4. **Version-specific notes**
+
+- **Qiskit 1.x**
+  - `execute()` is removed. Use:
+    ```python
+    transpiled = transpile(circuit, backend)
+    result = backend.run(transpiled, shots=...).result()
+    ```
+  - `cu1()` is removed/deprecated. Use `cp()` for controlled phase.
+- **Older Qiskit versions**
+  - `cu1()` and `execute()` may still work, but they are legacy APIs and should be migrated.
+- If you want a built-in inverse QFT instead of a manual implementation, newer Qiskit versions also support circuit-library QFT variants, but the manual fix above is fully compatible and explicit.

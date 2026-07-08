@@ -1,0 +1,77 @@
+1. **Root cause**
+
+The `MaximumLikelihoodAmplitudeEstimation` call is using the wrong object as the Grover operator input.  
+`EstimationProblem` expects a **Grover operator that is consistent with the marked objective and state preparation**, and in older Qiskit versions the MLAE implementation was sensitive to how the problem was constructed. In this case, the issue is typically triggered by using a `PhaseOracle` directly with a `GroverOperator` built from it, while the estimation problem is not set up with the full amplitude-estimation semantics expected by MLAE in Terra 0.18.3.
+
+A second practical issue is that `QasmSimulator` should be passed as a `QuantumInstance` in that API version, not directly as a backend object.
+
+---
+
+2. **Reasoning**
+
+`AmplitudeEstimation` and `MaximumLikelihoodAmplitudeEstimation` both work on an `EstimationProblem`, but they do not use the circuit in exactly the same way:
+
+- `AmplitudeEstimation` can be more forgiving in how the Grover operator is interpreted.
+- `MaximumLikelihoodAmplitudeEstimation` relies more heavily on a correct and explicit problem definition, especially the objective qubits and Grover operator consistency.
+
+In Terra 0.18.3, the legacy algorithm APIs also expect a `QuantumInstance`, not a raw backend. Passing the backend directly can lead to incorrect execution behavior or silently inconsistent results.
+
+A robust fix is to:
+- wrap the simulator in `QuantumInstance`
+- explicitly build the problem from a well-defined state preparation and Grover operator
+- ensure the objective qubits correspond to the oracle-marked subspace
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import PhaseOracle, GroverOperator
+from qiskit.algorithms import EstimationProblem
+from qiskit.algorithms import AmplitudeEstimation, MaximumLikelihoodAmplitudeEstimation
+from qiskit.utils import QuantumInstance
+from qiskit.providers.aer import QasmSimulator
+
+# Simulator wrapped correctly for legacy algorithm APIs
+backend = QasmSimulator()
+qi = QuantumInstance(backend, shots=8192)
+
+n = 3
+
+# State preparation
+state_prep = QuantumCircuit(n)
+state_prep.h(range(n))
+
+# Oracle and Grover operator
+oracle = PhaseOracle.from_dimacs_file("examples/3sat.dimacs")
+grover_op = GroverOperator(oracle)
+
+# Objective qubits: all qubits in this example
+problem = EstimationProblem(
+    state_preparation=state_prep,
+    objective_qubits=list(range(n)),
+    grover_operator=grover_op
+)
+
+# Standard amplitude estimation
+ae = AmplitudeEstimation(num_eval_qubits=7, quantum_instance=qi)
+ae_result = ae.estimate(problem)
+print("AE estimation:", ae_result.estimation)
+
+# Maximum-likelihood amplitude estimation
+mlae = MaximumLikelihoodAmplitudeEstimation(num_eval_qubits=7, quantum_instance=qi)
+mlae_result = mlae.estimate(problem)
+print("MLAE estimation:", mlae_result.estimation)
+```
+
+If the DIMACS oracle is intended to mark only a subset of basis states, make sure `objective_qubits` matches that encoding exactly.
+
+---
+
+4. **Version-specific notes if relevant**
+
+- This code targets **Qiskit Terra 0.18.3 / legacy algorithms API**.
+- In newer Qiskit versions, `qiskit.algorithms` has been reorganized, and `QuantumInstance`-based usage is deprecated or removed in favor of primitives.
+- `MaximumLikelihoodAmplitudeEstimation` behavior and constructor signatures differ across versions; always verify the expected parameter name (`num_eval_qubits` vs positional arguments) for your installed release.
+- `PhaseOracle.from_dimacs_file` and `GroverOperator` are also version-sensitive; if upgrading, check the current `qiskit.circuit.library` API.

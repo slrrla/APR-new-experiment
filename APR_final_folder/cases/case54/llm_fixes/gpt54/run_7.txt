@@ -1,0 +1,85 @@
+1. **Root cause**
+
+`QuantumCircuit.initialize('+++')` is invalid in the shown Qiskit version.  
+`initialize()` does **not** accept a string like `'+++'` as a state specification. It expects either:
+
+- a full statevector / amplitude list, or
+- a valid basis-label string supported by the initializer logic
+
+`'+'` is not accepted there in Terra 0.19.1 for this usage, so the circuit construction fails with a `QiskitError`.
+
+---
+
+2. **Reasoning**
+
+You are trying to prepare the 3-qubit state:
+
+\[
+|+\rangle^{\otimes 3}
+\]
+
+There are two correct ways to do this:
+
+- Apply `H` to each qubit starting from `|000⟩`
+- Explicitly initialize with the full 8-amplitude statevector
+
+Using Hadamards is the simplest and most idiomatic approach.
+
+Also, since you are using `AerSimulator(method='statevector')` together with `save_statevector()`, retrieving the statevector from the result is fine. In some Qiskit versions, `result().get_statevector(circ)` may be less reliable with AerSimulator than reading saved data directly, so using `result.data(0)['statevector']` is often the safest approach.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.providers.aer import AerSimulator
+
+sim = AerSimulator(method='statevector')
+
+# Prepare |+>^⊗3 correctly
+circ = QuantumCircuit(3)
+circ.h([0, 1, 2])
+circ.save_statevector()
+
+result = sim.run(circ).result()
+sv = result.data(0)['statevector']
+
+print(sv)
+```
+
+If you specifically want to use `initialize`, use an explicit statevector:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.providers.aer import AerSimulator
+import numpy as np
+
+sim = AerSimulator(method='statevector')
+
+# |+>^⊗3 = uniform superposition over 8 basis states
+amps = np.ones(8, dtype=complex) / np.sqrt(8)
+
+circ = QuantumCircuit(3)
+circ.initialize(amps, [0, 1, 2])
+circ.save_statevector()
+
+result = sim.run(circ).result()
+sv = result.data(0)['statevector']
+
+print(sv)
+```
+
+---
+
+4. **Version-specific notes**
+
+- In **Qiskit Terra 0.19.1**, `initialize('+++')` is not a valid way to specify the 3-qubit `|+⟩⊗3` state.
+- For broad compatibility, prefer:
+  - `circ.h([...])` for product `|+⟩` states, or
+  - `initialize(full_statevector, qubits)` for arbitrary states
+- With AerSimulator, accessing saved simulator data via:
+  ```python
+  result.data(0)['statevector']
+  ```
+  is often more robust than relying on `get_statevector(circ)` across versions.

@@ -1,0 +1,36 @@
+1. **Root cause**
+
+The circuit is being run on `QasmSimulator` with `method='statevector'`, but the circuit contains measurements and the code assumes `get_counts()` will work directly from that run. In recent Qiskit Aer versions, the more robust pattern is to use the Aer simulator backend with an explicit `run(...)` call and ensure the circuit is properly built for sampling. Also, the imports are overly broad and version-fragile.
+
+2. **Reasoning**
+
+- `QasmSimulator` is a shot-based simulator; using the statevector method with measurements is not the clearest or most stable path for count-based output.
+- The circuit measures qubits `[1, 0, 2]` into classical bits `[1, 0, 2]`, which is valid, but the output bitstring order in `counts` follows classical-bit ordering, so interpretation can be confusing.
+- `execute(...)` has been deprecated/removed in newer Qiskit versions, so direct `backend.run(...)` is the correct modern approach.
+- A cleaner fix is to use `AerSimulator` and keep the circuit explicitly measured before sampling.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
+from qiskit_aer import AerSimulator
+
+n = 3
+q = QuantumRegister(n, "q")
+c = ClassicalRegister(n, "c")
+qc = QuantumCircuit(q, c, name="circuit")
+
+qc.x(q[0])
+qc.measure([1, 0, 2], [1, 0, 2])
+
+backend = AerSimulator()
+result = backend.run(qc, shots=1).result()
+
+print("counts =", result.get_counts(qc))
+```
+
+4. **Version-specific notes**
+
+- In Qiskit Terra/Aer 0.45+ and Qiskit 1.x, prefer `backend.run(...)` over `execute(...)`.
+- `AerSimulator` is generally preferred over `QasmSimulator` for modern Aer usage.
+- If you want to simulate pure state evolution and inspect amplitudes, remove measurements and use a statevector-oriented backend/method instead.

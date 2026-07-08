@@ -1,0 +1,81 @@
+1. **Root cause**
+
+The code mixes multiple **deprecated/removed Qiskit APIs** and uses an **incompatible backend/scheduling flow**:
+
+- `qiskit.test.mock` backends (`FakeAlmaden`, `FakeArmonk`) are obsolete in modern Qiskit.
+- `schedule` from `qiskit` and pulse-building/transpilation APIs have changed significantly.
+- `qiskit.ignis` is deprecated/removed.
+- `PulseSimulator` / `PulseSystemModel` from Aer pulse simulation are not available in current Qiskit/Aer releases.
+- `assemble(...)` with pulse `qobj` is legacy and not supported in newer primitives-based workflows.
+- `build_schedule(circ, backend, ...)` is being called on an unscheduled circuit using an API that only worked in older Qiskit versions with pulse-enabled backends.
+
+2. **Reasoning**
+
+This code was written for an older Qiskit stack where:
+
+- fake backends lived under `qiskit.test.mock`
+- pulse simulation via `qiskit.providers.aer.PulseSimulator` existed
+- `assemble` produced pulse Qobj payloads
+- `schedule(...)` could convert circuits to pulse schedules against backend defaults/calibrations
+
+In current Qiskit versions:
+
+- fake backends are under `qiskit_ibm_runtime.fake_provider` or `qiskit.providers.fake_provider` depending on version
+- pulse Qobj-based simulation has been removed from Aer
+- Ignis is retired
+- circuit execution should use `AerSimulator` or runtime primitives, not pulse `PulseSimulator`
+- pulse scheduling APIs are no longer a drop-in replacement for old code
+
+So the failure is not just one line: the code depends on an **old pulse-simulation stack** that no longer exists in modern Qiskit.
+
+3. **Corrected solution**
+
+If your goal is to run the circuit on a simulator using a fake backend for transpilation constraints, use a circuit simulator instead of the removed pulse simulator:
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import AerSimulator
+
+# Use the appropriate fake backend import for your installed Qiskit version.
+# Try this first for newer setups:
+try:
+    from qiskit_ibm_runtime.fake_provider import FakeAlmadenV2
+    backend = FakeAlmadenV2()
+except ImportError:
+    # Fallback for some versions
+    from qiskit.providers.fake_provider import FakeAlmaden
+    backend = FakeAlmaden()
+
+# Build circuit
+circ = QuantumCircuit(2, 2)
+circ.x(0)
+circ.x(0)
+circ.x(1)
+circ.measure([0, 1], [0, 1])
+
+# Transpile against the fake backend to respect its topology/basis gates
+transpiled = transpile(circ, backend=backend)
+
+# Simulate the transpiled circuit
+sim = AerSimulator()
+result = sim.run(transpiled, shots=1024).result()
+counts = result.get_counts()
+
+print("Transpiled circuit:")
+print(transpiled)
+print("Counts:", counts)
+```
+
+If your actual goal is **pulse-level work**, then the fix is architectural: you must rewrite this using the current pulse APIs supported by your installed Qiskit version and use a backend that actually supports pulse. The old `PulseSimulator`/`PulseSystemModel` path is no longer the right approach in modern releases.
+
+4. **Version-specific notes**
+
+- **`qiskit.test.mock`**: removed/deprecated. Use:
+  - `qiskit_ibm_runtime.fake_provider` in newer IBM Runtime-based setups
+  - or `qiskit.providers.fake_provider` in some versions
+- **`qiskit.ignis`**: retired. Its functionality moved to other packages or was discontinued.
+- **`PulseSimulator` / `PulseSystemModel`**: legacy Aer pulse simulation APIs; generally unavailable in current releases.
+- **`assemble` and pulse Qobj**: legacy workflow; modern Qiskit uses newer execution interfaces.
+- **`schedule(...)` from top-level qiskit**: old scheduling flow; not reliable for current codebases.
+
+If you want, I can also provide a **modern pulse-compatible rewrite** for a specific Qiskit version you are using.

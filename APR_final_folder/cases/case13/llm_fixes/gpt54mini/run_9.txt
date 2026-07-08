@@ -1,0 +1,43 @@
+1. **Root cause**
+
+The code tries to create a controlled version of `outer_level`, but `outer_level` contains an embedded subcircuit (`inner_level`) that is not guaranteed to be handled correctly by `QuantumCircuit.control()` in this form. In practice, the safer and correct approach is to build the intended gate first, then control that gate, or decompose the nested circuit before controlling it.
+
+2. **Reasoning**
+
+`outer_level.append(inner_level, [0, 1])` creates a nested circuit instruction inside another circuit. Calling `.control()` on a circuit with nested circuit instructions can fail or produce unsupported behavior depending on Qiskit version and the instruction types involved.
+
+Also, `outer_level.control()` returns a controlled gate/instruction that should be appended to a circuit with the correct number of qubits:
+- `outer_level` acts on 2 qubits
+- controlled version needs 1 control + 2 target qubits = 3 qubits
+
+So the qubit count in `qc.append(..., [0,1,2])` is conceptually correct; the issue is the construction of the controlled instruction from a nested circuit.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+
+qc = QuantumCircuit(3)
+
+# Build the target operation directly as a gate-compatible circuit
+outer_level = QuantumCircuit(2, name='outer')
+outer_level.x(0)   # equivalent to the intended inner_level.x(0) embedded once
+
+# Create the controlled version of the 2-qubit operation
+controlled_outer = outer_level.to_gate().control(1)
+
+# Append: 1 control qubit + 2 target qubits
+qc.append(controlled_outer, [0, 1, 2])
+
+print(qc)
+```
+
+4. **Version-specific notes**
+
+- In many Qiskit versions, `QuantumCircuit.control()` is less robust than converting to a gate first with `.to_gate()` and then calling `.control()`.
+- If you specifically need nested subcircuits, consider decomposing first:
+  ```python
+  outer_level = outer_level.decompose()
+  ```
+  before converting to a gate/control.
+- For newer Qiskit releases, `append()` may accept `Instruction`/`Gate` objects more consistently than raw nested `QuantumCircuit` objects, so `to_gate().control()` is the most portable pattern.

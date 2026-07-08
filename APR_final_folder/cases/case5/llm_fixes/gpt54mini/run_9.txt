@@ -1,0 +1,55 @@
+1. **Root cause**
+
+`QuantumCircuit.from_qasm_str()` is being used incorrectly. It is a parser-style API and does **not** populate the existing `qc` object in-place the way this code expects. In addition, `qiskit.qasm2.dumps()` is not a compatible replacement for `QuantumCircuit.qasm()` for this use case and may fail depending on the Qiskit version.
+
+2. **Reasoning**
+
+- `qc = QuantumCircuit()` creates an **empty circuit**.
+- `qc.from_qasm_str(qasm)` does **not** reliably mutate `qc`; in modern Qiskit it is better treated as a constructor/parser utility.
+- The intended workflow is:
+  - parse QASM into a `QuantumCircuit`
+  - then print/export it using the supported API for the installed Qiskit version
+- For QASM 2 text, the stable approach is to use `QuantumCircuit.from_qasm_str(...)` as a **class method**:
+  - `qc = QuantumCircuit.from_qasm_str(qasm)`
+- If you need a textual representation, use `qc.qasm()` on older versions, or `qasm2.dumps(qc)` only when that function is available and intended for your installed version.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+
+qasm = """OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[1];
+creg c[1];
+measure q -> c;"""
+
+# Parse QASM into a circuit correctly
+qc = QuantumCircuit.from_qasm_str(qasm)
+
+# Print the circuit in a version-stable way
+print(qc)
+```
+
+If you specifically want QASM output and your Qiskit version supports it:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.qasm2 import dumps
+
+qasm = """OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[1];
+creg c[1];
+measure q -> c;"""
+
+qc = QuantumCircuit.from_qasm_str(qasm)
+print(dumps(qc))
+```
+
+4. **Version-specific notes**
+
+- **Older Qiskit versions**: `qc.qasm()` may still exist and can be used for QASM 2 export.
+- **Newer Qiskit versions**: prefer `QuantumCircuit.from_qasm_str(...)` for parsing.
+- `qiskit.qasm2.dumps()` is version-dependent and is not a drop-in replacement for `qc.qasm()` in all releases.
+- Avoid `from qiskit import *`; importing `QuantumCircuit` explicitly is safer and clearer.

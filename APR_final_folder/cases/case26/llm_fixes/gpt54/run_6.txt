@@ -1,0 +1,101 @@
+1. **Root cause**
+
+`result_sim.get_counts(circuit)` is the likely source of the bug/incompatibility. After transpilation, the executed circuit is not necessarily identical to the original `circuit` object, and in newer Qiskit usage it is safer to retrieve counts either:
+- with no argument when only one circuit was run, or
+- using the transpiled circuit object that was actually submitted.
+
+There is also a secondary issue: `from qiskit import *` is bad practice and can cause version-dependent import behavior.
+
+2. **Reasoning**
+
+Your circuit itself is valid:
+
+- `h(0)` and `h(1)` create superposition on both qubits.
+- `cx(0,1)` entangles them.
+- `measure_all()` adds classical bits automatically.
+
+The simulator setup is also valid for modern Aer:
+
+```python
+from qiskit_aer import QasmSimulator
+```
+
+The fragile part is this line:
+
+```python
+counts = result_sim.get_counts(circuit)
+```
+
+Why?
+
+- The backend runs the **transpiled** circuit, not the original one.
+- In some Qiskit versions, `get_counts(circuit)` expects the exact circuit object associated with the experiment result.
+- Since `transpile(circuit, backend)` returns a new circuit object, passing the original `circuit` can fail or behave inconsistently.
+
+A robust fix is:
+
+```python
+compiled = transpile(circuit, backend)
+job = backend.run(compiled, shots=1024)
+result = job.result()
+counts = result.get_counts()
+```
+
+This works cleanly for a single submitted circuit.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import QasmSimulator
+
+# Build circuit
+circuit = QuantumCircuit(2, 2)
+circuit.h(0)
+circuit.h(1)
+circuit.cx(0, 1)
+circuit.measure([0, 1], [0, 1])
+
+# Simulator backend
+backend = QasmSimulator()
+
+# Transpile and run
+compiled_circuit = transpile(circuit, backend)
+job = backend.run(compiled_circuit, shots=1024)
+result = job.result()
+
+# Get counts from the executed circuit/result
+counts = result.get_counts()
+
+print(counts)
+print(circuit)
+```
+
+4. **Version-specific notes**
+
+- **Modern Qiskit / Aer**:  
+  `from qiskit_aer import QasmSimulator` is correct.
+
+- **Older Qiskit versions**:  
+  Some examples use:
+  ```python
+  from qiskit.providers.aer import QasmSimulator
+  ```
+  This depends on the installed package layout.
+
+- **`get_counts(...)` behavior**:  
+  In many versions, `result.get_counts()` is the safest option when only one circuit is run. If multiple circuits are submitted, use:
+  ```python
+  result.get_counts(compiled_circuit)
+  ```
+  or index by experiment order.
+
+- **Wildcard imports**:  
+  Avoid:
+  ```python
+  from qiskit import *
+  ```
+  Prefer explicit imports to reduce compatibility issues:
+  ```python
+  from qiskit import QuantumCircuit, transpile
+  ```

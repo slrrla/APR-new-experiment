@@ -1,0 +1,90 @@
+1. Root cause
+
+The circuit logic is fine; the bug is in result interpretation and, depending on environment, backend/API usage.
+
+- `get_counts()` returns bitstrings in Qiskit’s classical-register display order, which is effectively reversed relative to qubit indices (`c[n-1] ... c[0]`).
+- The code appends all returned keys to `res` and prints them, which can look wrong if you expect qubit 4 to be the leftmost changed bit or expect direct qubit-index ordering.
+- There is also avoidable backend/API inconsistency:
+  - importing both `AerSimulator` and `Aer` but using only `Aer`
+  - relying on `qasm_simulator` naming/API that varies across Qiskit versions
+
+2. Reasoning
+
+The circuit prepares:
+
+- `q[8], q[9], q[10], q[11]` in `|+>` via Hadamards
+- a 4-controlled X with controls on `8,9,10,11` and target `4`
+
+So only when controls are `1111` does `q[4]` flip to `1`. Since the four controls are in equal superposition, the measurement outcomes should contain 16 states total, and exactly those with control bits `8..11 = 1111` should also have target bit `4 = 1`.
+
+However, when you inspect `counts`, the bitstring order is not `q[0] q[1] ... q[35]`. Because every qubit is measured into the same-index classical bit, the displayed string is ordered from classical bit 35 down to 0. So qubit 4 appears near the right end of the string, not the left. This is the most common source of “buggy” interpretation here.
+
+Using `AerSimulator()` directly is also cleaner and more version-stable than mixing `Aer`/`qasm_simulator`.
+
+3. Corrected solution
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, transpile
+from qiskit.circuit.library import XGate
+from qiskit_aer import AerSimulator
+
+# Registers
+qr = QuantumRegister(36, "qr")
+cr = ClassicalRegister(36, "cr")
+qc = QuantumCircuit(qr, cr)
+
+# Put qubits 8,9,10,11 into superposition
+for i in range(8, 12):
+    qc.h(qr[i])
+
+# 4-controlled X: controls = 8,9,10,11 ; target = 4
+mcx = XGate().control(num_ctrl_qubits=4, ctrl_state='1111')
+qc.append(mcx, [qr[8], qr[9], qr[10], qr[11], qr[4]])
+
+qc.barrier()
+
+# Measure all qubits into same-index classical bits
+qc.measure(qr, cr)
+
+# Optional drawing
+# qc.draw(output='mpl', filename='out')
+
+# Simulate
+backend = AerSimulator()
+tqc = transpile(qc, backend)
+job = backend.run(tqc, shots=1024)
+result = job.result()
+counts = result.get_counts()
+
+print("Raw counts:")
+print(counts)
+
+# If you want to inspect bitstrings in qubit-index order q[0]..q[35],
+# reverse each returned count key.
+counts_qindex_order = {bitstring[::-1]: c for bitstring, c in counts.items()}
+
+print("\nCounts in qubit-index order (q[0]..q[35]):")
+print(counts_qindex_order)
+
+# If you only want the observed states:
+observed_states = list(counts.keys())
+print("\nObserved states in Qiskit display order (c[35]..c[0]):")
+print(observed_states)
+
+observed_states_qindex = [s[::-1] for s in observed_states]
+print("\nObserved states in qubit-index order (q[0]..q[35]):")
+print(observed_states_qindex)
+```
+
+4. Version-specific notes if relevant
+
+- In modern Qiskit/Aer versions, prefer:
+  - `from qiskit_aer import AerSimulator`
+  - `backend = AerSimulator()`
+  - `backend.run(transpile(qc, backend), shots=...)`
+- Older code often used:
+  - `from qiskit import Aer, execute`
+  - `execute(qc, Aer.get_backend('qasm_simulator'), shots=...)`
+  This may not work consistently in newer environments.
+- `qc.draw(output='mpl', ...)` requires Matplotlib and suitable local rendering support. If unavailable, use `print(qc.draw())` instead.
+- The key semantic issue is not the gate construction; it is the interpretation of measurement bitstrings.

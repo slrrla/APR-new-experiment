@@ -1,0 +1,76 @@
+1. **Root cause**
+
+The code mixes APIs that are not mutually compatible in Terra 0.19.0:
+
+- `PauliEvolutionGate(..., synthesis=MatrixExponential())` expects an operator type supported by the evolution synthesis path.
+- The operator is built with `qiskit.opflow` (`I, X, Y, Z`), which is problematic here.
+- In this version, parameter binding / decomposition of the resulting evolution gate can trigger a runtime failure because the synthesis stack does not robustly handle this combination.
+
+Also, `bind_parameters` usage is version-sensitive, and using a positional list is less reliable than explicit parameter assignment.
+
+---
+
+2. **Reasoning**
+
+`PauliEvolutionGate` is designed to evolve Hermitian operators as:
+
+\[
+U(t) = e^{-i t H}
+\]
+
+In older Terra versions, the evolution gate and synthesis backends worked best with `quantum_info` operators such as `Pauli`, `SparsePauliOp`, or explicit matrices, not `opflow` expressions. Here:
+
+```python
+op = (I ^ X ^ Y) + (I ^ Y ^ X) - (Z ^ Z ^ I)
+```
+
+creates an `opflow` object. Passing that into `PauliEvolutionGate` with `MatrixExponential()` can fail when the gate is synthesized after parameter binding.
+
+A robust fix is to avoid `opflow` entirely and define the Hamiltonian with `SparsePauliOp`, which is the modern and compatible representation for Pauli sums. Then bind the parameter explicitly with `assign_parameters`.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit.circuit import QuantumCircuit, Parameter
+from qiskit.circuit.library import PauliEvolutionGate
+from qiskit.synthesis import MatrixExponential
+from qiskit.quantum_info import SparsePauliOp
+
+# evolution time and operator we evolve
+time = Parameter("t")
+
+# H = IXY + IYX - ZZI
+# Qiskit Pauli labels are ordered left-to-right by qubit index in the label string.
+op = SparsePauliOp.from_list([
+    ("IXY", 1.0),
+    ("IYX", 1.0),
+    ("ZZI", -1.0),
+])
+
+# evolution gate
+synth = MatrixExponential()
+evo = PauliEvolutionGate(op, time=time, synthesis=synth)
+
+# plug into circuit
+circuit = QuantumCircuit(op.num_qubits)
+circuit.append(evo, range(op.num_qubits))
+print(circuit.draw())
+
+# bind time to some value
+value = 0.23
+bound = circuit.assign_parameters({time: value})
+
+# decompose / synthesize the evolution gate
+print(bound.decompose())
+```
+
+---
+
+4. **Version-specific notes**
+
+- In **Terra 0.19.0**, `PauliEvolutionGate` with `opflow` expressions can be unstable, especially with synthesis and parameter binding.
+- Prefer `qiskit.quantum_info.SparsePauliOp` over `qiskit.opflow`; `opflow` has since been deprecated and removed from newer Qiskit versions.
+- Use `assign_parameters({time: value})` instead of `bind_parameters([value])` for clearer and more version-robust parameter binding.
+- If you need exact matrix evolution in older versions, another fallback is to build the Hamiltonian matrix explicitly and use `Operator`, but `SparsePauliOp` is the cleaner fix here.

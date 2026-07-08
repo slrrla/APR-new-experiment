@@ -1,0 +1,53 @@
+1. **Root cause**
+
+`qc.p(0.24, 0)` is not the bug. The likely issue is the import style and version compatibility around gate names/decomposition behavior.
+
+- `u1` was deprecated/removed in newer Qiskit versions.
+- `p` is the correct replacement for `u1`.
+- However, `from qiskit import *` is discouraged and can behave inconsistently across versions/environments.
+- Also, `decompose()` will only visibly expand instructions that have a decomposition definition; for a simple `p` gate, output may differ by Qiskit version.
+
+2. **Reasoning**
+
+In modern Qiskit:
+
+- `qc.u1(lambda, qubit)` → replaced by `qc.p(lambda, qubit)`
+- So this line is already the correct migration:
+  ```python
+  qc.p(0.24, 0)
+  ```
+
+The safer fix is to:
+
+- import `QuantumCircuit` explicitly,
+- build the circuit normally,
+- print the circuit or decomposed circuit depending on what you want to inspect.
+
+If your goal is just to verify the gate was added, `print(qc)` is enough. If your goal is basis expansion, `decompose()` is fine, but its printed form can vary by version.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+
+qc = QuantumCircuit(1)
+
+# Modern replacement for deprecated u1
+qc.p(0.24, 0)
+
+# Print the circuit
+print(qc)
+
+# Optional: inspect decomposition
+print(qc.decompose())
+```
+
+4. **Version-specific notes**
+
+- **Older Qiskit**: `u1` may still exist but is deprecated.
+- **Newer Qiskit**: use `p` instead of `u1`.
+- `from qiskit import *` is not recommended; prefer explicit imports like:
+  ```python
+  from qiskit import QuantumCircuit
+  ```
+- The exact output of `decompose()` may differ between Qiskit releases because internal gate definitions and display formatting change over time.

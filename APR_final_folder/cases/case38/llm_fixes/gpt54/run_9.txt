@@ -1,0 +1,76 @@
+1. Root cause
+
+`get_statevector()` is being used incorrectly for a circuit that calls `save_statevector()` multiple times.  
+When you insert explicit save instructions, Aer stores those results in the simulator result data, not as a single implicit statevector returned by `result().get_statevector()`.
+
+Also, the imports are outdated / fragile across Qiskit versions:
+
+- `from qiskit.providers.aer.library import *` is unnecessary
+- `Aer` may need to be imported from `qiskit_aer` in newer versions
+- `execute(...)` is deprecated/removed in newer Qiskit versions
+
+2. Reasoning
+
+`save_statevector()` adds named snapshot/save instructions to the circuit. Since you save the state three times:
+
+- initial state
+- after `h(0)`
+- after `cx(0, 1)`
+
+the simulator result contains multiple saved statevectors. `get_statevector()` expects a single final statevector result, not multiple saved snapshots. The correct way is to access the backend result data via:
+
+- `result.data(0)` or `result.results[0].data`
+
+and retrieve the saved entries.
+
+To make retrieval reliable, give each save instruction a label, e.g.:
+
+- `save_statevector(label="init")`
+- `save_statevector(label="after_h")`
+- `save_statevector(label="final")`
+
+Then read them back by label.
+
+3. Corrected solution
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import AerSimulator
+
+# Build circuit
+qc = QuantumCircuit(2)
+qc.save_statevector(label="init")
+qc.h(0)
+qc.save_statevector(label="after_h")
+qc.cx(0, 1)
+qc.save_statevector(label="final")
+
+# Run on Aer simulator
+backend = AerSimulator()
+job = backend.run(qc)
+result = job.result()
+
+# Retrieve saved statevectors
+data = result.data(0)
+init_sv = data["init"]
+after_h_sv = data["after_h"]
+final_sv = data["final"]
+
+print("Initial statevector:", init_sv)
+print("After H:", after_h_sv)
+print("Final statevector:", final_sv)
+```
+
+4. Version-specific notes
+
+- In modern Qiskit, prefer:
+  ```python
+  from qiskit_aer import AerSimulator
+  ```
+  instead of older Aer imports.
+- `execute(...)` is deprecated/removed in newer releases; use:
+  ```python
+  backend.run(circuit)
+  ```
+- If you want only the final statevector and do not need intermediate saves, remove all `save_statevector()` calls and then use a statevector simulator workflow appropriate to your Qiskit version.
+- Labeling save instructions is strongly recommended when saving multiple statevectors in one circuit.

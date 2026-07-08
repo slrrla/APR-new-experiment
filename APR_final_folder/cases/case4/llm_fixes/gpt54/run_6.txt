@@ -1,0 +1,75 @@
+1. **Root cause**
+
+The code composes 8-qubit circuits `p` and `q` into a `CDKMRippleCarryAdder(8)` using invalid qubit indices. The adder does **not** expose qubits numbered `[1..8]` and `[9..16]` as two separate 8-qubit registers in that way. Its qubit layout includes carry/helper qubits, and the total qubit count and ordering must match the adder’s actual definition. As written, indices like `16` are out of range.
+
+2. **Reasoning**
+
+`CDKMRippleCarryAdder(8)` is a predefined circuit with its own internal qubit ordering. You cannot assume it has exactly 16 qubits arranged as:
+
+- first addend on qubits `1..8`
+- second addend on qubits `9..16`
+
+For Qiskit arithmetic library circuits, the adder typically includes:
+
+- register `a` of size `n`
+- register `b` of size `n`
+- carry-in / carry-out and possibly helper qubits depending on the adder kind
+
+So the circuit has more structure than just two plain 8-qubit blocks.
+
+Additionally:
+
+- `p` and `q` each have 8 qubits, so the target index lists must each contain exactly 8 valid qubit positions.
+- The target positions must correspond to the actual operand registers of the adder.
+- The current code uses 1-based style offsets and exceeds the circuit size.
+
+A robust fix is to build the input directly on the adder circuit using its qubit registers, instead of composing separate circuits onto guessed indices.
+
+3. **Corrected solution**
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import CDKMRippleCarryAdder
+from qiskit_aer import Aer
+
+# Number of bits in each addend
+n = 8
+
+# Create the ripple-carry adder
+adder = CDKMRippleCarryAdder(n)
+
+# Inspect/register layout:
+# For CDKMRippleCarryAdder, the qubits are typically arranged as:
+# [cin] + a-register(n) + b-register(n) + [cout]
+#
+# We want to prepare:
+# a = 1  -> set a[0]
+# b = 1  -> set b[0]
+
+# Get the circuit qubits
+qubits = adder.qubits
+
+# Map according to standard CDKM full-adder layout:
+cin = qubits[0]
+a = qubits[1:1 + n]
+b = qubits[1 + n:1 + 2 * n]
+cout = qubits[-1]
+
+# Prepare inputs a=1 and b=1
+adder.x(a[0])
+adder.x(b[0])
+
+# Simulate
+backend = Aer.get_backend("statevector_simulator")
+job = backend.run(adder)
+result = job.result()
+statevector = result.get_statevector()
+
+print(adder.draw())
+print(statevector)
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, `Aer` is not imported via `from qiskit import *`; `from qiskit_aer import Aer` is correct.
+- Arithmetic library circuit layouts can vary by class and version. If you want to be fully defensive, inspect `adder.qubits`, `adder.qregs`, or `adder.num_qubits` before assigning inputs.
+- If your installed Qiskit version exposes a different qubit/register ordering for `CDKMRippleCarryAdder`, use `print(adder.qregs)` and map inputs by register rather than by hardcoded slices.

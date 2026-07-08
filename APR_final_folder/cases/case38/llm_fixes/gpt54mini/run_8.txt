@@ -1,0 +1,54 @@
+1. **Root cause**
+
+The circuit uses `save_statevector()` multiple times, but the result is being retrieved with `get_statevector()`, which is not the correct API for circuits containing multiple saved statevector snapshots. Also, the Aer simulator should be imported from `qiskit_aer`, not `qiskit.providers.aer.library`.
+
+2. **Reasoning**
+
+- `save_statevector()` inserts **save instructions** into the circuit. These produce a **list of saved snapshots** in the result, not a single statevector.
+- `result().get_statevector()` is typically used for a circuit whose final statevector is directly available, not for multiple snapshot saves.
+- To access saved snapshots, use `result().data(0)` and inspect the keys, or use `get_memory()`/snapshot labels depending on the Aer version.
+- The import `from qiskit.providers.aer.library import *` is outdated/inappropriate for modern Qiskit Aer usage.
+- `shots=1024` is unnecessary for statevector simulation and can be omitted.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import AerSimulator
+
+# Build circuit
+q1 = QuantumCircuit(2)
+q1.save_statevector(label="initial")
+q1.h(0)
+q1.save_statevector(label="after_h")
+q1.cx(0, 1)
+q1.save_statevector(label="after_cx")
+
+# Run on Aer statevector simulator
+backend = AerSimulator(method="statevector")
+tqc = transpile(q1, backend)
+result = backend.run(tqc).result()
+
+# Access saved statevectors
+data = result.data(0)
+initial = data["initial"]
+after_h = data["after_h"]
+after_cx = data["after_cx"]
+
+print("Initial:", initial)
+print("After H:", after_h)
+print("After CX:", after_cx)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit, prefer `qiskit_aer.AerSimulator` over `Aer.get_backend(...)`.
+- `save_statevector()` is an Aer instruction; it works with Aer simulators, not all backends.
+- If you only want the final statevector, you can simplify to:
+  ```python
+  qc.save_statevector()
+  result = backend.run(transpile(qc, backend)).result()
+  sv = result.get_statevector()
+  ```
+  But this is only appropriate when there is a single final snapshot.
+- For older Qiskit versions, `execute()` may still work, but `backend.run()` plus `transpile()` is the current recommended pattern.

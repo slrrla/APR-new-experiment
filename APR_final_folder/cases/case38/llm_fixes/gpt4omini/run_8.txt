@@ -1,0 +1,35 @@
+1. **Root cause**  
+The code attempts to save the statevector multiple times using `save_statevector()` without specifying the appropriate measurement or execution context. Additionally, the `execute` function is being used incorrectly; `save_statevector()` does not return values directly from the circuit execution but rather adds instructions to the circuit for later retrieval.
+
+2. **Reasoning**  
+In Qiskit, when you want to save intermediate statevectors, you need to use `save_statevector` correctly and ensure that the circuit is executed with a job that can return those saved results. The final statevector can be obtained from the results of the job after executing the circuit, but we need to ensure that the statevector is saved correctly and that we are using the appropriate method to retrieve it.
+
+3. **Corrected solution**  
+Here’s the corrected code:
+
+```python
+from qiskit import QuantumCircuit, Aer, execute
+
+q1 = QuantumCircuit(2)
+q1.save_statevector(label='state0')  # Save initial state
+q1.h(0)
+q1.save_statevector(label='state1')  # Save state after Hadamard
+q1.cx(0, 1)
+q1.save_statevector(label='state2')  # Save state after CNOT (also a final state)
+
+# Execute the circuit and get results
+job = execute(q1, backend=Aer.get_backend('aer_simulator'), shots=1024)
+result = job.result()
+
+# Retrieve the statevectors
+state0 = result.get_statevector('state0')
+state1 = result.get_statevector('state1')
+state2 = result.get_statevector('state2')
+
+print("Initial state:", state0)
+print("State after Hadamard:", state1)
+print("State after CNOT:", state2)
+```
+
+4. **Version-specific notes**  
+This code is compatible with Qiskit version 0.25.0 and later. Ensure that you have the correct version of Qiskit installed, as methods and functionalities may change in future versions. Always refer to the official Qiskit documentation for any updates in API usage.

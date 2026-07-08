@@ -1,0 +1,43 @@
+1. **Root cause**  
+The root cause of the issue in the code is the incorrect specification of the control qubits for the controlled X gate (`XGate`). Specifically, the control qubits should be specified as a list of qubit indices, but the code incorrectly adds a single qubit index (`4`) to the list of control qubits.
+
+2. **Reasoning**  
+In a controlled gate, if you want to specify the control qubits and the target qubit, you need to ensure that all the control qubits are passed correctly in the list. In this case, the intended control qubits are `[8, 9, 10, 11]`, and the target qubit should be `4`. The current implementation attempts to append the target qubit directly to the control qubits list, which is not correct. Instead, the target qubit should be specified separately after the control qubits.
+
+3. **Fixed solution**  
+Here is the corrected code:
+
+```python
+from qiskit import *
+from qiskit.circuit.library import XGate
+
+qr = QuantumRegister(36, "qr")
+cr = ClassicalRegister(36, 'cr')
+qc = QuantumCircuit(qr, cr)
+
+for i in range(8, 12):
+    qc.h(i)
+
+gate = XGate().control(num_ctrl_qubits=4, ctrl_state='1111')
+qc.append(gate, [8, 9, 10, 11], [4])  # Correctly specify control and target qubits
+
+qc.barrier()
+
+for i in range(36):
+    qc.measure(i, i)
+
+qc.draw(output='mpl', filename='out')
+
+backend_sim = Aer.get_backend('qasm_simulator')
+job_sim = execute(qc, backend_sim, shots=1024)
+result_sim = job_sim.result()
+counts = result_sim.get_counts(qc)
+res = []
+for i in counts.keys():
+    res.append(i)
+
+print(res)
+```
+
+4. **Version-specific notes if relevant**  
+The provided code and its corrections align with Qiskit version 0.23.0 and onwards. Ensure that the version in use supports the `controlled` method of gate objects as demonstrated. If using an older version, the syntax for creating controlled gates may differ.

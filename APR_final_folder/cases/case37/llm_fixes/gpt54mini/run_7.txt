@@ -1,0 +1,67 @@
+1. **Root cause**
+
+The code uses deprecated/removed Qiskit APIs and has an unsafe job-iteration pattern:
+
+- `compile` is deprecated/removed in modern Qiskit; use `transpile`.
+- `Aer` import location has changed in newer installations (`qiskit_aer` is preferred).
+- `JOB_FINAL_STATES` from `qiskit.backends.jobstatus` is legacy.
+- Removing items from `job_list` while iterating over it can skip jobs or behave unpredictably.
+
+2. **Reasoning**
+
+The circuit logic itself is fine: each circuit prepares one qubit in `|1⟩` and measures all qubits, so the expected output is a bitstring with a single `1`.
+
+The failure is primarily compatibility-related:
+
+- Modern Qiskit versions no longer support the old `compile(...)` workflow.
+- Backend execution now typically uses `transpile(...)` before `backend.run(...)`, or `backend.run(circuit)` directly depending on version.
+- Polling job status should avoid mutating the list being iterated over. A safer pattern is to iterate over a copy or collect finished jobs separately.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, transpile
+from qiskit_aer import Aer
+from qiskit.providers.jobstatus import JobStatus
+
+n_qubits = 5
+qc_list = []
+
+for i in range(n_qubits):
+    qr = QuantumRegister(n_qubits, "q")
+    cr = ClassicalRegister(n_qubits, "c")
+    qc = QuantumCircuit(qr, cr)
+    qc.x(qr[i])
+    qc.measure(qr, cr)
+    qc_list.append(qc)
+
+backend = Aer.get_backend("qasm_simulator")
+
+# Transpile circuits for the backend
+tqc_list = transpile(qc_list, backend)
+
+# Submit jobs
+job_list = [backend.run(tqc) for tqc in tqc_list]
+
+# Poll until all jobs are done, without mutating the list during iteration
+remaining_jobs = job_list.copy()
+while remaining_jobs:
+    for job in remaining_jobs[:]:
+        if job.status() in (JobStatus.DONE, JobStatus.CANCELLED, JobStatus.ERROR):
+            print(job.result().get_counts())
+            remaining_jobs.remove(job)
+```
+
+4. **Version-specific notes**
+
+- **Qiskit Terra/Aer modern versions**:
+  - Use `from qiskit import transpile`
+  - Use `from qiskit_aer import Aer`
+  - Use `JobStatus` from `qiskit.providers.jobstatus`
+
+- **Older Qiskit versions**:
+  - `compile` and `JOB_FINAL_STATES` may still exist, but they are legacy and should be avoided for forward compatibility.
+
+- If you want the simplest modern approach, you can also skip manual job polling and just do:
+  - `result = backend.run(transpile(qc, backend)).result()`
+  - then `result.get_counts()`

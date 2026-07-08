@@ -1,0 +1,58 @@
+1. **Root cause**
+
+`custom` is created as a gate from a circuit whose `global_phase` is a symbolic `Parameter`. When that gate is appended to `base`, the parameter is not bound in the way `Operator` expects, so converting the circuit to an operator fails or behaves incorrectly. In practice, the issue is the use of a parameterized `global_phase` inside a gate that is later embedded and evaluated.
+
+2. **Reasoning**
+
+- `QuantumCircuit(1, global_phase=x)` makes the circuit’s global phase depend on a `Parameter`.
+- `to_gate()` converts the circuit into a gate, but the parameterized global phase remains part of the object.
+- `base.append(custom, [0], [])` embeds that gate into another circuit.
+- `base.assign_parameters({x: math.pi})` only binds parameters in the circuit structure, but parameterized global phase handling has historically been inconsistent across Qiskit versions and may not propagate cleanly through `to_gate()`/`append()`.
+- `Operator(...)` requires a fully numeric, well-defined unitary representation, and parameterized global phase can break this path.
+
+A robust fix is to avoid parameterizing `global_phase` inside the gate construction. Instead, bind the phase directly on the circuit before conversion, or set a numeric global phase from the start.
+
+3. **Corrected solution**
+
+```python
+import math
+
+from qiskit.circuit import QuantumCircuit
+from qiskit.quantum_info import Operator
+
+# Use a numeric global phase directly
+custom = QuantumCircuit(1, global_phase=math.pi).to_gate()
+
+base = QuantumCircuit(1)
+base.append(custom, [0], [])
+
+op = Operator(base)
+print(op)
+```
+
+If you need the phase to be symbolic, bind it before turning the circuit into a gate:
+
+```python
+import math
+
+from qiskit.circuit import Parameter, QuantumCircuit
+from qiskit.quantum_info import Operator
+
+x = Parameter("x")
+
+custom_circuit = QuantumCircuit(1, global_phase=x)
+custom_circuit = custom_circuit.assign_parameters({x: math.pi})
+custom = custom_circuit.to_gate()
+
+base = QuantumCircuit(1)
+base.append(custom, [0], [])
+
+op = Operator(base)
+print(op)
+```
+
+4. **Version-specific notes if relevant**
+
+- Behavior around parameterized `global_phase`, `to_gate()`, and parameter binding has varied across Qiskit versions.
+- In newer Qiskit releases, global phase is better supported, but converting parameterized phase-carrying circuits into gates and then into `Operator` can still be fragile.
+- The most portable approach is to bind parameters before `to_gate()` or avoid symbolic `global_phase` when an operator representation is needed.

@@ -1,0 +1,56 @@
+1. **Root cause**
+
+- The code uses `qc.initialize(0, 0)` twice, which initializes **both qubits to \(|0\rangle\)**. The comment says the second qubit should be \(|1\rangle\), but that is not what the code does.
+- `initialize()` is also unnecessary here for basis-state preparation and can be problematic when the goal is just to prepare \(|0\rangle\) / \(|1\rangle\).
+- The unitary simulator is being used on a circuit that includes state-preparation operations; while the circuit is still unitary, the preparation intent is wrong and the code is misleading.
+- `assemble()` and `Aer.get_backend('unitary_simulator')` are version-sensitive and may fail depending on the Qiskit installation.
+
+2. **Reasoning**
+
+- If you want the initial state \(|01\rangle\), the first qubit should remain in \(|0\rangle\) and the second qubit should be flipped with `x(1)`.
+- Calling `initialize(0, 0)` twice does not set qubit 1 to \(|1\rangle\); it sets both qubits to \(|0\rangle\).
+- For simple computational-basis preparation, `x()` is the correct and cleaner gate.
+- The rest of the circuit applies `H`, `CX`, `H`, which is fine structurally, so the main issue is the incorrect initialization/preparation.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import Aer
+from qiskit.visualization import array_to_latex
+
+# Create a quantum circuit with two qubits
+qc = QuantumCircuit(2)
+
+# Prepare |01>: first qubit = |0>, second qubit = |1>
+qc.x(1)
+
+# Apply Hadamard to both qubits
+qc.h(0)
+qc.h(1)
+
+# Apply CNOT: control = qubit 0, target = qubit 1
+qc.cx(0, 1)
+
+# Apply Hadamard to both qubits
+qc.h(0)
+qc.h(1)
+
+# Display circuit
+print(qc.draw())
+
+# Compute unitary
+usim = Aer.get_backend('unitary_simulator')
+unitary = usim.run(qc).result().get_unitary()
+
+# Display unitary as LaTeX
+array_to_latex(unitary, pretext="\\text{Circuit = }\n")
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, `from qiskit import *` is discouraged; import only what you need.
+- `qiskit_aer` is the preferred Aer import path in modern installations:
+  - use `from qiskit_aer import Aer`
+- `assemble()` is often unnecessary for Aer backends in current versions; you can usually pass the circuit directly to `run()`.
+- If your environment is older, `Aer.get_backend('unitary_simulator')` may still work, but the import style and execution API can differ.

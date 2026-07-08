@@ -1,0 +1,42 @@
+1. **Root cause**  
+The problem arises from the attempt to create an operator `U` from a circuit `circ` that contains control gates without a defined target qubit for the operation. The `Operator` class expects a unitary matrix but the circuit has not been finalized before passing it to the `Operator`.
+
+2. **Reasoning**  
+In Qiskit, the `Operator` class should be constructed from a circuit that has been completely defined and finalized. The circuit `circ` should be executed (or simulated) to obtain its unitary matrix representation. Additionally, the application of `U` in the quantum circuit `qc` is incorrect because the qubits in `qc` do not match the qubits used in `circ`.
+
+3. **Corrected solution**  
+The following code correctly implements the creation of the unitary operator from the circuit and ensures the qubits align properly.
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister
+from math import pi
+import numpy as np
+from qiskit.visualization import plot_bloch_multivector, plot_histogram
+from qiskit.quantum_info import Operator
+
+# Create the initial circuit with 3 qubits
+circ = QuantumCircuit(3)
+circ.crz(pi/2, 2, 0)
+circ.crz(pi/4, 2, 1)
+
+# Obtain the unitary operator from the circuit
+U = Operator(circ)
+
+# Define the quantum registers for the final circuit
+qae = QuantumRegister(2, 'qae')
+reg_b = QuantumRegister(2, 'b')
+qc = QuantumCircuit(qae, reg_b)
+
+# Append the operator to the new circuit using the correct qubit references
+qc.append(U, [qae[0], qae[1], reg_b[0], reg_b[1]]) # Ensure that the qubit indices are valid
+
+# Obtain the unitary operator from the new circuit
+uni = Operator(qc)
+
+# Display the unitary matrix and the circuit
+print(np.round(uni.data, 1))
+print(qc.draw('mpl'))
+```
+
+4. **Version-specific notes if relevant**  
+This code is compatible with Qiskit versions 0.23.0 and above. If using an earlier version, ensure that the `Operator` class and the method for obtaining unitaries from circuits are correctly supported in that version.

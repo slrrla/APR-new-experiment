@@ -1,0 +1,49 @@
+1. **Root cause**
+
+`QuantumCircuit.cx()` and `QuantumCircuit.ccx()` do not accept the keyword arguments `label` and `ctrl_state` in that direct form. Those convenience methods are for the standard gates only. If you want a labeled controlled gate or an open-control variant, you must construct the gate object explicitly and append it.
+
+2. **Reasoning**
+
+- `qc.cx(0, 1)` is a shorthand for appending a standard `CXGate`.
+- `qc.ccx(0, 1, 2)` is a shorthand for appending a standard `CCXGate`.
+- The shorthand circuit methods generally do not expose all gate-constructor options such as:
+  - `label`
+  - `ctrl_state`
+- To set `ctrl_state`, you need a controlled-gate instance configured with that control state.
+- To set `label`, you should assign it on the gate object or pass it when supported by the gate constructor.
+
+So the fix is to:
+- create a `CXGate` / `XGate().control(...)` object,
+- configure `ctrl_state` and `label`,
+- append the gate to the circuit.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import CXGate, XGate
+
+qc = QuantumCircuit(3)
+
+# Controlled-X with open control on qubit 0 controlling qubit 1
+cx_gate = CXGate(ctrl_state=0)
+cx_gate.label = "Label"
+qc.append(cx_gate, [0, 1])
+
+# Double-controlled X with ctrl_state=1 means binary '01' for the two controls
+# (ordering follows Qiskit's control-state convention)
+ccx_gate = XGate().control(2, ctrl_state=1, label="Label")
+qc.append(ccx_gate, [0, 1, 2])
+
+print(qc)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, `ctrl_state` is supported on controlled gate objects, not via `QuantumCircuit.cx(...)` / `ccx(...)` shorthand methods.
+- For multi-controlled gates, `ctrl_state` is interpreted as a bitstring/integer over all control qubits. For 2 controls:
+  - `0` means `00`
+  - `1` means `01`
+  - `2` means `10`
+  - `3` means `11`
+- If you need precise control ordering semantics, verify against your installed Qiskit version because control-state bit ordering can be a common source of confusion.

@@ -1,0 +1,61 @@
+1. **Root cause**
+
+The classical conditional syntax is invalid:
+
+```python
+qc.x(q[0]).c[0]_if(c[0], 0)
+```
+
+Problems:
+- `.c[0]_if(...)` is not valid Python or Qiskit syntax.
+- `c_if` must be applied to the returned instruction, not indexed like a classical bit.
+- In Qiskit, `c_if` expects a classical register or supported classical condition target, depending on version.
+
+2. **Reasoning**
+
+The circuit intends to:
+- Put the qubit in superposition.
+- Measure it into `c[0]`.
+- Apply `X` only if that measurement result is `0`.
+- Measure again into `c[1]`.
+
+To express a classically conditioned gate in Qiskit, the gate instruction must be created first, then conditioned. For older/common Qiskit syntax, this is:
+
+```python
+qc.x(q[0]).c_if(c, 0)
+```
+
+Since `c` is a 2-bit classical register, conditioning on `c == 0` is valid at that point because only `c[0]` has been measured and `c[1]` is still 0. Thus the condition effectively means “apply `X` if the current classical register value is 0”, which corresponds to the first measurement being 0 before the second measurement occurs.
+
+Also, `qc.h(q)` works but is less explicit than `qc.h(q[0])`.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit.visualization import circuit_drawer
+
+# definitions
+q = QuantumRegister(1, "q")
+c = ClassicalRegister(2, "c")
+qc = QuantumCircuit(q, c)
+
+# build the circuit
+qc.h(q[0])
+qc.measure(q[0], c[0])
+
+# Apply X if the classical register value is 0
+# At this point c[1] is still 0, so this effectively checks whether c[0] == 0
+qc.x(q[0]).c_if(c, 0)
+
+qc.measure(q[0], c[1])
+
+circuit_drawer(qc, output="text")
+print(qc)
+```
+
+4. **Version-specific notes if relevant**
+
+- In older Qiskit versions, `.c_if(...)` on an instruction is the standard way to add classical conditions.
+- In newer Qiskit versions with updated control-flow support, classical conditions may be expressed differently, and some legacy conditional APIs may be deprecated or changed.
+- If your installed Qiskit version does not support `.c_if(...)` as shown, use the newer control-flow constructs such as `if_test`, depending on your version.

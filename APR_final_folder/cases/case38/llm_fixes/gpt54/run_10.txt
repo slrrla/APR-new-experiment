@@ -1,0 +1,69 @@
+1. Root cause
+
+`get_statevector()` is being used incorrectly for a circuit that contains multiple `save_statevector()` instructions. When you save several statevectors in one circuit, the simulator stores them as named snapshot data, not as a single final statevector retrievable via `result().get_statevector()`.
+
+2. Reasoning
+
+In Aer, `save_statevector()` inserts simulator save instructions into the circuit. If you call it multiple times, each saved state must be retrieved from the result data payload, typically via `result.data(0)` or `result.results[0].data`, depending on version.
+
+There are two additional issues to be aware of:
+
+- `save_statevector()` without explicit labels can lead to auto-generated keys that are version-dependent and inconvenient to access.
+- `execute(...)` and import patterns differ across Qiskit versions; using `AerSimulator` directly is more robust in modern Qiskit.
+
+So the fix is:
+- use explicit labels for each saved statevector
+- run the circuit on `AerSimulator(method="statevector")`
+- retrieve the saved snapshots from `result.data(0)`
+
+3. Corrected solution
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import AerSimulator
+
+# Build circuit
+qc = QuantumCircuit(2)
+qc.save_statevector(label="init")
+qc.h(0)
+qc.save_statevector(label="after_h")
+qc.cx(0, 1)
+qc.save_statevector(label="after_cx")
+
+# Statevector simulator
+backend = AerSimulator(method="statevector")
+
+# Run
+job = backend.run(qc)
+result = job.result()
+
+# Retrieve saved statevectors
+data = result.data(0)
+sv_init = data["init"]
+sv_after_h = data["after_h"]
+sv_after_cx = data["after_cx"]
+
+print("Initial statevector:")
+print(sv_init)
+
+print("\nAfter H on qubit 0:")
+print(sv_after_h)
+
+print("\nAfter CX(0, 1):")
+print(sv_after_cx)
+```
+
+4. Version-specific notes
+
+- In modern Qiskit/Aer versions, prefer:
+  ```python
+  from qiskit_aer import AerSimulator
+  ```
+  instead of older `qiskit.providers.aer` imports.
+
+- `execute(...)` is legacy-style usage and may be discouraged or unavailable depending on installed versions. Prefer:
+  ```python
+  backend.run(circuit)
+  ```
+
+- If you want only the final statevector and do not need intermediate saves, you can omit `save_statevector()` entirely and retrieve the final state from a statevector backend. But for multiple intermediate states, labeled `save_statevector()` plus `result.data(0)` is the correct approach.

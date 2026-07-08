@@ -1,0 +1,42 @@
+1. **Root cause**
+
+`circuit.h(qr(0))` is invalid because `QuantumRegister` is indexed with square brackets, not called like a function.  
+The qubit should be accessed as `qr[0]`, not `qr(0)`.
+
+2. **Reasoning**
+
+In Qiskit, `QuantumRegister(2)` creates a register containing two qubits. To apply a gate to one qubit, you must reference that qubit by index:
+
+- Correct: `qr[0]`
+- Incorrect: `qr(0)`
+
+Using parentheses attempts to call the `QuantumRegister` object, which raises a `TypeError` such as:
+`'QuantumRegister' object is not callable`
+
+Also, `from qiskit import *` is discouraged and may be unreliable across versions. Explicit imports are cleaner and more compatible.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+
+qr = QuantumRegister(2, "q")
+cr = ClassicalRegister(2, "c")
+circuit = QuantumCircuit(qr, cr)
+
+circuit.h(qr[0])
+circuit.draw(output="mpl")
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, explicit imports like:
+  ```python
+  from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
+  ```
+  are preferred over `from qiskit import *`.
+- `circuit.draw(output="mpl")` requires Matplotlib support. If unavailable, use:
+  ```python
+  print(circuit.draw())
+  ```
+- The commented `IBMQ` import is outdated for newer Qiskit versions. IBM provider access has changed in recent releases and is no longer imported this way.

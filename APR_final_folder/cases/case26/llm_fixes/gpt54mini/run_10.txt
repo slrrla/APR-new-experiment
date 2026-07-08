@@ -1,0 +1,43 @@
+1. **Root cause**
+
+`result_sim.get_counts(circuit)` is using the **circuit object** instead of the **executed experiment key** from the job result. After transpilation and especially after `measure_all()`, the circuit object you pass may not match the stored experiment metadata in the result, which can cause lookup issues or incorrect retrieval. Also, `transpile` should be imported explicitly for clarity and compatibility.
+
+2. **Reasoning**
+
+- `backend.run(transpile(circuit, backend), shots=1024)` executes a transpiled circuit.
+- `result.get_counts(...)` expects either:
+  - no argument, or
+  - the exact circuit/experiment identifier used in the result.
+- Passing the original `circuit` can be unreliable when the transpiled circuit differs from the original.
+- The safest approach is to store the transpiled circuit in a variable and query counts from that same object, or simply call `get_counts()` if only one experiment was run.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import QasmSimulator
+
+circuit = QuantumCircuit(2)
+circuit.h(0)
+circuit.h(1)
+circuit.cx(0, 1)
+circuit.measure_all()
+
+backend = QasmSimulator()
+
+transpiled_circuit = transpile(circuit, backend)
+job_sim = backend.run(transpiled_circuit, shots=1024)
+result_sim = job_sim.result()
+
+counts = result_sim.get_counts()
+print(counts)
+print(circuit)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, prefer explicit imports like:
+  - `from qiskit import QuantumCircuit, transpile`
+  - `from qiskit_aer import QasmSimulator`
+- `measure_all()` adds classical bits automatically, which is fine here.
+- If you run multiple circuits in one job, use `result.get_counts(index_or_circuit)` carefully; otherwise `result.get_counts()` is simplest for a single experiment.

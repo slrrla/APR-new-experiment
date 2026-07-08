@@ -1,0 +1,65 @@
+1. **Root cause**
+
+- `measure_X` is never given an X-basis measurement circuit; it is just an empty circuit, so `test_X` does not measure in the X basis.
+- `my_backend.run([...], backend='my_backend', shots=1000)` is incorrect: `backend` is not a valid keyword for `Backend.run()`, and a list of circuits should be passed directly.
+- `print(qc.h(...))` and `print(measure_Z.measure(...))` are unnecessary and print `InstructionSet` objects, not circuit state.
+- `result_1.get_counts(test_Z)` is called but its return value is not stored/printed, so the counts are effectively unused.
+
+2. **Reasoning**
+
+- To measure in the **Z basis**, measuring directly is correct.
+- To measure in the **X basis**, you must apply an `H` gate before measuring in the computational basis, since `H` maps X-basis states to Z-basis states.
+- In modern Qiskit/Aer, you should call:
+  - `backend.run(circuits, shots=...)`
+  - not `run(..., backend=...)`
+- Also, if you want counts for both circuits, you should query them explicitly.
+
+3. **Fixed solution**
+
+```python
+import qiskit as qk
+from qiskit_aer import Aer
+
+# Backend
+backend = Aer.get_backend("qasm_simulator")
+
+# Registers and base circuit
+qr = qk.QuantumRegister(2, "q")
+cr = qk.ClassicalRegister(2, "c")
+qc = qk.QuantumCircuit(qr, cr)
+
+# Prepare a simple state (example: Hadamard on qubit 0)
+qc.h(qr[0])
+
+# Z-basis measurement circuit
+measure_Z = qk.QuantumCircuit(qr, cr)
+measure_Z.measure(qr, cr)
+
+# X-basis measurement circuit:
+# Apply H before measuring in the computational basis
+measure_X = qk.QuantumCircuit(qr, cr)
+measure_X.h(qr)
+measure_X.measure(qr, cr)
+
+# Compose full circuits
+test_Z = qc.compose(measure_Z)
+test_X = qc.compose(measure_X)
+
+# Run both circuits
+job = backend.run([test_Z, test_X], shots=1000)
+result = job.result()
+
+# Get and print counts
+counts_Z = result.get_counts(test_Z)
+counts_X = result.get_counts(test_X)
+
+print("Z-basis counts:", counts_Z)
+print("X-basis counts:", counts_X)
+```
+
+4. **Version-specific notes**
+
+- In Qiskit 1.x, `Aer` is typically imported from `qiskit_aer`, not `qiskit`.
+- `execute()` is deprecated/removed in newer Qiskit workflows; using `backend.run()` is appropriate.
+- `QuantumCircuit.compose()` is the preferred way to combine circuits in modern Qiskit.
+- If you want to avoid register-sharing side effects, you can build each circuit independently with fresh registers, but the above pattern is valid.

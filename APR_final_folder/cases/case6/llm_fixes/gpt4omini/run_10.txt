@@ -1,0 +1,47 @@
+1. **Root cause**: The issue arises from the incorrect control qubit assignment in the `qc.append(gate, [8,9,10,11]+[4])` line. The control qubits must be specified as a flat list of qubit indices, but in this case, it looks like the target qubit (4) is being appended incorrectly.
+
+2. **Reasoning**: The `XGate().control(num_ctrl_qubits=4, ctrl_state='1111')` creates a control gate that takes four control qubits. In the current code, the control qubits are specified correctly as indices 8, 9, 10, and 11, but the target qubit (4) should be in the last position rather than included in the list of control qubits. Therefore, the corrected list should specify control qubits separately from the target qubit.
+
+3. **Corrected solution**:
+```python
+from qiskit import *
+from qiskit.circuit.library import XGate
+
+qr = QuantumRegister(36, "qr")
+cr = ClassicalRegister(36, 'cr')
+qc = QuantumCircuit(qr, cr)
+
+# Apply Hadamard gates to qubits 8 to 11
+for i in range(8, 12):
+    qc.h(i)
+
+# Create a controlled X gate with 4 control qubits
+gate = XGate().control(num_ctrl_qubits=4, ctrl_state='1111')
+
+# Append the controlled X gate with correct control and target positions
+qc.append(gate, [8, 9, 10, 11], [4])  # Corrected to separate target qubit
+
+qc.barrier()
+
+# Measure all qubits
+for i in range(36):
+    qc.measure(i, i)
+
+# Draw the circuit
+qc.draw(output='mpl', filename='out')
+
+# Execute the circuit on a quantum simulator
+backend_sim = Aer.get_backend('qasm_simulator')
+job_sim = execute(qc, backend_sim, shots=1024)
+result_sim = job_sim.result()
+counts = result_sim.get_counts(qc)
+
+# Collect the results
+res = []
+for i in counts.keys():
+    res.append(i)
+
+print(res)
+```
+
+4. **Version-specific notes if relevant**: This code is compatible with Qiskit version 0.34.0 and later, where the control mechanism for gates is standardized, and the `append` method accepts separate lists for control and target qubits. If using an earlier version, the syntax may differ, so it's important to check the version compatibility when using the `XGate` and its controlled variant.

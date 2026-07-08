@@ -1,0 +1,63 @@
+1. **Root cause**
+
+`initial_layout` is being given a **non-bijective / invalid layout**:
+
+- `qreg[0]` and `qreg[5]` are both mapped to physical qubit `12`
+- `initial_layout` must map each **virtual qubit to a unique physical qubit**
+- also, `complete_meas_cal()` creates circuits that include the full register, so the layout must be consistent for **all** qubits used by those circuits
+
+2. **Reasoning**
+
+In Qiskit, `initial_layout` is used by the transpiler to place logical qubits onto distinct physical qubits. A layout with duplicate physical indices is invalid because two logical qubits cannot occupy the same backend qubit simultaneously.
+
+Your code also mixes an older Ignis-style measurement calibration workflow with transpilation. The calibration circuits returned by `complete_meas_cal()` are ordinary circuits, but they still must be transpiled with a valid, one-to-one layout if you provide one.
+
+Additionally, if you pass `initial_layout` to both `transpile()` and `execute()`, that is usually unnecessary and can be confusing; typically you transpile once, then execute the transpiled circuits.
+
+3. **Fixed solution**
+
+```python
+import qiskit as qk
+from qiskit.ignis.mitigation.measurement import complete_meas_cal
+
+# Create a 7-qubit register
+qreg = qk.QuantumRegister(7, 'q')
+
+# Use a valid one-to-one mapping: each virtual qubit maps to a unique physical qubit
+layout = {
+    qreg[0]: 12,
+    qreg[1]: 11,
+    qreg[2]: 13,
+    qreg[3]: 17,
+    qreg[4]: 14,
+    qreg[5]: 15,   # changed from 12 to a unique physical qubit
+    qreg[6]: 6
+}
+
+# Generate measurement calibration circuits
+meas_calibs, state_labels = complete_meas_cal(
+    qubit_list=[0, 1, 2],
+    qr=qreg,
+    circlabel='mcal'
+)
+
+print(meas_calibs[0])
+
+# Transpile with a valid initial layout
+transpiled_calibs = qk.compiler.transpile(meas_calibs, initial_layout=layout)
+
+# If you need to run them, execute the transpiled circuits (no need to pass initial_layout again)
+# backend = qk.Aer.get_backend('qasm_simulator')
+# job = qk.execute(transpiled_calibs, backend=backend)
+```
+
+4. **Version-specific notes**
+
+- `qiskit.ignis` is deprecated/removed in modern Qiskit versions. In newer releases, measurement mitigation is typically done with **Qiskit Experiments** or separate mitigation tooling.
+- `execute()` is also discouraged in newer Qiskit workflows; prefer:
+  - `transpile(...)`
+  - then `backend.run(...)`
+- If you are targeting a real backend, ensure the chosen physical qubits are:
+  - valid for that backend
+  - connected according to the coupling map
+  - not duplicated in the layout

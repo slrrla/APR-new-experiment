@@ -1,0 +1,29 @@
+1. **Root cause**
+
+`QuantumCircuit.iden()` is not a valid method in current Qiskit versions. The identity gate method is `QuantumCircuit.id()`.
+
+2. **Reasoning**
+
+Older Qiskit APIs used different gate naming in some places, but in modern Qiskit the 1-qubit identity instruction is added with:
+
+```python
+circuit.id(0)
+```
+
+Using `iden` raises an `AttributeError` because that method does not exist on `QuantumCircuit`.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+
+circuit = QuantumCircuit(1)
+circuit.id(0)
+print(circuit)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit releases, use `QuantumCircuit.id()`.
+- Avoid `from qiskit import *`; explicit imports like `from qiskit import QuantumCircuit` are more robust and clearer.
+- If working with very old Qiskit examples, some gate names may have changed, so update them to the current API.

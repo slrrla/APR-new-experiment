@@ -1,0 +1,53 @@
+1. **Root cause**
+
+`QuantumCircuit.cx()` and `QuantumCircuit.ccx()` do not accept `label` or `ctrl_state` as keyword arguments in the standard circuit-construction API. These convenience methods create the default controlled gates only, so passing those extra parameters raises an argument error.
+
+2. **Reasoning**
+
+In Qiskit:
+
+- `qc.cx(control, target)` is a shorthand for appending a standard `CXGate`.
+- `qc.ccx(c1, c2, target)` is a shorthand for appending a standard `CCXGate`.
+
+These helper methods are not the general interface for customizing:
+- gate labels
+- open controls / non-default control states
+
+If you want a custom controlled gate state such as:
+- `ctrl_state=0` for a single-control X
+- `ctrl_state=1` for a multi-control gate customization
+
+you should construct the gate object explicitly and append it.
+
+For a 1-control X with open control, use `XGate().control(1, ctrl_state=0)`.
+For a 2-control X / Toffoli-style gate with a custom control state, use `XGate().control(2, ctrl_state=...)`.
+
+Also, labels are typically applied to the gate object before appending, not through `qc.cx(...)` / `qc.ccx(...)`.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import XGate
+
+qc = QuantumCircuit(3)
+
+# Custom CX-like gate with one control and ctrl_state=0
+cx_custom = XGate().control(1, ctrl_state=0, label='Label')
+qc.append(cx_custom, [0, 1])
+
+# Custom CCX-like gate with two controls and ctrl_state=1
+# For two controls, ctrl_state can be given as an integer or bitstring.
+ccx_custom = XGate().control(2, ctrl_state=1, label='Label')
+qc.append(ccx_custom, [0, 1, 2])
+
+print(qc)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, `cx()` and `ccx()` remain shorthand methods and generally do **not** support arbitrary gate-construction kwargs like `label` and `ctrl_state`.
+- The robust, version-tolerant pattern is to explicitly build the gate with `XGate().control(...)` and then `append(...)`.
+- For multi-controlled gates, `ctrl_state` semantics depend on the number of controls:
+  - 1 control: `0` or `1`
+  - 2 controls: integer in `[0, 3]` or equivalent bitstring such as `'01'`, `'11'`, etc.

@@ -1,0 +1,54 @@
+1. **Root cause**
+
+`PauliEvolutionGate` in Terra 0.19 does **not** accept a `MatrixExponential` synthesis object for the given `opflow`-based operator, and the code also mixes an **`opflow` observable** with an API that expects the newer **Pauli-based operator primitives**. In addition, `QuantumCircuit.bind_parameters` is not the right call pattern for this setup in that version, and the parameter binding path can trigger a runtime failure.
+
+2. **Reasoning**
+
+- `op = (I ^ X ^ Y) + ...` creates an **Opflow operator**, not a `SparsePauliOp` or a list of Pauli terms.
+- `PauliEvolutionGate` is designed around Pauli-term evolution synthesis. In Terra 0.19, the synthesis interface and supported operator types were still evolving.
+- `MatrixExponential` is not a valid synthesis strategy for this usage in that release, which can lead to a `RuntimeError` during gate construction or decomposition.
+- `bind_parameters` on the circuit is also version-sensitive; in older Terra versions, `assign_parameters` is the safer API.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit import Parameter
+from qiskit.circuit.library import PauliEvolutionGate
+from qiskit.quantum_info import SparsePauliOp
+from qiskit.synthesis import SuzukiTrotter
+
+# evolution time
+time = Parameter("t")
+
+# Define the Hamiltonian as a SparsePauliOp
+# Qiskit Pauli labels are little-endian: rightmost char acts on qubit 0
+op = SparsePauliOp.from_list([
+    ("XYI", 1.0),
+    ("YXI", 1.0),
+    ("IZZ", -1.0),
+])
+
+# Use a supported synthesis method
+synth = SuzukiTrotter(reps=1)
+
+# evolution gate
+evo = PauliEvolutionGate(op, time=time, synthesis=synth)
+
+# plug into circuit
+circuit = QuantumCircuit(op.num_qubits)
+circuit.append(evo, range(op.num_qubits))
+print(circuit.draw())
+
+# bind time to some value
+value = 0.23
+bound = circuit.assign_parameters({time: value}, inplace=False)
+
+print(bound.decompose())
+```
+
+4. **Version-specific notes if relevant**
+
+- In **Qiskit Terra 0.19.0**, prefer `assign_parameters(...)` over `bind_parameters(...)` for circuit parameter binding.
+- `MatrixExponential` is not the right synthesis choice for this example/version combination.
+- If you want exact matrix evolution, use a later Qiskit version with the newer operator primitives and synthesis support, or explicitly compute the unitary via `Operator` from a matrix representation rather than via `PauliEvolutionGate`.

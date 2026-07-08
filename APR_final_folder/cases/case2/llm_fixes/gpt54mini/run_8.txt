@@ -1,0 +1,27 @@
+1. **Root cause**: The `ad_hoc_data` function has been modified in newer versions of Qiskit Machine Learning. The parameters `training_size` and `test_size` have been updated to `training_size` and `testing_size` respectively, which could lead to an error if the function is called with outdated parameter names.
+
+2. **Reasoning**: The parameters in the `ad_hoc_data` function must match those defined in the current version of the Qiskit Machine Learning library. If the function does not recognize the parameters, it will raise a TypeError or similar exception.
+
+3. **Corrected solution**:
+```python
+from qiskit_machine_learning.datasets import ad_hoc_data
+
+feature_dim = 2
+training_dataset_size = 20
+testing_dataset_size = 10
+random_seed = 10598
+shots = 10000
+
+sample_Total, training_input, test_input, class_labels = ad_hoc_data(
+    training_size=training_dataset_size,
+    testing_size=testing_dataset_size,  # Corrected parameter name
+    gap=0.3,
+    n=feature_dim,
+    plot_data=True
+)
+```
+
+4. **Version-specific notes**: Ensure that you are using a version of Qiskit Machine Learning that supports the updated parameter names. If you are using an older version, consider upgrading to the latest release to access the latest features and fixes. You can upgrade using pip:
+```bash
+pip install qiskit-machine-learning --upgrade
+```

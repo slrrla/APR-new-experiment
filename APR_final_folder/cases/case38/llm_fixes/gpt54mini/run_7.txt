@@ -1,0 +1,55 @@
+1. **Root cause**
+
+The circuit is using **statevector snapshots incorrectly** for the Aer simulator workflow:
+
+- `save_statevector()` creates **multiple saved snapshots**, but `result().get_statevector()` only returns a single statevector and is not the right accessor for circuits with multiple saved states.
+- The code also relies on `execute(...)` and `Aer.get_backend(...)` imports that are increasingly version-sensitive in modern Qiskit/Aer.
+- `qiskit.providers.aer.library` is not the correct import location for the simulator save instructions in current Aer versions.
+
+2. **Reasoning**
+
+`save_statevector()` stores named snapshot data in the result object. When you save the state multiple times, the result contains multiple entries, typically accessible through `result.data(circuit)` rather than `get_statevector()`.
+
+Additionally, the simulator must be run with the Aer simulator backend and the circuit should be transpiled for that backend in newer Qiskit versions. Using the Aer save instructions from the correct module avoids import/API mismatches.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import AerSimulator
+from qiskit_aer.library import SaveStatevector
+
+# Build circuit
+qc = QuantumCircuit(2)
+
+qc.save_statevector(label="initial")
+qc.h(0)
+qc.save_statevector(label="after_h")
+qc.cx(0, 1)
+qc.save_statevector(label="after_cx")
+
+# Run on Aer simulator
+backend = AerSimulator()
+qc_t = transpile(qc, backend)
+
+result = backend.run(qc_t).result()
+
+# Access all saved statevectors
+data = result.data(0)
+initial_sv = data["initial"]
+after_h_sv = data["after_h"]
+after_cx_sv = data["after_cx"]
+
+print("Initial:", initial_sv)
+print("After H:", after_h_sv)
+print("After CX:", after_cx_sv)
+```
+
+4. **Version-specific notes**
+
+- In **modern Qiskit/Aer**, prefer:
+  - `from qiskit_aer import AerSimulator`
+  - `from qiskit_aer.library import ...`
+  - `backend.run(...)` instead of `execute(...)`
+- If you only want the **final** statevector, save once at the end and then use `result.data(0)["statevector"]`.
+- `get_statevector()` is not appropriate when the circuit contains multiple `save_statevector()` instructions.

@@ -1,0 +1,114 @@
+1. Root cause
+
+`MaximumLikelihoodAmplitudeEstimation` is being instantiated with an invalid first argument:
+
+```python
+MaximumLikelihoodAmplitudeEstimation(7, quantum_instance=backend)
+```
+
+For MLAE, the first parameter is **not** the number of evaluation qubits. It is the number of **oracle/grover power evaluation schedules** (`num_oracle_circuits`) and must be chosen appropriately for the algorithm. Reusing the `7` from canonical `AmplitudeEstimation(7, ...)` is a semantic mismatch and leads to misleading/incorrect estimates.
+
+There is also an API/version fragility issue:
+- `QasmSimulator` import path and `quantum_instance` usage are tied to older Qiskit releases.
+- `PhaseOracle.from_dimacs_file(...)` depends on an external file path and can fail unless the file exists.
+
+2. Reasoning
+
+The two amplitude estimation classes do not interpret their constructor arguments the same way:
+
+- `AmplitudeEstimation(m, ...)`
+  - `m` = number of evaluation qubits.
+  - Uses phase estimation–style amplitude estimation.
+
+- `MaximumLikelihoodAmplitudeEstimation(k, ...)`
+  - `k` = number of Grover oracle circuit powers / evaluation schedule size.
+  - Uses a different estimation procedure and does **not** take “evaluation qubits” in the same sense.
+
+So this code incorrectly assumes both APIs are interchangeable:
+
+```python
+AmplitudeEstimation(7, ...)
+MaximumLikelihoodAmplitudeEstimation(7, ...)
+```
+
+They are not.
+
+Additionally, for amplitude estimation to be meaningful, the `EstimationProblem` must define:
+- a state preparation circuit `A`
+- the objective qubits
+- a valid Grover operator `Q` matching the good-state marking
+
+That part is structurally fine here: a uniform superposition over 3 qubits and a phase oracle defining “good” states. The logical bug is specifically the misuse of MLAE’s parameterization.
+
+A robust fix is:
+- use a reasonable `num_oracle_circuits` for MLAE, e.g. `3` or `4`
+- keep the problem definition consistent
+- optionally avoid file dependency by building the oracle directly from a Boolean expression
+
+3. Corrected solution
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.algorithms import EstimationProblem
+from qiskit.algorithms import AmplitudeEstimation, MaximumLikelihoodAmplitudeEstimation
+from qiskit.circuit.library import PhaseOracle, GroverOperator
+from qiskit.providers.aer import QasmSimulator
+
+backend = QasmSimulator()
+n = 3
+
+# State preparation A: uniform superposition over 3 qubits
+state_prep = QuantumCircuit(n)
+state_prep.h(range(n))
+
+# Build oracle directly to avoid external file dependency.
+# Example 3-variable Boolean formula; replace with your actual SAT instance if needed.
+oracle = PhaseOracle("(x0 | x1) & (~x0 | x2) & (x1 | ~x2)")
+
+# Grover operator Q corresponding to the good-state oracle
+grover_op = GroverOperator(oracle)
+
+# Define amplitude estimation problem
+problem = EstimationProblem(
+    state_preparation=state_prep,
+    objective_qubits=list(range(n)),
+    grover_operator=grover_op,
+)
+
+# Canonical amplitude estimation:
+# first argument = number of evaluation qubits
+ae = AmplitudeEstimation(num_eval_qubits=7, quantum_instance=backend)
+ae_result = ae.estimate(problem)
+print("AE estimation:", ae_result.estimation)
+
+# Maximum-likelihood amplitude estimation:
+# first argument = number of oracle circuits / evaluation schedule size,
+# NOT number of evaluation qubits
+mlae = MaximumLikelihoodAmplitudeEstimation(
+    num_oracle_circuits=4,
+    quantum_instance=backend,
+)
+mlae_result = mlae.estimate(problem)
+print("MLAE estimation:", mlae_result.estimation)
+```
+
+4. Version-specific notes if relevant
+
+- In older Qiskit versions such as Terra 0.18.x, this API shape is expected:
+  - `AmplitudeEstimation(num_eval_qubits=..., quantum_instance=...)`
+  - `MaximumLikelihoodAmplitudeEstimation(num_oracle_circuits=..., quantum_instance=...)`
+
+- In newer Qiskit versions:
+  - `qiskit.algorithms` has been reorganized/moved in the ecosystem.
+  - `quantum_instance` is deprecated/removed in favor of primitives such as `Sampler`.
+  - Aer import paths may differ, commonly:
+    ```python
+    from qiskit_aer import AerSimulator
+    ```
+
+- If you must use a DIMACS file, ensure the file exists and the path is valid:
+  ```python
+  oracle = PhaseOracle.from_dimacs_file("path/to/3sat.dimacs")
+  ```
+
+- The key logical fix is: **do not pass the AE evaluation-qubit count directly into MLAE**. Use an appropriate `num_oracle_circuits` value instead.

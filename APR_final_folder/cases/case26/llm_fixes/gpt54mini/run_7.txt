@@ -1,0 +1,48 @@
+1. **Root cause**
+
+`get_counts()` is being called with the **circuit object** instead of the **executed experiment/result key**.  
+With Aer results, the counts should typically be retrieved from the result object without passing the circuit, or by using the correct experiment identifier. Also, importing everything from `qiskit` is fragile across versions, and `transpile` should be imported explicitly.
+
+2. **Reasoning**
+
+- `job_sim.result()` returns a `Result` object containing counts for the transpiled circuit that was executed.
+- `result_sim.get_counts(circuit)` can fail or behave inconsistently because the circuit passed in is not necessarily the exact internal experiment name used by the backend after transpilation.
+- The safer pattern is:
+  - transpile the circuit,
+  - run it,
+  - then call `result.get_counts()` with no argument, or use the transpiled circuit if needed.
+- `measure_all()` is fine here; it adds classical bits automatically.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import QasmSimulator
+
+# Create Bell state circuit
+circuit = QuantumCircuit(2)
+circuit.h(0)
+circuit.h(1)
+circuit.cx(0, 1)
+circuit.measure_all()
+
+backend = QasmSimulator()
+
+# Transpile for the backend and run
+compiled_circuit = transpile(circuit, backend)
+job = backend.run(compiled_circuit, shots=1024)
+result = job.result()
+
+# Retrieve counts from the result
+counts = result.get_counts()
+print(counts)
+print(circuit)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, prefer explicit imports:
+  - `from qiskit import QuantumCircuit, transpile`
+  - `from qiskit_aer import QasmSimulator`
+- `from qiskit import *` is discouraged because it can hide API changes and create namespace ambiguity.
+- If you run into result lookup issues in older versions, use the exact transpiled circuit object consistently for both execution and result access.

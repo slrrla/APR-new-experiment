@@ -1,0 +1,38 @@
+1. **Root cause**
+
+`QuantumCircuit.to_gate()` cannot reliably convert a circuit whose `global_phase` is a symbolic `Parameter` into a gate, and `Operator(...)` requires a fully numeric, bindable circuit. The parameterized global phase is left in an unsupported form during conversion/evaluation.
+
+2. **Reasoning**
+
+- `custom = QuantumCircuit(1, global_phase=x).to_gate()` creates a gate from a circuit whose global phase is symbolic.
+- Gate conversion is more restrictive than keeping the object as a circuit.
+- Even if `base.assign_parameters({x: math.pi})` binds the parameter on the outer circuit, the already-created gate may still carry the problematic parameterized global phase in a way `Operator` cannot resolve correctly.
+- The safest fix is to bind parameters before converting to a gate, or avoid `to_gate()` entirely and keep the circuit parameterized until after binding.
+
+3. **Corrected solution**
+
+```python
+import math
+
+from qiskit.circuit import Parameter, QuantumCircuit
+from qiskit.quantum_info import Operator
+
+x = Parameter("x")
+
+# Bind the parameter before converting to a gate.
+custom_circuit = QuantumCircuit(1, global_phase=x)
+custom_bound = custom_circuit.assign_parameters({x: math.pi})
+custom = custom_bound.to_gate()
+
+base = QuantumCircuit(1)
+base.append(custom, [0], [])
+
+op = Operator(base)
+print(op)
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, parameter handling around `global_phase` is stricter and more likely to fail during gate conversion or operator construction.
+- If you want to keep the circuit symbolic, avoid `to_gate()` until after all parameters are bound.
+- If you only need a unitary representation, another robust option is to use a fully numeric circuit directly with `Operator` instead of converting to a gate first.

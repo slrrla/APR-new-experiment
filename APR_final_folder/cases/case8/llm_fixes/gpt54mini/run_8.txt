@@ -1,0 +1,75 @@
+1. **Root cause**
+
+The bug is a **qubit-order / register-mapping mismatch** when converting the 3-qubit circuit into an `Operator` and then appending that operator to a different circuit with separate registers.
+
+In particular:
+
+- `U = Operator(circ)` creates a 3-qubit unitary from a circuit whose qubit ordering is the circuit’s internal ordering.
+- `qc.append(U, [qae[0], reg_b[0], reg_b[1]])` assumes that the operator’s qubits map cleanly onto those three target qubits in that exact order.
+- But the constructed circuit `qc` has a different register layout than the original `circ`, and the selected target qubits are not necessarily the intended basis ordering for the operator.
+
+This often leads to incorrect results or confusing operator matrices because Qiskit’s tensor-product ordering is subtle.
+
+---
+
+2. **Reasoning**
+
+`crz(theta, control, target)` is a two-qubit gate. In your `circ`, you apply:
+
+- `crz(pi/2, 2, 0)`
+- `crz(pi/4, 2, 1)`
+
+So qubit 2 controls qubits 0 and 1.
+
+When you convert this to an `Operator`, the resulting matrix is defined over the 3-qubit space in Qiskit’s internal little-endian convention. Then, when you append that operator to `qc` on `[qae[0], reg_b[0], reg_b[1]]`, you are effectively assigning:
+
+- operator qubit 0 → `qae[0]`
+- operator qubit 1 → `reg_b[0]`
+- operator qubit 2 → `reg_b[1]`
+
+But this may not match the intended semantic mapping of the original circuit, especially since the original control qubit was the highest-index qubit (`2`), and the appended circuit uses a different register structure. If the goal is to reproduce the same unitary on a new 3-qubit circuit, it is safer to build the circuit directly on the target qubits in the desired order, or explicitly control the qubit mapping with a consistent layout.
+
+---
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister
+from math import pi
+import numpy as np
+from qiskit.quantum_info import Operator
+
+# Build the original 3-qubit unitary circuit directly
+circ = QuantumCircuit(3)
+circ.crz(pi/2, 2, 0)
+circ.crz(pi/4, 2, 1)
+
+U = Operator(circ)
+
+# Create the target circuit with the same total number of qubits
+qae = QuantumRegister(1, 'qae')
+reg_b = QuantumRegister(2, 'b')
+qc = QuantumCircuit(qae, reg_b)
+
+# Append the unitary using a consistent qubit ordering:
+# [qae[0], b[0], b[1]] corresponds to qubits 0, 1, 2 in the operator space
+qc.unitary(U, [qae[0], reg_b[0], reg_b[1]], label="U")
+
+uni = Operator(qc)
+
+print(np.round(uni.data, 1))
+print(qc.draw('mpl'))
+```
+
+If you want the operator to act on a specific logical ordering, keep that ordering consistent in both the source circuit and the target circuit.
+
+---
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, `QuantumCircuit.unitary(...)` is the clearest way to append an `Operator` to a circuit.
+- `qc.append(U, qubits)` may work, but `unitary(...)` is more explicit and less error-prone for custom unitaries.
+- `from qiskit import *` is discouraged in newer code; prefer explicit imports such as:
+  - `from qiskit import QuantumCircuit, QuantumRegister`
+  - `from qiskit.quantum_info import Operator`
+- If you are using an older Qiskit release, `Operator(circuit)` and `append(Operator(...), ...)` behavior may differ slightly in how qubit ordering is interpreted.

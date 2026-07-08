@@ -1,0 +1,59 @@
+1. **Root cause**
+
+`Operator(...)` cannot be constructed from a circuit that still contains an instruction with an unresolved **parameterized global phase** inside a custom gate definition. In this code, `custom = QuantumCircuit(1, global_phase=x).to_gate()` creates a gate whose definition carries the symbolic parameter `x` only in its global phase. After appending that gate to `base`, `base.assign_parameters({x: math.pi})` does not reliably produce an operator-ready fully numeric instruction in this form, so `Operator` fails when trying to convert the circuit.
+
+2. **Reasoning**
+
+- `x` is introduced as a symbolic `Parameter`.
+- `custom` is made from a circuit with `global_phase=x`, then converted to a gate.
+- That gate is appended to another circuit.
+- `Operator` requires a fully concrete circuit representation.
+- Parameterized gate internals, especially symbolic global phase stored in a gate definition, are problematic for operator conversion.
+- The safe fix is to bind the parameter **before** converting to a gate or before embedding it into another circuit, so the resulting circuit contains only numeric phases.
+
+Also note that a global phase does not affect measurement outcomes, but it does matter for exact unitary/operator representation up to an overall phase convention.
+
+3. **Corrected solution**
+
+```python
+import math
+
+from qiskit.circuit import Parameter, QuantumCircuit
+from qiskit.quantum_info import Operator
+
+x = Parameter("x")
+
+# Bind the parameter before converting to a gate
+custom_circ = QuantumCircuit(1, global_phase=x)
+bound_custom = custom_circ.assign_parameters({x: math.pi}).to_gate()
+
+base = QuantumCircuit(1)
+base.append(bound_custom, [0])
+
+op = Operator(base)
+print(op)
+```
+
+Alternative equivalent fix, if you do not need a custom gate object:
+
+```python
+import math
+
+from qiskit.circuit import Parameter, QuantumCircuit
+from qiskit.quantum_info import Operator
+
+x = Parameter("x")
+
+base = QuantumCircuit(1)
+base.global_phase = x
+
+bound_base = base.assign_parameters({x: math.pi})
+op = Operator(bound_base)
+print(op)
+```
+
+4. **Version-specific notes if relevant**
+
+- Qiskit handling of parameterized circuits and instruction definitions has changed across versions.
+- In general, `Operator` conversion is most reliable when all parameters are bound to numeric values **before** creating derived instructions such as gates or operators.
+- If using newer Qiskit releases, prefer ensuring `circuit.parameters` is empty before calling `Operator(circuit)`.

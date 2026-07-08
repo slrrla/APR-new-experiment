@@ -1,0 +1,24 @@
+1. **Root cause**  
+The issue in the code is that the method `qc.control()` is incorrectly used. The correct method to add a controlled operation in Qiskit is to use the `control()` method on a gate (like `ry`) instead of on the quantum circuit itself. Additionally, the `ctrl_state` parameter is not applicable in this context and should be replaced with proper control qubits.
+
+2. **Reasoning**  
+To apply a controlled rotation (in this case, a controlled `RY` gate), you need to specify the target qubit and the control qubits directly when using the `control()` method. The `ctrl_state` parameter is also not supported in the context of defining the controlled gate in the way attempted. Instead, you should define the controlled gate directly by specifying the control qubits.
+
+3. **Corrected solution**  
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit import Parameter
+
+theta1 = Parameter('θ1')
+
+qc = QuantumCircuit(5)
+qc.ry(theta1, 4)
+
+# Add a controlled version of the RY gate on qubit 4 controlled by qubit 0
+qc.append(qc.ry(theta1).control(1), [0, 4])
+
+qc.draw("mpl")
+```
+
+4. **Version-specific notes if relevant**  
+This solution assumes that you are using Qiskit version 0.23.0 or later, where the `control()` method can be called on a gate object. If using an earlier version, the syntax or availability of certain methods may differ, so ensure that your Qiskit installation is up-to-date.

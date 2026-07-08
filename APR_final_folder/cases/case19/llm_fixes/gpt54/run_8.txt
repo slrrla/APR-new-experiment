@@ -1,0 +1,74 @@
+1. **Root cause**
+
+`qiskit.quantum_info.Operator.from_label()` does **not** accept gate names like `"CX"`. It only accepts a restricted **single-qubit basis-state / Pauli-eigenstate label syntax** such as `"I"`, `"X"`, `"Y"`, `"Z"`, `"H"`, `"S"`, etc., applied per qubit.  
+So:
+
+- `qi.Operator.from_label('HI')` is valid
+- `qi.Operator.from_label('CX')` is invalid
+
+because `"CX"` is being interpreted as a label string, not as the controlled-X gate.
+
+---
+
+2. **Reasoning**
+
+`Operator.from_label(...)` is for constructing tensor-product operators from predefined **single-qubit labels**, not for parsing arbitrary circuit instruction names.
+
+Examples of valid usage:
+- `'I'`
+- `'X'`
+- `'HI'` → tensor product of `H ⊗ I`
+
+But `CX` is a **two-qubit gate instruction**, not a valid label in that API.
+
+To create the operator for a CNOT gate, use one of these approaches:
+
+- `qi.Operator(CXGate())`
+- build a circuit containing `cx` and convert it with `qi.Operator(qc)`
+- use a matrix directly
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import HGate, CXGate
+import qiskit.quantum_info as qi
+
+# Build a simple Bell-state circuit
+qc = QuantumCircuit(2)
+qc.h(0)
+qc.cx(0, 1)
+
+# Optional drawing
+# qc.draw('mpl')
+
+# Valid: tensor-product label operator
+op_hi = qi.Operator.from_label('HI')
+print("Operator from label 'HI':")
+print(op_hi)
+
+# Correct way to get the CNOT operator
+op_cx = qi.Operator(CXGate())
+print("\nOperator for CX gate:")
+print(op_cx)
+
+# Alternative: from a circuit
+cx_circ = QuantumCircuit(2)
+cx_circ.cx(0, 1)
+op_cx_from_circuit = qi.Operator(cx_circ)
+print("\nOperator for CX from circuit:")
+print(op_cx_from_circuit)
+```
+
+---
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, importing gates from `qiskit.circuit.library` is appropriate:
+  ```python
+  from qiskit.circuit.library import HGate, CXGate
+  ```
+- `qiskit.extensions` was used in older versions and is not the preferred path in newer releases.
+- The behavior of `Operator.from_label()` is not a bug in Qiskit 1.x; it is a misuse of the API. It is intended for label-based tensor-product operators, not named multi-qubit gates like `"CX"`.

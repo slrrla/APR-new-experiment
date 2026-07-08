@@ -1,0 +1,104 @@
+1. Root cause
+
+The code composes 8-qubit circuits `p` and `q` into a `CDKMRippleCarryAdder(8)` using invalid qubit indices. The adder circuit does not have qubits indexed up to 16, so mappings like `[9,10,...,16]` are out of range. Also, the adder’s qubit layout is not simply two independent 8-qubit registers starting at indices 1 and 9; it includes carry/helper qubits in a specific ordering.
+
+2. Reasoning
+
+`CDKMRippleCarryAdder(8)` creates a circuit with a fixed register structure for two 8-bit inputs plus carry-related qubits. You must inspect or use its qubit registers directly rather than assuming contiguous positions for two 8-qubit operands.
+
+The buggy code creates:
+- `p`: 8-qubit circuit with `x(0)`
+- `q`: 8-qubit circuit with `x(0)`
+
+Then it tries:
+- `p -> [1,2,3,4,5,6,7,8]`
+- `q -> [9,10,11,12,13,14,15,16]`
+
+This fails because:
+- the adder likely has fewer than 17 qubits indexed `0..16` depending on mode/order,
+- even if the count matched, those indices may not correspond to the two operand registers.
+
+The correct approach is to:
+- create the adder,
+- identify its operand registers,
+- initialize those qubits directly or compose onto the correct register slices.
+
+For `CDKMRippleCarryAdder`, the registers are exposed in `adder.qregs`, typically corresponding to carry-in, `a`, `b`, and carry-out/help depending on version. Setting the first bit of each operand directly is the simplest and most robust fix.
+
+3. Corrected solution
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import CDKMRippleCarryAdder
+from qiskit_aer import Aer
+
+# Build the 8-bit ripple-carry adder
+adder = CDKMRippleCarryAdder(8)
+
+# Inspect/register layout:
+# Typically qregs are something like:
+# [cin(1), a(8), b(8), cout(1)] for kind="full"
+#
+# We initialize a = 00000001 and b = 00000001 by flipping bit 0 in each operand register.
+
+qregs = adder.qregs
+if len(qregs) < 3:
+    raise RuntimeError("Unexpected adder register layout.")
+
+# Common layout: cin, a, b, cout
+a_reg = qregs[1]
+b_reg = qregs[2]
+
+# Set least-significant bit of each input register
+adder.x(a_reg[0])
+adder.x(b_reg[0])
+
+backend = Aer.get_backend("statevector_simulator")
+job = backend.run(adder)
+result = job.result()
+statevector = result.get_statevector(adder)
+
+print(adder)
+print(statevector)
+```
+
+If you want to keep `p` and `q` as separate circuits, compose them onto the actual operand registers instead of guessed integer indices:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import CDKMRippleCarryAdder
+from qiskit_aer import Aer
+
+p = QuantumCircuit(8)
+p.x(0)
+
+q = QuantumCircuit(8)
+q.x(0)
+
+adder = CDKMRippleCarryAdder(8)
+
+qregs = adder.qregs
+a_reg = qregs[1]
+b_reg = qregs[2]
+
+adder.compose(p, qubits=a_reg[:], inplace=True, front=True)
+adder.compose(q, qubits=b_reg[:], inplace=True, front=True)
+
+backend = Aer.get_backend("statevector_simulator")
+job = backend.run(adder)
+result = job.result()
+statevector = result.get_statevector(adder)
+
+print(adder)
+print(statevector)
+```
+
+4. Version-specific notes if relevant
+
+- In newer Qiskit versions, `Aer` is not imported via `from qiskit import *`; `from qiskit_aer import Aer` is correct.
+- The exact `CDKMRippleCarryAdder` register layout can vary by version/options, so using `adder.qregs` is safer than hardcoding qubit indices.
+- If `get_statevector` behavior differs by backend/version, use:
+  ```python
+  result = backend.run(adder).result()
+  ```
+  and ensure the backend supports statevector output.

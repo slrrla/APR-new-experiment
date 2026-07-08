@@ -1,0 +1,34 @@
+1. **Root cause**  
+The error arises from the `initial_layout` parameter in the `qk.compiler.transpile` function call. The `initial_layout` expects a mapping from qubit indices to backend qubits, but the `layout` provided uses `qreg` objects (which are QuantumRegister instances) instead of the integer indices corresponding to the qubits.
+
+2. **Reasoning**  
+In Qiskit, the `initial_layout` should be a dictionary that maps qubit indices (integers) to physical qubits on the backend (also integers). Since `layout` is using `qreg[x]` (QuantumRegister instances), it does not match the expected format, causing the transpilation to fail.
+
+3. **Corrected solution**  
+The corrected code should map the integer indices directly to the physical qubits. Here's the fixed version of the code:
+
+```python
+import qiskit as qk
+from qiskit.ignis.mitigation import complete_meas_cal
+
+qreg = qk.QuantumRegister(7)
+layout = {0: 12, 
+          1: 11,
+          2: 13, 
+          3: 17, 
+          4: 14, 
+          5: 12, 
+          6: 6}
+
+########## error mitigation ##########
+
+meas_calibs, state_labels = complete_meas_cal(
+    qubit_list=[0, 1, 2], qr=qreg, circlabel='mcal') 
+print(meas_calibs[0])
+
+# Correctly passing the initial layout with integer keys
+qk.compiler.transpile(meas_calibs, initial_layout=layout)
+```
+
+4. **Version-specific notes**  
+This solution is compatible with Qiskit versions up to October 2023. It’s important to ensure that you have the relevant imports and the correct version of Qiskit installed, as the `complete_meas_cal` function and the structure of the transpiler might evolve in future releases. Always check the latest documentation for any API changes when upgrading Qiskit.

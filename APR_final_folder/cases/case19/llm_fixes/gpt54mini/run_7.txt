@@ -1,0 +1,50 @@
+1. **Root cause**
+
+`qiskit.quantum_info.Operator.from_label()` does **not** support multi-qubit gate labels like `'CX'`. It is intended for **single-operator labels** such as `'I'`, `'X'`, `'Y'`, `'Z'`, `'H'`, etc., and for tensor-product labels like `'HI'`, `'XZ'`, etc.  
+A controlled-NOT must be constructed from a **circuit**, a **gate object**, or a **matrix**, not from a label string.
+
+2. **Reasoning**
+
+- `qi.Operator.from_label('HI')` works because it is interpreted as a tensor product of single-qubit labels.
+- `qi.Operator.from_label('CX')` fails because `'C'` is not a valid label in this API, and `'CX'` is not a supported label token for `from_label()`.
+- If you want the unitary of a CNOT, you should use one of:
+  - `qi.Operator(qc)` from a circuit containing `cx`
+  - `qi.Operator(CXGate())`
+  - `qi.Operator.from_circuit(qc)` in newer Qiskit versions
+  - `qi.Operator.from_label('X')` only for single-qubit Pauli labels
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import CXGate
+import qiskit.quantum_info as qi
+
+qc = QuantumCircuit(2)
+qc.h(0)
+qc.cx(0, 1)
+
+# Draw circuit
+qc.draw('mpl')
+
+# Valid: tensor-product label of single-qubit operators
+op_hi = qi.Operator.from_label('HI')
+
+# Correct way to get the CNOT operator
+op_cx = qi.Operator(CXGate())
+
+# Alternatively, derive the operator directly from a circuit
+cx_circuit = QuantumCircuit(2)
+cx_circuit.cx(0, 1)
+op_cx_from_circuit = qi.Operator(cx_circuit)
+
+print(op_hi.data)
+print(op_cx.data)
+print(op_cx_from_circuit.data)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, `Operator.from_label()` is limited to **single-qubit Pauli/identity labels** and tensor products of those labels.
+- `qi.Operator(CXGate())` is the most direct and version-stable way to represent a CNOT unitary.
+- `from qiskit import *` is discouraged; prefer explicit imports like `from qiskit import QuantumCircuit` for compatibility and clarity.

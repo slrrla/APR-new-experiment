@@ -1,0 +1,26 @@
+1. **Root cause**  
+The root cause of the bug is the use of `QasmSimulator()` instead of `StatevectorSimulator()`, as well as the incorrect measurement mapping. The `QasmSimulator` does not support the `backend_options` for "statevector" and is meant for circuits that produce classical outputs. Additionally, the measurement mapping `[1, 0, 2]` is not aligned with the classical register's order and needs to be consistent with the qubit order.
+
+2. **Reasoning**  
+The code tries to execute a quantum circuit with the QASM simulator while specifying options for a statevector simulator, leading to a mismatch. The measurement bits should match the qubit indices directly to ensure correct reading of the quantum state. The measurements should be in the order that corresponds to the classical register indices.
+
+3. **Corrected solution**  
+```python
+from qiskit import *
+from qiskit.providers.aer import Aer, AerSimulator
+
+n = 3
+q = QuantumRegister(n)
+c = ClassicalRegister(n)
+qc = QuantumCircuit(q, c, name="circuit")
+qc.x(0)
+qc.measure([0, 1, 2], [0, 1, 2])  # Corrected measurement order
+
+# Use StatevectorSimulator for statevector execution
+backend = AerSimulator(method='statevector')
+res_SV = execute(qc, backend, shots=1).result()
+print("counts = " + str(res_SV.get_counts()))
+```
+
+4. **Version-specific notes**  
+This solution uses `AerSimulator` from the Qiskit Aer module, which is compatible with the latest versions of Qiskit. Ensure you are using Qiskit version 0.25.0 or later to access the `AerSimulator` correctly. The measurement order has been aligned correctly with qubit indices to avoid inconsistency in measurement results.

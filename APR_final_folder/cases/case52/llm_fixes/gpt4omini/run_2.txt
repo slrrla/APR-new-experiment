@@ -1,0 +1,28 @@
+1. **Root cause**: The issue arises from the use of `c.tensor(bell, inplace=True)`. This operation is trying to tensor the `bell` circuit into the `c` circuit, but since `c` already has its own ancilla register, this causes a duplication of the ancilla qubits in the resultant circuit. The tensoring operation does not properly handle the existing ancilla qubits and leads to unintended duplications.
+
+2. **Reasoning**: When you tensor circuits, the qubits and their registers must be managed carefully. The `bell` circuit has no ancilla qubits, but when combined with `c`, which has two ancilla qubits, the `tensor` operation mistakenly adds the ancilla qubits from `bell` again, leading to a total of four ancilla qubits instead of two. This behavior is often caused by how the tensor operation interacts with the structure of the quantum circuits.
+
+3. **Corrected solution**: To avoid this duplication, we should modify the way we incorporate the `bell` circuit into the `c` circuit. Instead of using `tensor`, we can use `compose` to properly merge the circuits without duplicating the ancilla qubits.
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, AncillaRegister
+
+# Create the Bell circuit
+bell = QuantumCircuit(2)
+bell.h(0)
+bell.cx(0, 1)
+
+# Create the main circuit with ancilla qubits
+c = QuantumCircuit(QuantumRegister(2), ClassicalRegister(2), AncillaRegister(2))
+
+# Print initial ancillas
+print(c.ancillas)
+
+# Use compose instead of tensor
+c.compose(bell, inplace=True)
+
+# Print the ancillas after composition
+print(c.ancillas)
+```
+
+4. **Version-specific notes**: This issue is specific to the behavior of `tensor` in Qiskit versions prior to 0.20.0. Starting from version 0.20.0, the implementation of tensor operations might have been improved to handle registers more gracefully, but it is still advisable to use `compose` when combining circuits with existing registers to avoid such issues.

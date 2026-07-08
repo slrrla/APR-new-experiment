@@ -1,0 +1,67 @@
+1. **Root cause**
+
+The code uses the deprecated/removed legacy `qiskit.wrapper` API (`available_backends`, `get_backend`, `execute`) and passes a `config` argument with `noise_params` in a format that is no longer accepted by modern Qiskit simulators. Also, `local_qasm_simulator_cpp` is an old backend name that has been replaced by Aer simulators.
+
+2. **Reasoning**
+
+- `qiskit.wrapper` belonged to older Qiskit releases and is not available in current versions.
+- `q_execute(..., config=config)` with `noise_params` is legacy syntax from early Qiskit noise-model support.
+- Modern Qiskit uses:
+  - `from qiskit_aer import AerSimulator`
+  - `from qiskit_aer.noise import NoiseModel, depolarizing_error, pauli_error`
+- Noise is now attached via a `NoiseModel`, not a raw `config` dictionary.
+- The circuit itself is fine; the failure is in backend/API usage and noise specification.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import AerSimulator
+from qiskit_aer.noise import NoiseModel, depolarizing_error, pauli_error
+
+# Build circuit
+qc = QuantumCircuit(2, 2)
+qc.h(0)
+qc.h(1)
+qc.cx(0, 1)
+qc.measure([0, 1], [0, 1])
+
+# Build a noise model
+noise_model = NoiseModel()
+
+# Example single-qubit noise on U-gates is not directly expressed with legacy "U_error"
+# in modern Qiskit. Use explicit quantum errors attached to gate names as needed.
+# Here we add a simple depolarizing + Pauli error model for common 1-qubit gates.
+single_qubit_error = depolarizing_error(0.001, 1).compose(
+    pauli_error([("I", 0.99), ("Z", 0.01)])
+)
+
+# Add noise to standard 1-qubit gates
+for gate in ["u", "u1", "u2", "u3", "h", "x", "y", "z"]:
+    noise_model.add_all_qubit_quantum_error(single_qubit_error, gate)
+
+# Optional: add a 2-qubit error for cx
+cx_error = depolarizing_error(0.001, 2)
+noise_model.add_all_qubit_quantum_error(cx_error, "cx")
+
+# Simulator
+simulator = AerSimulator(noise_model=noise_model)
+
+# Transpile for simulator
+tqc = transpile(qc, simulator)
+
+# Run
+result = simulator.run(tqc, shots=1024).result()
+print(result.get_counts())
+```
+
+4. **Version-specific notes if relevant**
+
+- If you are using **old Qiskit (pre-Aer split)**, the legacy `qiskit.wrapper` API may still exist, but it is obsolete.
+- In **modern Qiskit**, prefer:
+  - `qiskit`
+  - `qiskit-aer`
+  - `AerSimulator`
+  - `NoiseModel`
+- The exact gate names for noise attachment depend on the transpiled basis gates. If needed, inspect `tqc.count_ops()` or specify a basis during transpilation.
+- The legacy `"local_qasm_simulator_cpp"` backend is replaced by Aer simulators such as `AerSimulator()` or `Aer.get_backend("qasm_simulator")` in older Aer versions.

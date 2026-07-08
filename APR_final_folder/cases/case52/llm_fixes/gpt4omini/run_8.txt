@@ -1,0 +1,28 @@
+1. **Root cause**  
+The issue arises from the use of the `tensor` method on the quantum circuit `c` without properly handling the ancillary qubits. The `tensor` method combines circuits but does not differentiate between qubits in the original circuit and new ancilla qubits introduced in the tensor product. This leads to duplication of the ancilla qubits in the circuit.
+
+2. **Reasoning**  
+When the `bell` circuit is combined with circuit `c` using the `tensor` method, both circuits are treated as having the same qubit indices. This results in the ancilla qubits from `c` being duplicated for each qubit in `bell`, causing an increase in the number of ancilla qubits in the final circuit. To resolve this, we need to ensure that the ancilla qubits are properly managed and that the circuits are combined in a way that respects the existing qubits and their roles.
+
+3. **Fixed solution**  
+We can avoid this issue by explicitly managing the qubit indices during the combination. Instead of using `tensor` directly, we can append the `bell` circuit to `c` by using the `compose` method, which allows us to specify where the new circuit should be added without duplicating the ancilla qubits.
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, AncillaRegister
+
+# Create a Bell state circuit
+bell = QuantumCircuit(2)
+bell.h(0)
+bell.cx(0, 1)
+
+# Create a circuit with ancillas
+c = QuantumCircuit(QuantumRegister(2), ClassicalRegister(2), AncillaRegister(2))
+print(c.ancillas)
+
+# Instead of using tensor, use compose to avoid duplication of ancilla qubits
+c.compose(bell, inplace=True)
+print(c.ancillas)
+```
+
+4. **Version-specific notes if relevant**  
+The issue noted is specific to version 0.19.1 of Qiskit Terra, where the handling of `tensor` and ancillary qubits led to unexpected behavior. The `compose` method is a more robust way to combine circuits, and it is recommended to avoid using `tensor` in scenarios where qubit management is critical. This fix should work in versions of Qiskit Terra following 0.19.1 as well.

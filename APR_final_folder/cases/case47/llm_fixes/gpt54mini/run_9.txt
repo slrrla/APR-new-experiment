@@ -1,0 +1,79 @@
+1. **Root cause**
+
+The code mixes an outdated transpiler workflow with incorrect pass usage:
+
+- `PassManager().run_passes(dag)` is not the standard API for executing passes on a DAG.
+- `Decompose(SwapGate)` is not the right way to decompose swaps in modern Qiskit transpilation.
+- `DenseLayout` and `StochasticSwap` are older transpiler passes and may require a different import/setup depending on Qiskit version.
+- The code also assumes `backend.configuration().coupling_map`, which is backend-version dependent and often replaced by `backend.coupling_map` or a target-based workflow.
+
+2. **Reasoning**
+
+In Qiskit, transpilation is usually performed on a `QuantumCircuit`, not manually by converting to a DAG and calling a nonstandard `run_passes` method. If you want to apply layout and routing passes manually, you should use the `PassManager.run(...)` method on the DAG or circuit.
+
+Also, `Decompose(SwapGate)` is not the correct pass to “remove” swaps after routing. If the goal is to route a circuit to a coupling map, the swap insertion pass should be followed by unrolling/decomposition passes only if needed, but not by `Decompose(SwapGate)` in this form.
+
+For most use cases, the cleanest fix is to use `transpile(...)` directly, which handles layout, routing, and decomposition correctly.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, transpile
+from qiskit.providers.fake_provider import FakeManila  # example backend
+
+# Build the circuit
+q = QuantumRegister(2, 'q')
+c = ClassicalRegister(2, 'c')
+qc = QuantumCircuit(q, c)
+qc.h(q[0])
+qc.cx(q[0], q[1])
+qc.measure(q[0], c[0])
+qc.measure(q[1], c[1])
+
+# Use a backend with a coupling map
+backend = FakeManila()
+
+# Transpile for the backend coupling map
+tqc = transpile(qc, backend=backend, optimization_level=1)
+
+print(tqc)
+```
+
+If you specifically want a manual pass manager workflow:
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit.converters import circuit_to_dag, dag_to_circuit
+from qiskit.transpiler import PassManager
+from qiskit.transpiler.passes import DenseLayout, StochasticSwap
+from qiskit.providers.fake_provider import FakeManila
+
+q = QuantumRegister(2, 'q')
+c = ClassicalRegister(2, 'c')
+qc = QuantumCircuit(q, c)
+qc.h(q[0])
+qc.cx(q[0], q[1])
+qc.measure(q[0], c[0])
+qc.measure(q[1], c[1])
+
+backend = FakeManila()
+coupling = backend.coupling_map
+
+dag = circuit_to_dag(qc)
+
+pm = PassManager()
+pm.append(DenseLayout(coupling))
+pm.append(StochasticSwap(coupling))
+
+new_dag = pm.run(dag)
+new_qc = dag_to_circuit(new_dag)
+
+print(new_qc)
+```
+
+4. **Version-specific notes if relevant**
+
+- In modern Qiskit, prefer `transpile()` over manually constructing pass pipelines unless you need custom compilation behavior.
+- `backend.configuration().coupling_map` is legacy-style access; many backends now expose coupling information via `backend.coupling_map` or a `Target`.
+- `StochasticSwap` and `DenseLayout` are older transpiler passes; newer versions may favor layout/routing via the transpiler preset pass managers.
+- `Decompose(SwapGate)` is not a valid general fix for routing output in current Qiskit workflows.

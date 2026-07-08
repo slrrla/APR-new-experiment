@@ -1,0 +1,20 @@
+1. **Root cause**  
+The root cause of the issue is the use of an incorrect method to run the quantum circuit. In Qiskit, the `backend.run()` method expects a `QuantumCircuit` object but does not accept it directly for unitary simulation. Instead, you should use a `transpiled` circuit or execute it via an `execute()` function.
+
+2. **Reasoning**  
+In Qiskit, to obtain the unitary matrix of a circuit or to execute a circuit on a backend, you typically initialize a job using the `execute()` function. The `backend.run()` method is not suitable for a direct circuit execution without wrapping it in an execution call. Additionally, the `Diagonal` gate requires the correct initialization of its arguments.
+
+3. **Corrected solution**  
+```python
+from qiskit import QuantumCircuit, Aer, execute
+from qiskit.circuit.library import Diagonal
+
+qc = QuantumCircuit(3)
+qc.append(Diagonal([1, 1, -1, 1]), [0, 1, 2])  # Adjusted to 4 elements for 3 qubits
+backend = Aer.get_backend('unitary_simulator')
+job = execute(qc, backend)  # Fixed the execution method
+print(job.result().get_unitary(qc, decimals=3))
+```
+
+4. **Version-specific notes if relevant**  
+The correction provided is compatible with Qiskit Terra version 0.21.2. The `execute()` function is a stable and standard method to run quantum circuits across different backends in Qiskit, making this solution forward-compatible with future versions.

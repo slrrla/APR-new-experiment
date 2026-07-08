@@ -1,0 +1,45 @@
+1. **Root cause**
+
+`zz.draw("mpl")` requires Qiskit’s Matplotlib drawer dependencies to be installed and available in the Python environment. The circuit construction is fine; the failure is typically caused by missing visualization support, not by `ZZFeatureMap` itself.
+
+2. **Reasoning**
+
+- `ZZFeatureMap(2, entanglement="full", reps=2)` is a valid circuit construction.
+- The problematic line is:
+  ```python
+  zz.draw("mpl")
+  ```
+- The `"mpl"` drawer uses Matplotlib-based rendering. If Matplotlib or related optional visualization packages are not installed/configured, this call raises an error.
+- A robust fix is either:
+  - use a drawer that does not require Matplotlib, such as `"text"`, or
+  - explicitly import/display with Matplotlib if the environment supports it.
+
+3. **Corrected solution**
+
+```python
+from qiskit.circuit.library import ZZFeatureMap
+
+# Build the feature map
+zz = ZZFeatureMap(feature_dimension=2, entanglement="full", reps=2)
+
+# Safe option: text drawer works without Matplotlib GUI support
+print(zz.draw(output="text"))
+```
+
+If you specifically want Matplotlib output and your environment supports it:
+
+```python
+from qiskit.circuit.library import ZZFeatureMap
+import matplotlib.pyplot as plt
+
+zz = ZZFeatureMap(feature_dimension=2, entanglement="full", reps=2)
+
+fig = zz.draw(output="mpl")
+plt.show()
+```
+
+4. **Version-specific notes if relevant**
+
+- In Qiskit, circuit drawing with `output="mpl"` depends on optional visualization packages, especially `matplotlib`.
+- In notebook environments, `zz.draw("mpl")` may return a figure object that displays automatically; in scripts, `plt.show()` is often needed.
+- Using named arguments like `feature_dimension=2` improves clarity and is safer across versions.

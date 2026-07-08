@@ -1,0 +1,48 @@
+1. **Root cause**
+
+`outer_level.control()` is being called on a circuit that contains a subcircuit (`inner_level`) appended as a raw `QuantumCircuit`. In Qiskit, controlled operations are safest when the circuit is first converted to a proper instruction/gate. Also, the controlled version of a 2-qubit circuit requires enough qubits in the target register layout, and the appended qubit list must match the controlled instruction’s arity.
+
+2. **Reasoning**
+
+`QuantumCircuit.control()` returns a controlled version of the circuit as an instruction/gate-like object, but nested circuit composition can be fragile if the inner circuit is not converted to an instruction before being appended. The cleaner and more reliable pattern is:
+
+- convert `inner_level` to an instruction with `.to_instruction()`
+- append that instruction to `outer_level`
+- convert `outer_level` to an instruction/gate
+- control it
+- append it to `qc` with the correct number of qubits
+
+This avoids ambiguity in how the nested circuit is represented and controlled.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+
+# Base circuit
+qc = QuantumCircuit(3)
+
+# Build the inner circuit and convert it to an instruction
+inner_level = QuantumCircuit(2, name='inner')
+inner_level.x(0)
+inner_inst = inner_level.to_instruction()
+
+# Build the outer circuit using the inner instruction
+outer_level = QuantumCircuit(2, name='outer')
+outer_level.append(inner_inst, [0, 1])
+
+# Convert outer circuit to an instruction and then control it
+controlled_outer = outer_level.to_instruction().control(1)
+
+# Append to the 3-qubit circuit:
+# 1 control qubit + 2 target qubits = 3 qubits total
+qc.append(controlled_outer, [0, 1, 2])
+
+print(qc)
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, nested `QuantumCircuit.append()` with another circuit object may be less robust than using `.to_instruction()`.
+- `control()` behavior depends on whether you call it on a `QuantumCircuit`, `Instruction`, or `Gate`; using `.to_instruction()` first is the most portable approach.
+- If you later want to simulate or transpile this circuit, converting subcircuits to instructions usually produces more predictable results.

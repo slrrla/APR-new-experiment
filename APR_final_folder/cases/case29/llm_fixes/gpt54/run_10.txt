@@ -1,0 +1,107 @@
+1. **Root cause**
+
+- The code uses deprecated/removed APIs:
+  - `circ.cu1(...)` is no longer available in modern Qiskit.
+  - `execute(...)` is not the recommended path in Qiskit 1.x and may be unavailable depending on installation.
+- The inverse QFT implementation is incomplete for QPE output ordering:
+  - It is missing the final qubit swaps typically required to reverse bit order.
+- There is a logic inconsistency:
+  - `shots = 2**17` is assigned but not used.
+- Minor compatibility issue:
+  - `from qiskit import *` is brittle in newer versions.
+
+2. **Reasoning**
+
+- In modern Qiskit, the old controlled phase gate method `cu1` was replaced by `cp`.
+- With `AerSimulator`, the standard execution path is `backend.run(transpiled_circuit, shots=...)`.
+- QPE relies on an inverse QFT on the counting register. Without the final swaps, the measured bitstring is reversed relative to the expected phase estimate.
+- The code already creates `results = backend.run(...)` and then overwrites it with `execute(...)`. This is redundant and can fail in newer versions.
+- Since `theta = 0.78`, the controlled phase operation for ancilla qubit `i` should apply angle:
+  \[
+  2\pi \theta 2^i
+  \]
+  if ancilla qubits are interpreted in the standard least-to-most significant order. The original exponent ordering can still work depending on QFT convention, but then the inverse QFT and measurement ordering must match. The cleanest fix is to use a standard QPE layout.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, transpile
+from qiskit_aer import AerSimulator
+import math
+
+
+def qft_dagger(circ, qreg, n):
+    """n-qubit inverse QFT on qreg in circ."""
+    # Reverse qubit order
+    for i in range(n // 2):
+        circ.swap(qreg[i], qreg[n - i - 1])
+
+    # Apply inverse QFT
+    for j in range(n):
+        for m in range(j):
+            circ.cp(-math.pi / (2 ** (j - m)), qreg[m], qreg[j])
+        circ.h(qreg[j])
+
+
+def n_hadamard(circ, qreg, n):
+    """Apply Hadamard to first n qubits in qreg."""
+    for i in range(n):
+        circ.h(qreg[i])
+
+
+def build_state_vector(circ, inp, qreg):
+    """Prepare computational basis state from binary string inp."""
+    for i, bit in enumerate(inp):
+        if bit == '1':
+            circ.x(qreg[i])
+
+
+# Parameters
+nancilla = 3
+theta = 0.78
+shots = 1000
+
+# Registers
+q = QuantumRegister(nancilla, 'q')
+s = QuantumRegister(1, 's')
+c = ClassicalRegister(nancilla, 'c')
+
+# Circuit
+qpe = QuantumCircuit(q, s, c)
+
+# Prepare eigenstate |1> for phase gate P(2πθ)
+build_state_vector(qpe, '1', s)
+
+# Put ancillas in superposition
+n_hadamard(qpe, q, nancilla)
+
+# Controlled-U^(2^i), where U = phase(2πθ) acting on |1>
+for i in range(nancilla):
+    angle = 2 * math.pi * theta * (2 ** i)
+    qpe.cp(angle, q[i], s[0])
+
+# Apply inverse QFT
+qft_dagger(qpe, q, nancilla)
+
+# Measure ancillas
+qpe.measure(q, c)
+
+# Simulate
+backend = AerSimulator()
+t_qpe = transpile(qpe, backend)
+result = backend.run(t_qpe, shots=shots).result()
+
+answer = result.get_counts()
+print(answer)
+```
+
+4. **Version-specific notes**
+
+- **Qiskit 1.x**:
+  - Prefer explicit imports over `from qiskit import *`.
+  - Use `cp` instead of `cu1`.
+  - Use `transpile(..., backend)` followed by `backend.run(...)`.
+- **Older Qiskit versions**:
+  - `cu1` and `execute` may still work, but they are deprecated or removed in newer releases.
+- **Bit ordering**:
+  - Qiskit count keys are returned in big-endian classical-string order. If interpreting the measured phase numerically, be aware of qubit/classical bit ordering conventions.

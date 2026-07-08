@@ -1,0 +1,56 @@
+1. **Root cause**
+
+`qc.control(4, ctrl_state=0)` is invalid in this context because:
+
+- `QuantumCircuit.control(...)` is not used to “add controls” to an already appended gate in-place.
+- It creates a **controlled version of an entire circuit**, returning a new circuit/instruction.
+- Here, `qc` is a 5-qubit circuit, so `qc.control(4)` would attempt to create a controlled circuit requiring **9 qubits total** when applied later.
+- Also, the result is ignored, so it has no effect on `qc`.
+
+2. **Reasoning**
+
+You first create:
+
+```python
+qc = QuantumCircuit(5)
+qc.ry(theta1, 4)
+```
+
+This correctly applies a parameterized `RY` gate to qubit 4.
+
+Then:
+
+```python
+qc.control(4, ctrl_state=0)
+```
+
+does **not** transform that `ry` gate into a 4-controlled `ry`. Instead, it asks Qiskit to build a controlled version of the **whole circuit** `qc`. Since the returned controlled object is not assigned or appended anywhere, nothing useful happens.
+
+If your intent is to apply a multi-controlled `RY` gate to qubit 4 using qubits 0–3 as controls, you should use a controlled `RY` gate directly, e.g. `RYGate(theta1).control(4, ctrl_state='0000')`, then append it to the circuit.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit import Parameter
+from qiskit.circuit.library import RYGate
+
+theta1 = Parameter('θ1')
+
+# 4 control qubits (0,1,2,3) + 1 target qubit (4)
+qc = QuantumCircuit(5)
+
+# Create a 4-controlled RY gate with open controls (all controls on |0>)
+mc_ry = RYGate(theta1).control(4, ctrl_state='0000')
+
+# Append to the circuit: controls first, then target
+qc.append(mc_ry, [0, 1, 2, 3, 4])
+
+qc.draw("mpl")
+```
+
+4. **Version-specific notes**
+
+- In Qiskit, `QuantumCircuit.control()` returns a **controlled circuit/instruction**; it does not mutate the existing circuit.
+- `ctrl_state` may be given as an integer or bitstring depending on version, but a bitstring like `'0000'` is often clearer for open controls.
+- If matplotlib drawing fails, ensure the optional visualization dependencies are installed.

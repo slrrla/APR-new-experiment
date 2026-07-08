@@ -1,0 +1,59 @@
+1. **Root cause**: The function `build_state_vector` is building the state vector incorrectly. It uses the `QuantumRegister` `s` to apply the X gate based on the input string, but `s` is a single qubit register (with only one qubit) and should not be used to index with `s[i]` when `i` might exceed 0. The code does not check the length of the binary string against the register size, which can lead to an index error or unintended behavior.
+
+2. **Reasoning**: The code attempts to manipulate the single qubit in `s` based on the binary string input. However, since the input string could be longer than the single qubit register, it causes an indexing issue. To fix this, we need to ensure that the binary string input matches the size of the register or has a proper check to handle cases with different lengths.
+
+3. **Corrected solution**:
+```python
+from qiskit import *
+import math
+
+def qft_dagger(circ, q, n):
+    """n-qubit inverse QFT on q in circ."""
+    for i in range(n-1, -1, -1):
+        for m in range(n - i, 1, -1):
+            circ.cu1(-2 * math.pi / 2**m, q[i + m - 1], q[i])
+        circ.h(q[i])
+        circ.barrier()
+
+def n_hadamard(circ, q, n):
+    """Apply n qubits hadamard in circ on q."""
+    for i in range(n):
+        circ.h(q[i])
+
+def build_state_vector(circ, inp, s):
+    """Build state vector in circ from inp, a binary string."""
+    for i, e in enumerate(inp):
+        if e == '1':
+            circ.x(s[0])  # Always apply X to the only qubit in s
+
+nancilla = 3
+theta = 0.78
+q = QuantumRegister(nancilla, 'q')
+s = QuantumRegister(1, 's')  # Single qubit register
+c = ClassicalRegister(nancilla, 'c')
+
+qpe = QuantumCircuit(q, s, c)
+
+build_state_vector(qpe, '1', s)
+
+# Applying Hadamard on ancilla
+n_hadamard(qpe, q, nancilla)
+
+for i in range(nancilla):
+    # Applying U^(2^(n-j)) on qubit j 
+    qpe.cu1(2 * math.pi * theta * 2**(nancilla - i - 1), q[i], s[0])
+
+# Applying inverse QFT
+qft_dagger(qpe, q, nancilla)
+
+for i in range(nancilla):
+    qpe.measure(q[i], c[i])
+
+backend = BasicAer.get_backend('qasm_simulator')
+shots = 2**17
+results = execute(qpe, backend, shots=1000).result()
+answer = results.get_counts()   
+print(answer)
+```
+
+4. **Version-specific notes**: The code should work with Qiskit version 0.24.0 and onwards, where the `BasicAer.get_backend` method is available. Ensure to have the proper installation of Qiskit and its dependencies for running simulators. There are no major API changes relevant to this code in recent versions, but always check for updates in function signatures and module imports.

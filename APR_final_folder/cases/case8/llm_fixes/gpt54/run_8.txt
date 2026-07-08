@@ -1,0 +1,126 @@
+1. **Root cause**
+
+`U` is a **3-qubit operator**, but it is appended to the circuit using only **3 qubit arguments total** in a circuit that has **4 qubits** arranged as two registers. The intended mapping is inconsistent with the semantic role of the registers, and the constructed operator is not the full 4-qubit unitary you likely expect.
+
+More specifically:
+
+- `circ` is a 3-qubit circuit, so `Operator(circ)` is an **8×8** operator.
+- `qc` has **4 qubits total** (`qae[0], qae[1], reg_b[0], reg_b[1]`).
+- `qc.append(U, [qae[0], reg_b[0], reg_b[1]])` applies `U` only to those 3 qubits, leaving `qae[1]` idle.
+- If your goal is a controlled phase structure with one control and two targets, this is valid mathematically, but often not what is intended when creating a larger circuit/register structure.
+- If your goal is to build the full 4-qubit operator, you should define the circuit directly on the correct qubits or explicitly include the unused qubit behavior.
+
+2. **Reasoning**
+
+Your first circuit:
+
+```python
+circ = QuantumCircuit(3)
+circ.crz(pi/2,2,0)
+circ.crz(pi/4,2,1)
+```
+
+creates a 3-qubit circuit where qubit 2 controls `RZ` rotations on qubits 0 and 1.
+
+Then:
+
+```python
+U = Operator(circ)
+```
+
+turns that into a 3-qubit operator.
+
+Next:
+
+```python
+qae = QuantumRegister(2,'qae')
+reg_b = QuantumRegister(2,'b')
+qc = QuantumCircuit(qae,reg_b)
+qc.append(U,[qae[0],reg_b[0],reg_b[1]])
+```
+
+This maps:
+- `circ` qubit 0 → `qae[0]`
+- `circ` qubit 1 → `reg_b[0]`
+- `circ` qubit 2 → `reg_b[1]`
+
+So the control is actually `reg_b[1]`, not a `qae` qubit. If that was unintended, the qubit ordering is wrong.
+
+Also, if you want the operator for the whole `qc`, then `Operator(qc)` gives a **16×16** matrix because `qc` has 4 qubits. That is valid, but one qubit is untouched, so the result is effectively `I ⊗ U` up to Qiskit’s qubit ordering conventions.
+
+The clean fix is to build the intended circuit directly on the target qubits in the larger circuit, instead of creating a separate 3-qubit operator and appending it ambiguously.
+
+3. **Corrected solution**
+
+```python
+from math import pi
+import numpy as np
+from qiskit import QuantumCircuit, QuantumRegister
+from qiskit.quantum_info import Operator
+
+# Define registers
+qae = QuantumRegister(2, 'qae')
+reg_b = QuantumRegister(2, 'b')
+
+# Build the full circuit directly
+qc = QuantumCircuit(qae, reg_b)
+
+# If the intended control is qae[0] acting on reg_b[0] and reg_b[1]:
+qc.crz(pi / 2, qae[0], reg_b[0])
+qc.crz(pi / 4, qae[0], reg_b[1])
+
+# Convert full 4-qubit circuit to operator
+uni = Operator(qc)
+
+print(np.round(uni.data, 3))
+print(qc.draw())
+
+# If you specifically want a matplotlib drawing, use:
+# qc.draw('mpl')
+```
+
+If instead you really want to keep the intermediate 3-qubit operator, use an explicit and correct qubit mapping:
+
+```python
+from math import pi
+import numpy as np
+from qiskit import QuantumCircuit, QuantumRegister
+from qiskit.quantum_info import Operator
+
+# 3-qubit subcircuit
+sub = QuantumCircuit(3)
+sub.crz(pi / 2, 2, 0)
+sub.crz(pi / 4, 2, 1)
+U = Operator(sub)
+
+# 4-qubit main circuit
+qae = QuantumRegister(2, 'qae')
+reg_b = QuantumRegister(2, 'b')
+qc = QuantumCircuit(qae, reg_b)
+
+# Map subcircuit qubits explicitly:
+# sub qubit 0 -> reg_b[0]
+# sub qubit 1 -> reg_b[1]
+# sub qubit 2 -> qae[0]   (control)
+qc.append(U, [reg_b[0], reg_b[1], qae[0]])
+
+uni = Operator(qc)
+
+print(np.round(uni.data, 3))
+print(qc.draw())
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit, prefer:
+  ```python
+  from qiskit.quantum_info import Operator
+  ```
+  instead of:
+  ```python
+  from qiskit.quantum_info.operators import Operator
+  ```
+  though the latter may still work in some versions.
+- `from qiskit import *` is discouraged; explicit imports are more stable across versions.
+- `qc.draw('mpl')` requires the optional matplotlib drawer dependencies to be installed. If unavailable, use `print(qc.draw())`.
+- Qiskit qubit ordering in statevectors/operators is little-endian, so matrix layout may not match visual register order unless you account for that.

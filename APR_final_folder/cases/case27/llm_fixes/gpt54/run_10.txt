@@ -1,0 +1,86 @@
+1. Root cause
+
+The bug is in the controlled-phase call inside `IQFT`:
+
+```python
+circuit.cp(-pi / pow(2, j - i), j, i)
+```
+
+`cp` expects qubit arguments, but `j` and `i` are plain integer loop indices, not qubits from `qin`.
+
+There is also a logic issue in the inverse QFT implementation: the controlled-phase rotations should be applied before the Hadamard on each target qubit for a standard IQFT decomposition.
+
+2. Reasoning
+
+In Qiskit, gate methods such as `h`, `cp`, `swap`, etc. operate on qubit objects or valid qubit references from the circuit/register. Here:
+
+- `qin[i]` is a qubit
+- `i` is only an integer index
+
+So this line:
+
+```python
+circuit.cp(..., j, i)
+```
+
+should instead reference the register entries:
+
+```python
+circuit.cp(..., qin[j], qin[i])
+```
+
+Additionally, the usual IQFT structure is:
+
+- optional bit-reversal swaps
+- for each qubit `i`:
+  - apply controlled phase rotations from higher-index qubits onto `i`
+  - then apply `H` to `i`
+
+Your code currently applies `H` first, then the controlled phases, which does not implement the standard inverse QFT.
+
+3. Corrected solution
+
+```python
+from math import pi
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit_aer import AerSimulator
+
+
+def iqft(circuit, qreg, n):
+    # Reverse qubit order
+    for i in range(n // 2):
+        circuit.swap(qreg[i], qreg[n - 1 - i])
+
+    # Apply inverse QFT
+    for i in range(n):
+        for j in range(i + 1, n):
+            circuit.cp(-pi / (2 ** (j - i)), qreg[j], qreg[i])
+        circuit.h(qreg[i])
+
+
+n = 3
+qin = QuantumRegister(n, "q")
+cr = ClassicalRegister(n, "c")
+circuit = QuantumCircuit(qin, cr, name="Inverse_Quantum_Fourier_Transform")
+
+circuit.h(qin)
+circuit.z(qin[2])
+circuit.s(qin[1])
+circuit.z(qin[0])
+circuit.t(qin[0])
+
+iqft(circuit, qin, n)
+circuit.measure(qin, cr)
+
+backend = AerSimulator()
+result = backend.run(circuit, shots=500).result()
+
+counts = result.get_counts(circuit)
+print(counts)
+```
+
+4. Version-specific notes
+
+- In modern Qiskit, `cu1` has been replaced by `cp` for controlled phase rotations.
+- `BasicAer` and `execute` usage has changed across versions; using `AerSimulator().run(...)` is the current compatible approach when `qiskit-aer` is installed.
+- If using newer Qiskit versions, `cp(angle, control, target)` is the correct API, but `control` and `target` must be qubits, not integer indices.

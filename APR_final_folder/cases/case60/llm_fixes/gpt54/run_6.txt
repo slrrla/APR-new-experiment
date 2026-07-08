@@ -1,0 +1,60 @@
+1. **Root cause**
+
+The code has two issues:
+
+- A syntax/import typo: `rom qiskit import QuantumCircuit` should be `from qiskit import QuantumCircuit`.
+- `final_layout` is expected to be `None` because the transpiler did not need to permute qubits. A routing pass may insert SWAPs or otherwise change qubit placement, but if no final permutation remains to be reported, `final_layout` can legitimately be `None`.
+
+2. **Reasoning**
+
+Your circuit contains a `CX` between qubits `0` and `2`, while the coupling map only connects `0–1` and `1–2`. So transpilation must route the two-qubit gate through the available connectivity.
+
+However, `layout.final_layout` does **not** mean “routing happened”. It means “there is a final qubit permutation to report after transpilation”. These are different things.
+
+In this case, the transpiler can satisfy connectivity by inserting gates (for example SWAPs and mapped CXs) without leaving a nontrivial final permutation that must be stored in `final_layout`. Therefore:
+
+```python
+c2.layout.final_layout is None
+```
+
+can validly evaluate to `True`.
+
+Also, depending on the Qiskit version, layout information may be stored differently, and relying on `circuit.layout.final_layout` is not always robust.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit.transpiler import CouplingMap
+
+# Build a circuit that is not directly compatible with the coupling map
+c1 = QuantumCircuit(3)
+c1.cx(0, 2)
+
+coupling_map = CouplingMap([[0, 1], [1, 2]])
+
+# Transpile for the given connectivity
+c2 = transpile(c1, coupling_map=coupling_map, optimization_level=0)
+
+print("Original circuit:")
+print(c1)
+print("\nTranspiled circuit:")
+print(c2)
+
+# Do not assume final_layout must be populated.
+layout = getattr(c2, "layout", None)
+final_layout = getattr(layout, "final_layout", None) if layout is not None else None
+print("\nfinal_layout:", final_layout)
+
+# A better check is whether the transpiled circuit now respects the coupling map
+print("\nTranspiled operations:")
+print(c2.count_ops())
+```
+
+If your goal is to verify that routing actually occurred, inspect the transpiled circuit contents rather than expecting `final_layout` to be non-`None`.
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, `QuantumCircuit.cx(...)` is the standard method name; `cnot(...)` may not exist or may not be preferred.
+- Layout handling has changed across Qiskit releases. In some versions, `circuit.layout` and its fields are present but may not contain what you expect after transpilation.
+- `final_layout is None` is not an error condition by itself; it only means there is no final permutation object recorded.

@@ -1,0 +1,107 @@
+1. **Root cause**
+
+The code mixes several Qiskit API issues and a circuit-logic bug:
+
+- **Deprecated / removed gates**: `u1` and `cu1` are legacy Terra APIs; newer Qiskit uses `p` / `cp` (or `u` / `cu` depending on intent).
+- **Incorrect result accumulation**: `result.get_data("solve_linear_sys")['counts']` is not the normal way to access counts; use `result.get_counts(qc)` or `result.get_counts("solve_linear_sys")`.
+- **Circuit is repeatedly appended inside the loop**: the same `QuantumCircuit` is reused for 10 iterations, so each loop adds another full algorithm layer on top of the previous one unless you intentionally want a deeper circuit. Usually you want to build once and execute once, or rebuild/reset the circuit each iteration.
+- **Classical counts keys may not exist**: directly indexing `['1000']` and `['1100']` can raise `KeyError` if those outcomes do not appear.
+- **Potentially incorrect probability ratio**: `p = n0/n1` can divide by zero if `n1 == 0`.
+- **`qc.reset(qr)` after measurement doesn’t “clear” the already-measured classical data**; it only resets qubits for later use in the same circuit, which is not what you want if you are trying to run independent shots/iterations.
+
+2. **Reasoning**
+
+- In Qiskit, **measurement results are aggregated over shots** for a single executed circuit. If you want to estimate probabilities, you typically execute the circuit once and inspect the histogram of counts.
+- Reusing the same circuit in a `for` loop without recreating it means each iteration adds gates to the same object. That changes the algorithm every time and is almost certainly unintended.
+- The code is also written against an older Qiskit gate API. Modern Qiskit versions have removed or deprecated `u1` and `cu1`, so the code can fail depending on installed version.
+- Accessing counts by hard-coded bitstrings is fragile; the observed bitstrings can differ due to qubit/classical-bit ordering and because some outcomes may never occur.
+- If you want the ratio of two outcomes, compute it from counts with safe defaults.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, transpile
+from qiskit_aer import AerSimulator
+from qiskit.visualization import plot_histogram
+from math import pi
+
+# Backend
+backend = AerSimulator()
+
+# Registers
+qr = QuantumRegister(4, name="qr")
+cr = ClassicalRegister(4, name="cr")
+
+# Build the circuit ONCE
+qc = QuantumCircuit(qr, cr, name="solve_linear_sys")
+
+# Set the input |b> state
+qc.x(qr[2])
+
+# Phase estimation circuit
+qc.h(qr[0])
+qc.h(qr[1])
+qc.p(pi, qr[0])
+qc.p(pi / 2, qr[1])
+qc.cx(qr[1], qr[2])
+
+# Quantum inverse Fourier transform
+qc.h(qr[0])
+qc.cp(-pi / 2, qr[0], qr[1])
+qc.h(qr[1])
+
+# R(lambda^-1) rotation
+qc.x(qr[1])
+qc.cry(pi / 16, qr[0], qr[3])
+qc.cry(pi / 8, qr[1], qr[3])
+
+# Uncomputation
+qc.x(qr[1])
+qc.h(qr[1])
+qc.cp(pi / 2, qr[0], qr[1])
+qc.h(qr[0])
+
+qc.cx(qr[1], qr[2])
+qc.p(-pi / 2, qr[1])
+qc.p(-pi, qr[0])
+
+qc.h(qr[1])
+qc.h(qr[0])
+
+# Measure
+qc.measure(qr, cr)
+
+# Run
+compiled = transpile(qc, backend)
+job = backend.run(compiled, shots=8192)
+result = job.result()
+
+# Counts
+counts = result.get_counts(compiled)
+print(counts)
+plot_histogram(counts)
+
+# Safely extract counts
+n0 = counts.get('1000', 0)
+n1 = counts.get('1100', 0)
+
+print("n0 =", n0)
+print("n1 =", n1)
+
+if n1 != 0:
+    p = n0 / n1
+    print("p =", p)
+else:
+    print("p undefined (n1 = 0)")
+```
+
+4. **Version-specific notes**
+
+- `qiskit-aer` is now typically imported as:
+  ```python
+  from qiskit_aer import AerSimulator
+  ```
+  rather than `Aer.get_backend('qasm_simulator')`.
+- `u1` → `p`, `cu1` → `cp` in modern Qiskit.
+- `cu3` is not the preferred modern gate for this use case; `cry` is the clearer controlled rotation when you want an `RY`-type controlled angle.
+- If you are using an older Qiskit release, the original code may run with warnings, but on newer releases it is likely to fail or behave inconsistently due to API deprecations.

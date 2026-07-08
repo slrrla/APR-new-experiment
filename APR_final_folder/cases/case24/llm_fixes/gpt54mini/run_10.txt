@@ -1,0 +1,26 @@
+1. **Root cause**  
+   The code uses invalid register indexing syntax: `qr(0)` instead of `qr[0]`. In Qiskit, qubits in a `QuantumRegister` are accessed with square brackets.
+
+2. **Reasoning**  
+   `QuantumRegister` is a sequence-like object, so individual qubits are selected with `qr[0]`, `qr[1]`, etc.  
+   Calling it like a function (`qr(0)`) raises a `TypeError` because the register object is not callable.  
+   Also, `circuit.draw(output='mpl')` is fine only if a matplotlib backend is available; otherwise it may fail in headless environments, but that is not the main bug here.
+
+3. **Fixed solution**
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+
+qr = QuantumRegister(2, 'qr')
+cr = ClassicalRegister(2, 'cr')
+circuit = QuantumCircuit(qr, cr)
+
+circuit.h(qr[0])
+
+# Optional: draw the circuit
+circuit.draw(output='mpl')
+```
+
+4. **Version-specific notes**  
+   - In modern Qiskit versions, prefer explicit imports rather than `from qiskit import *`.
+   - `QuantumRegister(2)` and `ClassicalRegister(2)` still work, but naming registers explicitly is clearer.
+   - If using `draw(output='mpl')`, ensure `matplotlib` is installed and available in your environment.

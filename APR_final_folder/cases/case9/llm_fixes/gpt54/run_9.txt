@@ -1,0 +1,53 @@
+1. **Root cause**
+
+`pulse.ShiftPhase(...)` only constructs a pulse instruction object; it does **not** add that instruction to the active pulse builder context. Inside `pulse.build(...)`, you must use the builder operation `pulse.shift_phase(...)` to append the instruction to the schedule.
+
+2. **Reasoning**
+
+In Qiskit Pulse, there is an important distinction between:
+
+- **Instruction classes / objects** such as `pulse.ShiftPhase`
+- **Builder API functions** such as `pulse.shift_phase(...)`
+
+Inside a `with pulse.build(...)` block, only builder calls mutate the schedule being constructed. In the buggy code:
+
+```python
+with pulse.build(FakeArmonk()) as phase_test_sched:
+    pulse.ShiftPhase(phase, pulse.drive_channel(0))
+```
+
+the `ShiftPhase` object is instantiated and then discarded. Since nothing is appended to the builder, the resulting schedule has no instructions, so:
+
+```python
+phase_test_sched.instructions
+```
+
+is empty.
+
+Also, for backend compatibility, passing the backend instance into `pulse.build(...)` is fine when pulse is supported, but fake backend support and pulse APIs vary by Qiskit version.
+
+3. **Corrected solution**
+
+```python
+from qiskit.circuit import Parameter
+from qiskit import pulse
+from qiskit.providers.fake_provider import FakeArmonk
+
+phase = Parameter("phase")
+backend = FakeArmonk()
+
+with pulse.build(backend=backend, name="phase_test_sched") as phase_test_sched:
+    pulse.shift_phase(phase, pulse.drive_channel(0))
+
+print(phase_test_sched.instructions)
+```
+
+4. **Version-specific notes**
+
+- In Qiskit Pulse, use:
+  - `pulse.shift_phase(...)` inside a `pulse.build(...)` context
+  - not `pulse.ShiftPhase(...)` unless you are manually inserting/playback-managing instructions in a lower-level API.
+- Fake backends changed across Qiskit versions:
+  - older code often used `qiskit.test.mock`
+  - newer versions use `qiskit.providers.fake_provider`
+- In newer Qiskit releases, Pulse support may be reduced, reorganized, or backend-dependent. If `FakeArmonk` does not expose the needed pulse configuration in your installed version, use a backend/fake backend that supports pulse builder workflows for that version.

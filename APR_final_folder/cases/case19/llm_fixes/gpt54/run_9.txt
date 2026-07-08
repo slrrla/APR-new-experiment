@@ -1,0 +1,68 @@
+1. **Root cause**
+
+`qiskit.quantum_info.Operator.from_label()` does **not** accept gate names like `"CX"`. It only accepts a restricted set of **single-qubit basis labels** (and tensor products of those labels), such as `"I"`, `"X"`, `"Y"`, `"Z"`, `"H"`, `"S"`, etc. `"CX"` is a **two-qubit gate name**, not a valid label string for `from_label()`.
+
+2. **Reasoning**
+
+- `qi.Operator.from_label('HI')` works because it is interpreted as a tensor-product label over qubits, i.e. an operator built from valid per-qubit labels.
+- `qi.Operator.from_label('CX')` fails because:
+  - `from_label()` parses the string as a sequence of valid **single-qubit operator labels**.
+  - `"C"` is not a valid single-qubit label in that API.
+  - Controlled gates like CX must be constructed from:
+    - a circuit,
+    - a gate object,
+    - or an explicit matrix.
+
+So if you want the operator for a CNOT/CX gate, use `Operator(CXGate())`, `Operator(qc)`, or define the matrix directly.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import HGate, CXGate
+import qiskit.quantum_info as qi
+
+# Build a simple Bell-state circuit
+qc = QuantumCircuit(2)
+qc.h(0)
+qc.cx(0, 1)
+
+# Optional drawing
+# qc.draw('mpl')
+
+# Valid: tensor-product label of supported single-qubit operators
+op_hi = qi.Operator.from_label('HI')
+print("Operator from label 'HI':")
+print(op_hi)
+
+# Invalid: qi.Operator.from_label('CX')
+# Correct ways to create the CX operator:
+
+# Option 1: from the gate object
+op_cx = qi.Operator(CXGate())
+print("\nOperator for CX gate:")
+print(op_cx)
+
+# Option 2: from a circuit containing CX
+cx_circ = QuantumCircuit(2)
+cx_circ.cx(0, 1)
+op_cx_from_circuit = qi.Operator(cx_circ)
+print("\nOperator for CX from circuit:")
+print(op_cx_from_circuit)
+
+# Option 3: explicit matrix if needed
+# import numpy as np
+# cx_matrix = np.array([
+#     [1, 0, 0, 0],
+#     [0, 1, 0, 0],
+#     [0, 0, 0, 1],
+#     [0, 0, 1, 0]
+# ], dtype=complex)
+# op_cx_matrix = qi.Operator(cx_matrix)
+```
+
+4. **Version-specific notes**
+
+- This behavior is consistent across modern Qiskit versions: `Operator.from_label()` is for supported label strings, not arbitrary gate names.
+- Importing `HGate` and `CXGate` from `qiskit.circuit.library` is appropriate for newer Qiskit versions.
+- In Qiskit 1.x, avoid older import paths like `qiskit.extensions` unless you are targeting legacy environments.

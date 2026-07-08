@@ -1,0 +1,89 @@
+1. **Root cause**
+
+`qobj_header` is being passed to `execute(...)` with the expectation that it will appear in `test_job.result().header`, but in Terra 0.18.3 that header is not exposed there as the user expects. The result-level `header` is not the place to reliably retrieve custom `qobj_header` metadata in this workflow.
+
+2. **Reasoning**
+
+In this code:
+
+```python
+test_job = execute(
+    qc,
+    qobj_header={
+        'test_header': 'test'
+    },
+    backend=backend
+)
+
+test_job.result().header.to_dict()
+```
+
+the logical mistake is assuming:
+
+- `qobj_header` survives execution in a way that is accessible via `result().header`
+- and that the backend/job result object will preserve and return that custom field at the top-level result header
+
+In affected Qiskit versions, custom metadata passed as `qobj_header` is not reliably returned through `result().header`. This is a metadata propagation/API behavior issue, not a circuit or backend execution issue.
+
+If you need custom metadata associated with a circuit/job, the robust fix is to attach metadata to the circuit itself and retrieve it from the experiment result or manage it in your application layer. Also, `IBMQ`/`execute` are legacy-style APIs; newer Qiskit versions use different provider/runtime patterns.
+
+3. **Corrected solution**
+
+```python
+from qiskit import IBMQ, QuantumCircuit, execute
+from qiskit.circuit.random import random_circuit
+
+# Load provider/backend
+provider = IBMQ.load_account()
+backend = provider.get_backend("ibmq_qasm_simulator")
+
+# Build circuit
+qc = random_circuit(3, 3, measure=True)
+
+# Store custom metadata on the circuit instead of relying on qobj_header
+qc.metadata = {"test_header": "test"}
+
+# Execute
+job = execute(qc, backend=backend)
+
+# Retrieve result
+result = job.result()
+
+# Access experiment-level header/metadata if needed
+exp_result = result.results[0]
+
+# Print available returned structures
+print("Experiment header:", exp_result.header.to_dict())
+
+# Circuit metadata is not guaranteed to be echoed back by all backends/results,
+# so keep authoritative metadata in your application as well.
+print("Original circuit metadata:", qc.metadata)
+```
+
+If your goal is simply to keep track of custom job metadata, the safest pattern is:
+
+```python
+from qiskit import IBMQ, execute
+from qiskit.circuit.random import random_circuit
+
+provider = IBMQ.load_account()
+backend = provider.get_backend("ibmq_qasm_simulator")
+
+qc = random_circuit(3, 3, measure=True)
+custom_metadata = {"test_header": "test"}
+
+job = execute(qc, backend=backend)
+result = job.result()
+
+print("Custom metadata:", custom_metadata)
+print("Counts:", result.get_counts())
+```
+
+4. **Version-specific notes**
+
+- In **Qiskit Terra 0.18.3**, `qobj_header` handling does not behave as implied by this code path.
+- `execute` and `IBMQ` reflect older Qiskit usage patterns.
+- In newer Qiskit releases:
+  - `IBMQ` has been superseded by newer provider/runtime access patterns.
+  - metadata handling is better done through circuit metadata or external application-side tracking.
+- If you must inspect returned headers, check `result.to_dict()` or `result.results[0].header`, but do not rely on `qobj_header` being available at `result().header`.

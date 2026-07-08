@@ -1,0 +1,31 @@
+1. **Root cause**: The code attempts to measure the quantum register `qr` into the classical register `cr`, but the measure operation is not correctly aligned with the execution context. The `measure` call should explicitly specify the classical register for each qubit being measured.
+
+2. **Reasoning**: In Qiskit, the `measure` function takes two arguments: the qubit to measure and the classical bit to store the result. In the buggy code, the `measure(qr, cr)` line is incorrect because it tries to measure an entire quantum register directly into an entire classical register without specifying the individual mappings from qubits to classical bits.
+
+3. **Corrected solution**:
+```python
+from qiskit import *
+
+qr = QuantumRegister(5, 'qr')
+cr = ClassicalRegister(5, 'cr')
+ghz = QuantumCircuit(qr, cr)
+
+ghz.h(qr[0])
+ghz.cx(qr[0], qr[1])
+ghz.cx(qr[1], qr[2])
+ghz.cx(qr[2], qr[3])
+ghz.cx(qr[3], qr[4])
+ghz.barrier(qr)
+
+# Correctly measuring each qubit into the corresponding classical bit
+for i in range(5):
+    ghz.measure(qr[i], cr[i])
+
+ghz.draw()
+
+sim_backend = Aer.get_backend('statevector_simulator')  # Updated to use Aer
+sim_result = execute(ghz, sim_backend).result()
+print(sim_result.get_statevector())
+```
+
+4. **Version-specific notes**: This fix assumes that you are using a version of Qiskit where the `Aer` module is imported from `qiskit` directly (as of Qiskit 0.19.0 and later). The use of `BasicAer` is deprecated; instead, `Aer.get_backend('statevector_simulator')` is the recommended approach. Always ensure you're using the latest version of Qiskit for optimal functionality and compatibility.

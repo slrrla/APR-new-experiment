@@ -1,0 +1,76 @@
+1. **Root cause**
+
+The code uses **deprecated/removed Qiskit OpFlow and `QuantumInstance` APIs** (`qiskit.opflow`, `qiskit.utils.QuantumInstance`) that are not compatible with modern Qiskit versions. In addition, the observable construction is not the best way to evaluate expectation values in current Qiskit; the recommended approach is to use **primitive-based estimation** (`Estimator`) or direct statevector/simulator methods.
+
+2. **Reasoning**
+
+- `qiskit.opflow` was part of the older Terra stack and has been deprecated for a long time.
+- `CircuitSampler` and `QuantumInstance` are legacy abstractions tied to the old execution model.
+- Importing `Aer` from `qiskit_aer` is fine, but combining it with OpFlow often breaks on newer releases because the operator-flow module is no longer present or no longer maintained.
+- The circuit itself is valid; the issue is the **API layer used to compute the expectation value**.
+- The observable `Z ⊗ I - i Y ⊗ I` is a non-Hermitian operator, so using a modern estimator requires either separating real/imaginary parts or evaluating with a statevector/density-matrix approach. Since your code is explicitly checking a complex expectation value, the cleanest fix is to compute it directly from the statevector.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import Statevector, SparsePauliOp
+
+# Prepare the state
+state = QuantumCircuit(2)
+state.h(1)
+state.sdg(1)
+state.cz(0, 1)
+state.h(1)
+print(state)
+
+# Observable: (Z ⊗ I) - i (Y ⊗ I)
+obs = SparsePauliOp.from_list([
+    ("ZI", 1.0),
+    ("YI", -1.0j),
+])
+
+# Exact expectation value from the statevector
+sv = Statevector.from_instruction(state)
+exact_expval = sv.expectation_value(obs)
+
+print("Exact expectation value:", exact_expval)
+
+# If you want a shot-based estimate, sample from the statevector
+# (or use Aer primitives in newer workflows)
+backend = None  # placeholder; not needed for exact evaluation
+```
+
+If you want a **shot-based** version in modern Qiskit, use the Aer primitive interface:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import SparsePauliOp
+from qiskit_aer.primitives import Estimator as AerEstimator
+
+state = QuantumCircuit(2)
+state.h(1)
+state.sdg(1)
+state.cz(0, 1)
+state.h(1)
+
+obs = SparsePauliOp.from_list([
+    ("ZI", 1.0),
+    ("YI", -1.0j),
+])
+
+estimator = AerEstimator(run_options={"shots": 100000})
+job = estimator.run([state], [obs])
+result = job.result()
+
+print("Estimated expectation value:", result.values[0])
+```
+
+4. **Version-specific notes**
+
+- **Qiskit 1.0+**: `qiskit.opflow` and `qiskit.utils.QuantumInstance` are legacy and may be unavailable.
+- For modern Qiskit, prefer:
+  - `qiskit.quantum_info.Statevector` for exact simulation
+  - `qiskit.quantum_info.SparsePauliOp` for observables
+  - `qiskit.primitives.Estimator` or `qiskit_aer.primitives.Estimator` for backend-style expectation evaluation
+- If you are pinned to an older Qiskit release, the original OpFlow code may still run, but it is not forward-compatible.

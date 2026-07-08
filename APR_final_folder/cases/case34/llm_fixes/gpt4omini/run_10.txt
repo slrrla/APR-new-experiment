@@ -1,0 +1,30 @@
+1. **Root cause**: The issue arises from the way the `Statevector` is evolved using the `QuantumCircuit`. The `evolve` method requires the quantum circuit to be executed on the statevector, which is not compatible with the current representation of the circuit as it lacks an initial state preparation.
+
+2. **Reasoning**: The `Statevector.from_label('01')` initializes a state vector representing the quantum state |01⟩. When the quantum circuit is applied, it should first be prepared in the initial state. The `QuantumCircuit` should be applied to the initial state using the appropriate method for evolving the statevector, ensuring that the circuit is correctly represented for the evolution.
+
+3. **Corrected solution**:
+```python
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import Statevector
+from qiskit.visualization import plot_state_qsphere
+
+# Initialize the statevector to |01⟩
+sv = Statevector.from_label('01')
+
+# Create a quantum circuit with 2 qubits
+mycircuit = QuantumCircuit(2)
+
+# Apply a Hadamard gate on qubit 0
+mycircuit.h(0)
+
+# Apply a CNOT gate with qubit 0 as control and qubit 1 as target
+mycircuit.cx(0, 1)
+
+# Evolve the statevector with the quantum circuit
+new_sv = sv.evolve(mycircuit)
+
+# Plot the evolved statevector on a Q-sphere
+plot_state_qsphere(new_sv)
+```
+
+4. **Version-specific notes**: This code is compatible with Qiskit version 0.25.0 and later, where the `plot_state_qsphere` function accepts `Statevector` objects directly. Always ensure that Qiskit is updated to the latest version to take advantage of improvements and bug fixes across various modules.

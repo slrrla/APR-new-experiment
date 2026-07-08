@@ -1,0 +1,50 @@
+1. **Root cause**
+
+The code uses an outdated Qiskit execution API and an invalid backend specification:
+
+- `execute(...)` is deprecated/removed in modern Qiskit usage.
+- `backend='local_statevector_simulator'` is an old backend name passed as a string instead of a backend object.
+- `result().get_data(qc)` is also from older result APIs; for a statevector simulation, the modern method is typically `result.get_statevector(...)`.
+
+2. **Reasoning**
+
+A `QuantumCircuit` with no measurements and one qubit can be simulated directly with a statevector simulator. In current Qiskit versions, you should:
+
+- create the circuit,
+- obtain a simulator backend object,
+- transpile the circuit for that backend,
+- run it,
+- retrieve the statevector from the result.
+
+For a 1-qubit empty circuit, the expected statevector is \([1, 0]\), i.e. the qubit remains in \(|0\rangle\).
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import Aer
+
+# Create a 1-qubit circuit
+qc = QuantumCircuit(1)
+
+# Get the statevector simulator backend
+backend = Aer.get_backend("statevector_simulator")
+
+# Run the circuit
+job = backend.run(qc)
+result = job.result()
+
+# Retrieve the statevector
+statevector = result.get_statevector(qc)
+print(statevector)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit, Aer is typically imported from `qiskit_aer`, not `from qiskit import *`.
+- If you are using newer primitives-based workflows, simulation APIs may differ further.
+- If `qiskit-aer` is not installed, install it with:
+  ```bash
+  pip install qiskit-aer
+  ```
+- In older Qiskit versions, `execute(...)` and legacy backend names may have worked, but they should not be relied on in current code.

@@ -1,0 +1,40 @@
+1. **Root cause**
+
+`QuantumCircuit.control(...)` does not add a controlled version of the existing circuit in-place. It returns a new controlled circuit/gate. In the buggy code, the return value is ignored, so nothing is actually created or applied. Also, `qc.control(4, ctrl_state=0)` is not the right way to make the `ry` gate on qubit 4 controlled by four qubits; you need to construct a controlled gate from the operation you want to control and append it with the appropriate qubits.
+
+2. **Reasoning**
+
+- `qc.ry(theta1, 4)` adds a single-qubit rotation on qubit 4.
+- `qc.control(4, ctrl_state=0)` attempts to create a controlled version of the entire circuit, but:
+  - it returns a new object rather than modifying `qc`
+  - the result is not appended to any circuit
+  - the syntax is not the correct way to create a 4-controlled `ry` operation
+- If the intent is a multi-controlled `RY` on target qubit 4, you should create a controlled gate from `RYGate(theta1)` and append it to a circuit with 4 control qubits plus 1 target qubit.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit import Parameter
+from qiskit.circuit.library import RYGate
+
+theta1 = Parameter('θ1')
+
+qc = QuantumCircuit(5)
+
+# Create a 4-controlled RY gate acting on qubit 4 with controls on qubits 0-3
+cry = RYGate(theta1).control(4, ctrl_state='0000')
+
+qc.append(cry, [0, 1, 2, 3, 4])
+
+qc.draw("mpl")
+```
+
+4. **Version-specific notes if relevant**
+
+- `ctrl_state` is typically specified as a bitstring like `'0000'` or an integer; for 4 controls, `'0000'` means the gate is active when all controls are in the `|0⟩` state.
+- In newer Qiskit versions, controlled gates are usually created from an instruction/gate via `.control(...)`, then added with `append(...)`.
+- If you want a standard positive-control version, omit `ctrl_state`:
+  ```python
+  cry = RYGate(theta1).control(4)
+  ```

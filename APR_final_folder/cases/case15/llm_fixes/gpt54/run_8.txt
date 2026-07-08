@@ -1,0 +1,106 @@
+1. **Root cause**
+
+`Gradient(method)` is being called with unsupported / outdated method names for the installed Qiskit API, and the code is also built on the deprecated `qiskit.opflow` gradient interface. In many Qiskit versions:
+
+- `fin_diff` is not a valid gradient method name.
+- `lin_comb` may not be accepted under that exact string, depending on version.
+- `qiskit.opflow` itself is deprecated/removed in newer releases.
+
+Also, `Gradient.convert(...)` is intended for differentiating an operator expression, typically involving an expectation value, not just using a bare ansatz circuit state in a version-agnostic way.
+
+2. **Reasoning**
+
+The failure is not with `RealAmplitudes` itself. The issue comes from API/version mismatch around gradient construction.
+
+Key points:
+
+- `qiskit.opflow.gradients.Gradient` was part of the older OpFlow stack.
+- Its accepted method strings are version-dependent; common valid names in older releases include things like:
+  - `"param_shift"`
+  - `"fin_diff"` or `"finite_difference"` in some versions
+  - `"lin_comb"` or `"linear_combination"` in some versions
+- In newer Qiskit versions, OpFlow has been deprecated or removed, so importing from `qiskit.opflow` can fail entirely.
+- Even in older versions, differentiating `CircuitStateFn(ansatz)` alone is less robust than differentiating an expectation expression, which is the usual intended workflow.
+
+A reliable fix is to avoid OpFlow gradients and use the modern primitives/gradients stack when available. If you specifically need the old code style, use only method names supported by your installed version and construct a proper expectation expression.
+
+3. **Corrected solution**
+
+```python
+# Modern Qiskit solution using primitives + gradients
+# Compatible with newer Qiskit versions where opflow is deprecated/removed.
+
+from qiskit.circuit.library import RealAmplitudes
+from qiskit.quantum_info import SparsePauliOp
+
+# Try the modern estimator gradient API first
+try:
+    from qiskit.primitives import StatevectorEstimator
+    from qiskit_algorithms.gradients import ParamShiftEstimatorGradient, FiniteDiffEstimatorGradient
+
+    ansatz = RealAmplitudes(num_qubits=1, reps=1)
+    observable = SparsePauliOp.from_list([("Z", 1.0)])
+    params = list(ansatz.parameters)
+    values = [[0.1] * len(params)]
+
+    estimator = StatevectorEstimator()
+
+    gradient_methods = {
+        "param_shift": ParamShiftEstimatorGradient(estimator),
+        "finite_difference": FiniteDiffEstimatorGradient(estimator),
+    }
+
+    for name, grad in gradient_methods.items():
+        job = grad.run(
+            circuits=[ansatz],
+            observables=[observable],
+            parameter_values=values,
+            parameters=[params],
+        )
+        result = job.result()
+        print(f"{name} is ok: {result.gradients}")
+
+except ImportError:
+    # Fallback for older Qiskit versions that still support opflow
+    from qiskit.opflow import CircuitStateFn, PauliSumOp, StateFn, ExpectationFactory
+    from qiskit.opflow.gradients import Gradient
+
+    ansatz = RealAmplitudes(num_qubits=1, reps=1)
+    observable = PauliSumOp.from_list([("Z", 1.0)])
+
+    # Build an expectation expression instead of differentiating a bare state
+    psi = CircuitStateFn(ansatz)
+    measurable_expression = StateFn(observable, is_measurement=True) @ psi
+    expectation = ExpectationFactory.build(operator=measurable_expression)
+
+    # Use method names that are commonly accepted in older opflow
+    methods = ["param_shift", "lin_comb"]
+
+    for method in methods:
+        grad = Gradient(method=method).convert(expectation)
+        print(f"{method} is ok: {grad}")
+```
+
+4. **Version-specific notes**
+
+- **Qiskit 1.x / newer ecosystem**:
+  - `qiskit.opflow` is deprecated or removed.
+  - Prefer:
+    - `qiskit.primitives`
+    - `qiskit_algorithms.gradients`
+  - `StatevectorEstimator` + `ParamShiftEstimatorGradient` / `FiniteDiffEstimatorGradient` is the correct modern approach.
+
+- **Older Qiskit versions with OpFlow**:
+  - `qiskit.opflow.gradients.Gradient` may still work.
+  - Method names are version-sensitive:
+    - `param_shift` is usually valid.
+    - `fin_diff` may fail depending on version; some versions expect a different spelling or do not support it there.
+    - `lin_comb` may or may not be accepted depending on release.
+  - Differentiate an expectation expression rather than only `CircuitStateFn(ansatz)` for better compatibility.
+
+- If you want the exact old API to work, check your installed version with:
+  ```python
+  import qiskit
+  print(qiskit.__version__)
+  ```
+  and then match the gradient API for that release.

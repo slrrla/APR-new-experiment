@@ -1,0 +1,42 @@
+1. **Root cause**: The `save_statevector` method is used incorrectly. It should be part of a `QuantumCircuit` that is executed in a way that allows it to return the statevector, but in the provided code, it is not being used correctly to collect results for each state.
+
+2. **Reasoning**: The `save_statevector` method does not store the state vectors for later retrieval unless the circuit is executed in a way that collects these results. In order to retrieve the statevector after each operation, we need to ensure that the circuit is structured properly to output those state vectors. The `execute` function is called only once at the end, which means only the final state will be returned.
+
+3. **Corrected solution**:
+```python
+from qiskit import QuantumCircuit, Aer, transpile, assemble, execute
+
+# Create a Quantum Circuit with 2 qubits
+q1 = QuantumCircuit(2)
+
+# Save initial state
+q1.save_statevector(label='initial_state')
+# Apply Hadamard gate
+q1.h(0)
+# Save state after Hadamard
+q1.save_statevector(label='hadamard_state')
+# Apply CNOT gate
+q1.cx(0, 1)
+# Save state after CNOT (also a final state)
+q1.save_statevector(label='final_state')
+
+# Transpile the circuit for the Aer simulator
+q1 = transpile(q1, Aer.get_backend('aer_simulator'))
+
+# Assemble the circuit into a quantum job
+job = execute(q1, backend=Aer.get_backend('aer_simulator'), shots=1024)
+
+# Retrieve the results
+result = job.result()
+
+# Get each saved statevector
+initial_state = result.get_statevector('initial_state')
+hadamard_state = result.get_statevector('hadamard_state')
+final_state = result.get_statevector('final_state')
+
+print("Initial State:", initial_state)
+print("State after Hadamard:", hadamard_state)
+print("Final State after CNOT:", final_state)
+```
+
+4. **Version-specific notes**: The corrected code utilizes the `label` argument in the `save_statevector` method to uniquely identify the saved states. The transpilation step is added to ensure compatibility with the backend, which is especially relevant for different Qiskit versions or when utilizing various backends. Make sure to have the latest version of Qiskit installed to avoid any issues related to deprecated functions or methods.

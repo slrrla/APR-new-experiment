@@ -1,0 +1,104 @@
+1. **Root cause**
+
+`DynamicalDecoupling` is being applied to a circuit that is not valid for DD insertion on all idle windows. The added `h(0)` creates timing/alignment constraints that leave some idle periods incompatible with the chosen DD sequence `[X, X]`. In Terra 0.18.3, this can raise a `TranspilerError` during DD insertion/scheduling.
+
+There is also an API usage issue: `spacing` is defined but not used, while `spacing=None` is passed explicitly. In older Terra versions, DD handling around unsupported/unalignable intervals was less robust.
+
+---
+
+2. **Reasoning**
+
+- `DynamicalDecoupling` inserts a gate sequence into idle periods after scheduling.
+- The circuit is first transpiled with `scheduling_method="alap"` and then scheduled again with `ALAPSchedule(durations)` inside the pass manager. That itself is unnecessary, but not the main failure.
+- The `h(0)` changes the schedule structure on qubit 0, which affects synchronization with the multi-qubit gates and measurement.
+- DD insertion requires:
+  - a physically valid idle interval,
+  - a sequence whose total duration can fit that interval,
+  - timing compatible with backend instruction durations/alignment constraints.
+- In this case, some idle windows created after adding `h(0)` are not suitable for the `[X, X]` DD pattern under the backend timing model in Terra 0.18.3, causing the pass to fail instead of skipping those intervals gracefully.
+
+A robust fix is to:
+- avoid double scheduling,
+- transpile to basis gates first,
+- schedule once in the pass manager,
+- apply DD only where valid,
+- optionally restrict DD to qubits with suitable idle windows.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit.circuit.library import XGate
+from qiskit.transpiler import PassManager, InstructionDurations
+from qiskit.transpiler.passes import ALAPSchedule, DynamicalDecoupling
+from qiskit_ibm_provider import IBMProvider
+
+# Load IBM Quantum account/provider
+provider = IBMProvider()
+backend = provider.get_backend("ibmq_mumbai")
+
+# Build circuit
+circ = QuantumCircuit(4, 4)
+circ.cx(0, 1)
+circ.cx(2, 3)
+circ.h(0)
+circ.cx(1, 2)
+circ.measure(range(4), range(4))
+
+# Transpile WITHOUT scheduling first
+circ_t = transpile(
+    circ,
+    backend=backend,
+    scheduling_method=None,
+    optimization_level=1
+)
+
+# Backend timing data
+durations = InstructionDurations.from_backend(backend)
+
+# DD sequence
+dd_sequence = [XGate(), XGate()]
+
+# Schedule once, then insert DD
+pm = PassManager([
+    ALAPSchedule(durations),
+    DynamicalDecoupling(
+        durations=durations,
+        dd_sequence=dd_sequence,
+        qubits=[0, 1, 2, 3]  # optionally restrict if needed
+    )
+])
+
+circ_dd = pm.run(circ_t)
+
+# Run using backend.run instead of execute
+job = backend.run(circ_dd, shots=10)
+result = job.result()
+print(result.get_counts())
+```
+
+If DD still fails on this backend/circuit combination, restrict DD to qubits that actually have long enough idle windows, for example:
+
+```python
+pm = PassManager([
+    ALAPSchedule(durations),
+    DynamicalDecoupling(
+        durations=durations,
+        dd_sequence=dd_sequence,
+        qubits=[1, 2]
+    )
+])
+```
+
+---
+
+4. **Version-specific notes**
+
+- **Terra 0.18.3** had known fragility in scheduled/DD workflows for some timing layouts.
+- `IBMQ` and `execute` are deprecated in modern Qiskit usage.
+  - Use `qiskit_ibm_provider.IBMProvider` or `qiskit_ibm_runtime` depending on your stack.
+  - Use `backend.run(...)` instead of `execute(...)`.
+- In newer Qiskit versions, scheduling and DD APIs have evolved, and backend timing/alignment handling is more robust.
+- Avoid scheduling during `transpile(..., scheduling_method="alap")` if you will also run `ALAPSchedule` manually afterward.

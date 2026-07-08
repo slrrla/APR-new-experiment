@@ -1,0 +1,40 @@
+1. **Root cause**
+
+`qr(0)` is invalid syntax for accessing a qubit in a `QuantumRegister`.  
+In Qiskit, register elements must be indexed with square brackets: `qr[0]`, not called like a function.
+
+2. **Reasoning**
+
+- `QuantumRegister(2)` creates a register object containing 2 qubits.
+- To apply a gate to a specific qubit, Qiskit expects a `Qubit` object, typically accessed as `qr[0]` or `qr[1]`.
+- `qr(0)` attempts to call the register object as if it were a function, which raises a `TypeError` such as:
+  `TypeError: 'QuantumRegister' object is not callable`
+- The rest of the circuit construction is fine.
+- `circuit.draw(output='mpl')` may also require `matplotlib` to be installed, but it is not the root bug here.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+
+qr = QuantumRegister(2, "q")
+cr = ClassicalRegister(2, "c")
+circuit = QuantumCircuit(qr, cr)
+
+circuit.h(qr[0])
+
+# Optional: measure qubits
+circuit.measure(qr, cr)
+
+# Draw the circuit
+print(circuit.draw())
+# If matplotlib is installed, you can also use:
+# circuit.draw(output='mpl')
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, `from qiskit import *` is discouraged. Prefer explicit imports.
+- `IBMQ` is not available through older import patterns in newer Qiskit versions; provider access has changed significantly across releases.
+- `circuit.draw(output='mpl')` requires the optional visualization dependencies, especially `matplotlib`.
+- The qubit indexing rule `qr[0]` is consistent across Qiskit versions.

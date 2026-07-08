@@ -1,0 +1,92 @@
+1. **Root cause**
+
+The code uses deprecated/removed Qiskit APIs:
+
+- `from qiskit import Aer, compile` is invalid in modern Qiskit.
+- `compile(...)` is obsolete; use `transpile(...)` and pass circuits directly to `backend.run(...)`.
+- `from qiskit.backends.jobstatus import JOB_FINAL_STATES` is outdated; job status enums moved.
+- The loop mutates `job_list` while iterating over it, which can skip jobs.
+
+2. **Reasoning**
+
+Older Qiskit versions exposed `compile` and `Aer` differently. In current versions:
+
+- Aer is typically imported from `qiskit_aer`:
+  ```python
+  from qiskit_aer import Aer
+  ```
+- Circuits should be transpiled for the backend:
+  ```python
+  tqc = transpile(qc, backend)
+  job = backend.run(tqc)
+  ```
+- Final job states are checked via `JobStatus`, e.g.:
+  ```python
+  from qiskit.providers.jobstatus import JobStatus
+  if job.status() in {JobStatus.DONE, JobStatus.ERROR, JobStatus.CANCELLED}:
+  ```
+- Removing elements from a list during iteration is unsafe. Iterate over a copy or rebuild the pending list.
+
+Also, since these are simulator jobs, you can often avoid polling entirely and just call `job.result()` directly.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, transpile
+from qiskit.providers.jobstatus import JobStatus
+from qiskit_aer import Aer
+
+n_qubits = 5
+qc_list = []
+
+for i in range(n_qubits):
+    qr = QuantumRegister(n_qubits, "q")
+    cr = ClassicalRegister(n_qubits, "c")
+    qc = QuantumCircuit(qr, cr)
+    qc.x(qr[i])
+    qc.measure(qr, cr)
+    qc_list.append(qc)
+
+backend = Aer.get_backend("qasm_simulator")
+
+# Transpile each circuit for the backend, then submit
+job_list = []
+for qc in qc_list:
+    tqc = transpile(qc, backend)
+    job = backend.run(tqc, shots=1024)
+    job_list.append(job)
+
+final_states = {JobStatus.DONE, JobStatus.ERROR, JobStatus.CANCELLED}
+
+pending_jobs = list(job_list)
+while pending_jobs:
+    remaining = []
+    for job in pending_jobs:
+        status = job.status()
+        if status in final_states:
+            if status == JobStatus.DONE:
+                print(job.result().get_counts())
+            else:
+                print(f"Job finished with status: {status}")
+        else:
+            remaining.append(job)
+    pending_jobs = remaining
+```
+
+4. **Version-specific notes**
+
+- **Modern Qiskit**:
+  - Use `transpile`, not `compile`.
+  - Use `from qiskit_aer import Aer` if Aer is installed separately.
+  - Use `from qiskit.providers.jobstatus import JobStatus`.
+
+- **If using very old Qiskit**:
+  - The original imports may have existed, but they are no longer portable or recommended.
+
+- **Simpler modern approach**:
+  Since simulator jobs complete quickly, you can skip status polling and do:
+  ```python
+  result = backend.run(transpile(qc, backend)).result()
+  print(result.get_counts())
+  ```
+  This is usually cleaner unless asynchronous job management is required.

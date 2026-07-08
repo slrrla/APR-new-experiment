@@ -1,0 +1,90 @@
+1. **Root cause**
+
+`ProcessTomography.run(..., analysis=True)` is failing because the tomography experiment is being configured with the **wrong basis object for state preparation**:
+
+- `preparation_basis=PauliMeasurementBasis()` is incorrect.
+- For process tomography, the **preparation basis must be a preparation basis**, not a measurement basis.
+- The code imports `PauliPreparationBasis` and `Pauli6PreparationBasis`, but does not use them.
+
+This can allow circuit generation to proceed in some cases, but the **analysis step** depends on a consistent tomography configuration and will break or produce invalid behavior when the prep basis is wrong.
+
+---
+
+2. **Reasoning**
+
+Process tomography reconstructs a quantum channel by:
+
+- preparing known input states using a **preparation basis**
+- measuring outputs using a **measurement basis**
+
+A measurement basis defines how observables are measured, while a preparation basis defines which input states are prepared. These are different abstractions in `qiskit_experiments`.
+
+In your code:
+
+```python
+preparation_basis=PauliMeasurementBasis()
+```
+
+is semantically invalid. The experiment may still create circuits because the API is permissive enough to build them, but the analysis pipeline expects a valid preparation basis implementation to interpret the data correctly.
+
+Also, `measurement_qubits`, `preparation_qubits`, and older argument names have changed across versions. In current versions, `physical_qubits` is the preferred way to specify the qubits.
+
+---
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import AerSimulator
+from qiskit_ibm_runtime.fake_provider import FakeParisV2 as FakeParis
+
+from qiskit_experiments.library import ProcessTomography
+from qiskit_experiments.library.tomography.basis.pauli_basis import (
+    PauliMeasurementBasis,
+    PauliPreparationBasis,
+)
+
+# Simulator based on the fake backend
+backend = AerSimulator.from_backend(FakeParis())
+
+# Simple 1-qubit X gate process
+circ = QuantumCircuit(1)
+circ.x(0)
+
+# Proper tomography configuration:
+# - preparation_basis must be a preparation basis
+# - measurement_basis must be a measurement basis
+tomo = ProcessTomography(
+    circuit=circ,
+    measurement_basis=PauliMeasurementBasis(),
+    preparation_basis=PauliPreparationBasis(),
+    physical_qubits=[0],
+)
+
+print(f"There are {len(tomo.circuits())} circuits to run")
+
+# Run without analysis
+expdata_no_analysis = tomo.run(analysis=False, backend=backend).block_for_results()
+
+# Run with analysis
+expdata = tomo.run(analysis=True, backend=backend).block_for_results()
+
+# Optional: inspect analysis results
+print(expdata.analysis_results())
+```
+
+---
+
+4. **Version-specific notes**
+
+- In newer `qiskit-experiments` versions, the preferred argument is typically `physical_qubits`.
+- Older code may use names like:
+  - `measurement_qubits`
+  - `preparation_qubits`
+  - `qubits`
+  - `basis_indices`
+  
+  but these vary by release and can be deprecated or removed.
+- If you are using a very old version, you may need to adapt the constructor signature, but the key fix remains the same:
+  **use `PauliPreparationBasis()` for preparation and `PauliMeasurementBasis()` for measurement**.
+- Also, for a 1-qubit circuit, `QuantumCircuit(1)` is sufficient unless you explicitly need classical bits for something else.

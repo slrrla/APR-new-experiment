@@ -1,0 +1,37 @@
+1. **Root cause**  
+The issue arises from the attempt to apply a controlled version of the `outer_level` circuit without properly controlling the qubits. The `outer_level.control()` function returns a new circuit that is not directly compatible with the `qc.append()` call because it does not handle the qubit mapping correctly for more than one control qubit.
+
+2. **Reasoning**  
+When creating controlled versions of quantum circuits, it’s necessary to specify the control qubits correctly. The `outer_level.control()` method generates a new controlled circuit, which can accept a specified number of control qubits, but it must be connected to the correct qubits in the main circuit. The error in the original code is the mixing of control qubits with the target qubits without correctly specifying which qubits are being controlled.
+
+3. **Corrected solution**  
+Here’s the corrected code that creates a controlled version of the `outer_level` circuit and appends it properly to the main circuit:
+
+```python
+from qiskit import QuantumCircuit
+
+# Create the main circuit
+qc = QuantumCircuit(3)
+
+# Create the outer and inner level circuits
+outer_level = QuantumCircuit(2, name='outer')
+inner_level = QuantumCircuit(2, name='inner')
+
+# Apply an X gate to the first qubit of the inner circuit
+inner_level.x(0)
+
+# Append the inner circuit to the outer circuit
+outer_level.append(inner_level, [0, 1])
+
+# Create a controlled version of the outer circuit with 2 control qubits
+controlled_outer = outer_level.control(2)
+
+# Append the controlled outer circuit to the main circuit
+qc.append(controlled_outer, [0, 1, 2])
+
+# Draw the circuit for visualization (optional)
+print(qc.draw())
+```
+
+4. **Version-specific notes**  
+This fix assumes compatibility with Qiskit version 0.23.0 or later. Earlier versions may not support the `control()` method with multiple control qubits as shown. Always ensure that you are using a version of Qiskit that includes the necessary features for working with controlled circuits.

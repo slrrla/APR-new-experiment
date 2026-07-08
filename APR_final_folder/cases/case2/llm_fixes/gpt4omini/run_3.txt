@@ -1,0 +1,36 @@
+1. **Root cause**  
+The `ad_hoc_data` function from the `qiskit_machine_learning.datasets` module expects a parameter `n` that corresponds to the number of features, but it also has a specific requirement regarding the dataset size and other parameters. In recent versions, the `plot_data` parameter is not supported, and the way to create datasets may have changed based on updates to the library.
+
+2. **Reasoning**  
+The issue arises because the `plot_data` argument may no longer be valid in the context of the `ad_hoc_data` function, leading to a potential TypeError or ValueError when calling the function. The dataset generation should be done without this argument or by using the relevant plotting functions after data generation.
+
+3. **Corrected solution**  
+Here is the corrected code without the `plot_data` argument and using the updated way to visualize the data if needed:
+
+```python
+from qiskit_machine_learning.datasets import ad_hoc_data
+import matplotlib.pyplot as plt
+
+feature_dim = 2
+training_dataset_size = 20
+testing_dataset_size = 10
+random_seed = 10598
+shots = 10000
+
+sample_Total, training_input, test_input, class_labels = ad_hoc_data(
+    training_size=training_dataset_size,
+    test_size=testing_dataset_size,
+    gap=0.3,
+    n=feature_dim
+)
+
+# Optional: Visualize the training data
+plt.scatter(training_input['x'][:, 0], training_input['x'][:, 1], c=training_input['y'], cmap='viridis')
+plt.title('Training Data Visualization')
+plt.xlabel('Feature 1')
+plt.ylabel('Feature 2')
+plt.show()
+```
+
+4. **Version-specific notes**  
+Make sure you are using a compatible version of Qiskit Machine Learning that supports these parameters in the `ad_hoc_data` function. As of Qiskit 0.30.0 and later, the `plot_data` parameter has been removed and plotting must be handled separately as shown above. Always check the latest documentation for any changes in function signatures and available parameters.

@@ -1,0 +1,38 @@
+1. **Root cause**
+
+- The circuit uses the deprecated/legacy `cnot` method instead of `cx`.
+- More importantly, `transpile` is called with the wrong keyword: `coupling_map` should be passed as `coupling_map=...` only in older Qiskit versions, but the layout behavior depends on whether routing is actually needed and whether the transpiler is given a target basis / backend constraints.
+- In this case, the circuit is not routed in a way that produces a non-`None` `final_layout` because the transpilation setup is incomplete for the intended check.
+
+2. **Reasoning**
+
+- `QuantumCircuit.cnot(0, 2)` is an old alias; `cx(0, 2)` is the standard controlled-NOT gate name.
+- A coupling map `0-1-2` does not directly support a `CX(0, 2)` edge, so the transpiler must insert swaps or otherwise route the circuit.
+- If the transpiler is not forced into a routing pass that changes physical qubit placement, `final_layout` can remain `None`.
+- To reliably obtain a final layout, use a routing-aware transpilation setup and inspect the returned `TranspileLayout` after routing.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit.transpiler import CouplingMap
+
+# Build the circuit using the modern CX gate
+qc = QuantumCircuit(3)
+qc.cx(0, 2)
+
+# Linear connectivity: 0 -- 1 -- 2
+coupling_map = CouplingMap([[0, 1], [1, 2]])
+
+# Transpile with routing enabled by the coupling map
+tqc = transpile(qc, coupling_map=coupling_map, optimization_level=0)
+
+print(tqc.layout.final_layout is None)  # Typically False when routing occurs
+print(tqc)
+```
+
+4. **Version-specific notes if relevant**
+
+- In modern Qiskit, `cx` is preferred over `cnot`.
+- `transpile(..., coupling_map=...)` is valid, but layout/routing results can vary with `optimization_level`, preset pass manager behavior, and Qiskit version.
+- If you specifically need a non-`None` `final_layout`, ensure the circuit requires routing and that the transpiler is not simplifying the circuit away before layout inspection.

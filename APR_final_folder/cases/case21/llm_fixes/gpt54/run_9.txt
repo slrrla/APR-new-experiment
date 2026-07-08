@@ -1,0 +1,85 @@
+1. **Root cause**
+
+The circuit implements the teleportation correction step incorrectly: it uses **quantum-controlled gates** `qc.cx(1, 2)` and `qc.cz(0, 2)` *after measuring qubits 0 and 1*, instead of applying **classically conditioned corrections** to qubit 2 based on the measurement outcomes.
+
+There is also a sequencing issue: `qc.measure(2, 2)` is added **after** the job is already executed, so qubit 2 is never actually measured in the submitted circuit.
+
+---
+
+2. **Reasoning**
+
+In quantum teleportation:
+
+- Qubit 0 contains the state to teleport.
+- Qubits 1 and 2 form a Bell pair.
+- After entangling and measuring qubits 0 and 1, the receiver must apply:
+  - `X` to qubit 2 if measurement bit from qubit 1 is 1
+  - `Z` to qubit 2 if measurement bit from qubit 0 is 1
+
+These are **conditional operations based on classical bits**, not quantum controls from qubits that have already been measured.
+
+Why the current code is wrong:
+
+- `qc.measure(0, 0)` and `qc.measure(1, 1)` collapse qubits 0 and 1.
+- Then `qc.cx(1, 2)` and `qc.cz(0, 2)` use those same qubits as quantum controls, which is not the teleportation protocol.
+- On simulators, this may still parse as a dynamic circuit or produce behavior not matching teleportation intent.
+- `qc.measure(2, 2)` is appended only **after** `backend.run(...)`, so the executed circuit does not include that measurement.
+
+Also, if the goal is to verify teleportation on a shot-based simulator, all measurements must be present before execution.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, ClassicalRegister, QuantumRegister
+from qiskit_aer import Aer
+
+# Registers
+q = QuantumRegister(3, "q")
+c = ClassicalRegister(3, "c")
+qc = QuantumCircuit(q, c)
+
+# Prepare the state to teleport: |1> on qubit 0
+qc.x(q[0])
+qc.barrier()
+
+# Create Bell pair between qubits 1 and 2
+qc.h(q[1])
+qc.cx(q[1], q[2])
+qc.barrier()
+
+# Teleportation protocol
+qc.cx(q[0], q[1])
+qc.h(q[0])
+qc.barrier()
+
+# Measure sender qubits
+qc.measure(q[0], c[0])
+qc.measure(q[1], c[1])
+
+# Apply classical corrections to receiver qubit
+qc.x(q[2]).c_if(c[1], 1)
+qc.z(q[2]).c_if(c[0], 1)
+
+# Measure receiver qubit
+qc.measure(q[2], c[2])
+
+# Execute
+backend = Aer.get_backend("aer_simulator")
+job = backend.run(qc, shots=1, memory=True)
+result = job.result()
+
+print("Memory:", result.get_memory())
+print(qc.draw())
+```
+
+---
+
+4. **Version-specific notes**
+
+- In modern Qiskit, `execute(...)` is no longer the preferred path; `backend.run(...)` is appropriate.
+- `Aer.get_backend("aer_simulator")` is generally preferred over legacy `"qasm_simulator"`.
+- The `.c_if(...)` pattern works in many Qiskit versions, but dynamic-circuit/classical-control support depends on backend capabilities.
+- If using newer primitives such as `StatevectorSampler`, note that teleportation with mid-circuit measurement and classical feed-forward is not the same as pure statevector evolution; Aer simulation is the better fit here.
+- `from qiskit import *` is discouraged; explicit imports are more robust across versions.

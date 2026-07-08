@@ -1,0 +1,52 @@
+1. **Root cause**  
+The code has multiple issues: 
+   - The `QuantumCircuit` is initialized with 3 qubits instead of 4, which causes an index error when trying to append the controlled GHZ gate to the circuit.
+   - The `DAGCircuit` operations are incorrectly structured, leading to redundant initialization and a lack of proper handling of the DAG nodes.
+
+2. **Reasoning**  
+The controlled GHZ gate (`cghz`) is being appended to a circuit that has only 3 qubits defined when the intention was to operate on a 4-qubit quantum register. Additionally, the construction of the `DAGCircuit` and substitution logic is overly complicated and has redundant code. The `substitute_node_with_dag` function should be called correctly after creating the unital DAG.
+
+3. **Fixed solution**  
+Here’s the corrected version of the code:
+
+```python
+from qiskit import QuantumRegister, QuantumCircuit
+from qiskit.converters import dag_to_circuit, circuit_to_dag
+from qiskit.circuit import ControlledGate
+from qiskit.dagcircuit import DAGCircuit
+
+# Define a quantum register with 4 qubits
+qr = QuantumRegister(4, 'qr')
+ghz_circuit = QuantumCircuit(3, name='ghz')
+ghz_circuit.h(0)
+ghz_circuit.cx(0, 1)
+ghz_circuit.cx(1, 2)
+ghz = ghz_circuit.to_gate()
+cghz = ghz.control(1)
+
+# Create a quantum circuit with the correct number of qubits
+circuit = QuantumCircuit(qr)
+circuit.append(cghz, [0, 1, 2, 3])  # Correctly using four qubit indices
+
+print(circuit)
+
+dag = circuit_to_dag(circuit)
+for node in dag.topological_op_nodes():
+    if isinstance(node.op, ControlledGate):
+        controlled_qubits = node.qargs[:node.op.num_ctrl_qubits]
+        unctl_dag = DAGCircuit()
+        for qreg in dag.qregs.values():
+            unctl_dag.add_qreg(qreg)
+
+        # Apply the base gate of the controlled gate
+        unctl_dag.apply_operation_back(node.op.base_gate,
+                                       node.qargs[node.op.num_ctrl_qubits:],
+                                       node.op.params)
+        # Substitute the original node with the unital DAG
+        dag.substitute_node_with_dag(node, unctl_dag)
+
+print(dag_to_circuit(dag))
+```
+
+4. **Version-specific notes if relevant**  
+This code is consistent with Qiskit version 0.31.0 and later. If earlier versions are used, ensure that APIs such as `dag_to_circuit`, `circuit_to_dag`, and `DAGCircuit` methods are still compatible, as function signatures and capabilities may vary. Always refer to the official Qiskit documentation for version-specific features and methods.

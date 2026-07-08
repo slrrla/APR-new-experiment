@@ -1,0 +1,53 @@
+1. **Root cause**
+
+`qc.p(0.24, 0)` is not the bug. The likely issue is the import style and version compatibility around `u1`/`p` and decomposition behavior.
+
+- `u1` was deprecated and replaced by `p` in newer Qiskit versions.
+- `decompose()` only expands composite instructions. A `p` gate is already a basis-level instruction in many versions, so `print(qc.decompose())` may appear to “do nothing,” but that is expected.
+
+2. **Reasoning**
+
+- In older Qiskit versions, `u1(lambda, qubit)` was valid.
+- In newer versions, `u1` was removed/deprecated in favor of `p(lambda, qubit)`.
+- Your replacement:
+  ```python
+  qc.p(0.24, 0)
+  ```
+  is correct for modern Qiskit.
+- If you expected `decompose()` to rewrite `p` into something else, that expectation is the problem. `decompose()` does not necessarily break down primitive gates further.
+- Also, `from qiskit import *` is discouraged and can be brittle across versions.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+
+qc = QuantumCircuit(1)
+qc.p(0.24, 0)
+
+print(qc)
+print(qc.decompose())
+```
+
+If you want to see a lower-level representation, use transpilation instead:
+
+```python
+from qiskit import QuantumCircuit, transpile
+
+qc = QuantumCircuit(1)
+qc.p(0.24, 0)
+
+tqc = transpile(qc, basis_gates=["u", "cx"])
+print(tqc)
+```
+
+4. **Version-specific notes**
+
+- **Older Qiskit**: `qc.u1(theta, qubit)` may still exist.
+- **Newer Qiskit**: use `qc.p(theta, qubit)` instead of `u1`.
+- `decompose()` behavior depends on whether the gate is composite. For `p`, seeing no further decomposition is normal.
+- Prefer:
+  ```python
+  from qiskit import QuantumCircuit
+  ```
+  over wildcard imports for better compatibility and clarity.

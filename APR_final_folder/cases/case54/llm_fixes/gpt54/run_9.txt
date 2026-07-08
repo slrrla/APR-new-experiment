@@ -1,0 +1,77 @@
+1. **Root cause**
+
+`QuantumCircuit.initialize('+++')` is invalid in the cited Qiskit version.  
+`initialize()` does **not** accept a string like `'+++'` as a label for 3 qubits. It expects either:
+
+- a valid statevector / amplitude list, or
+- a label string in the supported basis-label format (not `+` repeated this way in that version/API path).
+
+As a result, circuit construction fails before simulation or statevector retrieval.
+
+2. **Reasoning**
+
+The intent is to prepare the 3-qubit state
+
+\[
+|+\rangle^{\otimes 3}
+\]
+
+The most direct and robust way to do that is to apply a Hadamard gate to each qubit:
+
+```python
+circ.h([0, 1, 2])
+```
+
+This avoids any ambiguity in `initialize()` parsing and works cleanly with `AerSimulator(method='statevector')`.
+
+Also, when using `save_statevector()`, retrieving the saved data with `result().data()` is often the most reliable pattern with Aer. `get_statevector()` may depend on how the result object was populated and on version behavior.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.providers.aer import AerSimulator
+
+sim = AerSimulator(method='statevector')
+
+circ = QuantumCircuit(3)
+
+# Prepare |+++> = H on each qubit
+circ.h([0, 1, 2])
+
+# Save the final statevector
+circ.save_statevector()
+
+result = sim.run(circ).result()
+sv = result.data(0)['statevector']
+
+print(sv)
+```
+
+If you specifically want to use `Statevector` for verification:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.providers.aer import AerSimulator
+from qiskit.quantum_info import Statevector
+
+sim = AerSimulator(method='statevector')
+
+circ = QuantumCircuit(3)
+circ.h([0, 1, 2])
+circ.save_statevector()
+
+result = sim.run(circ).result()
+sv = result.data(0)['statevector']
+
+expected = Statevector.from_instruction(circ.remove_final_measurements(inplace=False))
+print("Simulated:", sv)
+print("Expected :", expected)
+```
+
+4. **Version-specific notes**
+
+- In older Qiskit Terra / Aer combinations, `initialize()` label handling is more limited and can be error-prone for symbolic labels like `'+++'`.
+- For preparing tensor products of `|+\rangle`, using `h()` gates is preferable and version-stable.
+- In simulator workflows, `result.data(0)['statevector']` after `save_statevector()` is often more reliable than `get_statevector(circ)` across versions.
+- If you truly need `initialize()`, provide an explicit statevector instead of a `+` label string.

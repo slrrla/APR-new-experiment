@@ -1,0 +1,191 @@
+1. **Root cause**
+
+The circuit is using `reset(ancillaries)` inside Grover iterations to “uncompute” workspace qubits. That is incorrect for a coherent quantum algorithm.
+
+`reset` is a non-unitary operation: it discards phase/coherence and effectively measures/reprepares qubits in `|0⟩`. In Grover’s oracle and diffusion steps, ancillas must be **uncomputed by reversing the gates that computed them**, not reset.
+
+There is also a logic issue in the oracle construction:
+- `x(ancillaries)` flips **all three** ancillas, including `ancillaries[0]`, which is just an intermediate workspace bit and should not participate in the final Boolean combination.
+- The diffusion operator is not implemented as the standard multi-controlled phase inversion on `|0000⟩`/`|1111⟩` in a clean reversible way.
+
+---
+
+2. **Reasoning**
+
+Grover requires each iteration to be unitary:
+
+- prepare superposition
+- apply oracle phase flip to marked states
+- apply diffusion operator
+
+If ancillas are reset mid-circuit, the state is no longer evolving coherently. This breaks amplitude amplification and produces incorrect counts.
+
+### Specific issues
+
+#### A. `reset` inside the loop
+These lines are the main bug:
+```python
+circuit.reset(ancillaries)
+...
+circuit.reset(ancillaries)
+```
+They should be replaced with explicit **uncomputation**:
+- reverse the Toffolis used to compute ancilla values
+- return ancillas to `|0⟩` coherently
+
+#### B. Oracle should phase-flip marked states reversibly
+You want to mark states satisfying:
+- `S0 * S1`
+- or `S1 * !S2 * S3`
+
+A clean reversible way is:
+1. compute each clause into ancillas
+2. combine them into a flag qubit
+3. use that flag to phase-flip the Grover ancilla `m_qubit`
+4. uncompute everything
+
+Because `m_qubit` is prepared in `|−⟩ = (|0⟩ - |1⟩)/√2`, a controlled-X onto it acts as a phase oracle.
+
+#### C. Diffusion operator
+The diffusion operator over 4 search qubits should be:
+- `H` on all search qubits
+- `X` on all search qubits
+- phase flip on `|1111⟩` (equivalently on `|0000⟩` depending on placement of X)
+- `X` on all search qubits
+- `H` on all search qubits
+
+This also must be done reversibly, using ancillas and then uncomputing them.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit_aer import Aer
+
+# Registers
+m_qubit = QuantumRegister(1, "m")
+search_register = QuantumRegister(4, "s")
+anc = QuantumRegister(3, "anc")
+result_register = ClassicalRegister(4, "c")
+
+circuit = QuantumCircuit(search_register, result_register, m_qubit, anc)
+
+# --- Initialization ---
+# Put m qubit into |->
+circuit.x(m_qubit[0])
+circuit.h(m_qubit[0])
+
+# Put search qubits into uniform superposition
+circuit.h(search_register)
+
+def oracle(qc, s, m, a):
+    """
+    Marks states satisfying:
+        (s0 AND s1) OR (s1 AND NOT s2 AND s3)
+
+    ancilla usage:
+      a[0] = intermediate for (s1 AND NOT s2)
+      a[1] = clause2 = (s1 AND NOT s2 AND s3)
+      a[2] = clause1 = (s0 AND s1)
+    """
+    # Compute clause2 = s1 & ~s2 & s3 into a[1]
+    qc.x(s[2])
+    qc.ccx(s[1], s[2], a[0])   # a[0] = s1 & ~s2
+    qc.ccx(s[3], a[0], a[1])   # a[1] = s3 & a[0]
+    qc.x(s[2])
+
+    # Compute clause1 = s0 & s1 into a[2]
+    qc.ccx(s[0], s[1], a[2])
+
+    # Apply phase flip if clause1 OR clause2 is true.
+    # Using De Morgan:
+    # OR(a[1], a[2]) = NOT( NOT a[1] AND NOT a[2] )
+    qc.x(a[1])
+    qc.x(a[2])
+    qc.ccx(a[1], a[2], m[0])
+    qc.x(a[1])
+    qc.x(a[2])
+    qc.x(m[0])  # convert NAND-style trigger into OR-trigger on |->
+    
+    # Uncompute clause1 and clause2
+    qc.ccx(s[0], s[1], a[2])
+
+    qc.x(s[2])
+    qc.ccx(s[3], a[0], a[1])
+    qc.ccx(s[1], s[2], a[0])
+    qc.x(s[2])
+
+def diffusion(qc, s, m, a):
+    """
+    Standard Grover diffusion on 4 search qubits.
+    Uses m[0] prepared in |->
+    """
+    qc.h(s)
+    qc.x(s)
+
+    # Multi-controlled phase flip on |1111>
+    qc.ccx(s[0], s[1], a[0])
+    qc.ccx(s[2], a[0], a[1])
+    qc.ccx(s[3], a[1], m[0])
+
+    # Uncompute ancillas
+    qc.ccx(s[2], a[0], a[1])
+    qc.ccx(s[0], s[1], a[0])
+
+    qc.x(s)
+    qc.h(s)
+
+# Number of Grover iterations for N=16 and 6 marked states is ~1.
+# Using 2 is possible but not optimal; keep 2 to preserve original structure.
+for _ in range(2):
+    oracle(circuit, search_register, m_qubit, anc)
+    diffusion(circuit, search_register, m_qubit, anc)
+
+# Measure
+circuit.measure(search_register, result_register)
+
+# Simulate
+backend_sim = Aer.get_backend("qasm_simulator")
+job_sim = backend_sim.run(circuit, shots=1024)
+result_sim = job_sim.result()
+
+print(result_sim.get_counts(circuit))
+```
+
+---
+
+4. **Version-specific notes**
+
+- **Qiskit Aer import**:
+  - Newer versions use:
+    ```python
+    from qiskit_aer import Aer
+    ```
+  - Older versions often used:
+    ```python
+    from qiskit import Aer
+    ```
+
+- **Execution API**:
+  - In newer setups, this is fine:
+    ```python
+    job = backend.run(circuit, shots=1024)
+    ```
+  - Older examples often used:
+    ```python
+    from qiskit import execute
+    job = execute(circuit, backend, shots=1024)
+    ```
+
+- **Register-wide gate application**:
+  - Calls like `circuit.h(search_register)` and `circuit.x(search_register)` are supported in modern Qiskit.
+  - If needed for compatibility, replace with loops:
+    ```python
+    for q in search_register:
+        circuit.h(q)
+    ```
+
+- **Algorithmic note**:
+  - For 4 search qubits (`N = 16`) and 6 marked states, the optimal number of Grover iterations is closer to **1** than **2**. Two iterations may overshoot amplification. The code above preserves your original loop count but fixes the quantum correctness.

@@ -1,0 +1,60 @@
+1. **Root cause**
+
+`qiskit.quantum_info.Operator.from_label()` does **not** accept gate names like `"CX"`. It only accepts a restricted set of **single-qubit basis/state labels** (for example `"I"`, `"X"`, `"Y"`, `"Z"`, `"H"`, `"S"`, `"T"`, `"0"`, `"1"`, `"+"`, `"-"`, `"r"`, `"l"`), and multi-character strings are interpreted as tensor products of those **single-qubit labels**.
+
+So:
+
+- `qi.Operator.from_label('HI')` is valid because it means `H ⊗ I`
+- `qi.Operator.from_label('CX')` is invalid because `"C"` is not a valid single-qubit label
+
+2. **Reasoning**
+
+`from_label()` is a convenience constructor for building operators from per-qubit symbolic labels, not for parsing circuit gate mnemonics.
+
+If you want the operator for a 2-qubit controlled-X gate, use one of these approaches:
+
+- build it from a circuit containing `cx`
+- construct it directly from `CXGate()`
+- use `qi.Operator(qc)` on a circuit
+
+`CXGate` is a gate object, while `"CX"` is just a string that `from_label()` cannot interpret.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import CXGate
+import qiskit.quantum_info as qi
+
+# Build a Bell-state circuit
+qc = QuantumCircuit(2)
+qc.h(0)
+qc.cx(0, 1)
+
+# Optional drawing
+# qc.draw('mpl')
+
+# Valid: tensor product of single-qubit labels
+op_hi = qi.Operator.from_label('HI')
+print("Operator from label 'HI':")
+print(op_hi)
+
+# Correct way to get the CX operator: from the gate object
+op_cx = qi.Operator(CXGate())
+print("\nOperator for CX gate:")
+print(op_cx)
+
+# Alternative: from a circuit containing only CX
+cx_circuit = QuantumCircuit(2)
+cx_circuit.cx(0, 1)
+op_cx_from_circuit = qi.Operator(cx_circuit)
+print("\nOperator for CX from circuit:")
+print(op_cx_from_circuit)
+```
+
+4. **Version-specific notes**
+
+- This behavior is consistent across modern Qiskit versions: `Operator.from_label()` is for label-based tensor-product construction, not gate-name parsing.
+- Importing `HGate` and `CXGate` from `qiskit.circuit.library` is the compatible modern approach.
+- `from qiskit import *` is discouraged; explicit imports like `from qiskit import QuantumCircuit` are more robust across versions.
+- If you only need the matrix for CX, `qi.Operator(CXGate())` is the most direct and version-stable fix.

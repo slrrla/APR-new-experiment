@@ -1,0 +1,36 @@
+1. **Root cause**
+   The issue lies in the measurement operation. The `measure` function is called with `qr` (the quantum register) as the first argument and `cr` (the classical register) as the second argument. However, the `measure` function requires a specific mapping from qubits to classical bits, which is not correctly specified in this code.
+
+2. **Reasoning**
+   The `ghz.measure(qr, cr)` line is meant to measure each qubit in the quantum register (`qr`) and store the results in the classical register (`cr`). However, in Qiskit, the correct usage of `measure` should map each qubit from the quantum register to a specific classical bit. In this case, it should be done using a loop or a specific mapping for each qubit.
+
+3. **Corrected solution**
+   Here’s the fixed code that properly measures each qubit in the quantum register and stores the results in the classical register:
+
+   ```python
+   from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, execute, Aer
+
+   qr = QuantumRegister(5, 'qr')
+   cr = ClassicalRegister(5, 'cr')
+   ghz = QuantumCircuit(qr, cr)
+
+   ghz.h(qr[0])
+   ghz.cx(qr[0], qr[1])
+   ghz.cx(qr[1], qr[2])
+   ghz.cx(qr[2], qr[3])
+   ghz.cx(qr[3], qr[4])
+   ghz.barrier(qr)
+
+   # Correctly measure each qubit into the classical register
+   for i in range(5):
+       ghz.measure(qr[i], cr[i])
+
+   ghz.draw()
+
+   sim_backend = Aer.get_backend('statevector_simulator')
+   sim_result = execute(ghz, sim_backend).result()
+   print(sim_result.get_statevector())
+   ```
+
+4. **Version-specific notes**
+   - Ensure you are using Qiskit version 0.27.0 or later, as the syntax and functionalities for `execute` and the circuit objects may differ in earlier versions. Always check the latest Qiskit documentation for any updates or changes in method signatures.

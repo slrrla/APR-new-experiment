@@ -1,0 +1,150 @@
+1. **Root cause**
+
+The circuit does **not prepare the intended state** for the observable  
+\[
+(Z \otimes I) - i (Y \otimes I).
+\]
+Specifically, `cz(0, 1)` has no effect because qubit `0` is never put into a superposition or excited state, so it remains in \(|0\rangle\). As a result, the final state is just \(|00\rangle\), and the expectation value is correctly `0`, not `1j`.
+
+There is also a **framework/version issue**: `qiskit.opflow` and `QuantumInstance` are deprecated/removed in newer Qiskit versions.
+
+---
+
+2. **Reasoning**
+
+Let’s inspect the circuit:
+
+```python
+state = QuantumCircuit(2)
+
+state.h(1)
+state.sdg(1)
+state.cz(0, 1)
+state.h(1)
+```
+
+Initial state:
+\[
+|00\rangle
+\]
+
+Apply `h(1)`:
+\[
+|0\rangle \otimes \frac{|0\rangle + |1\rangle}{\sqrt{2}}
+\]
+
+Apply `sdg(1)`:
+\[
+|0\rangle \otimes \frac{|0\rangle - i|1\rangle}{\sqrt{2}}
+\]
+
+Apply `cz(0,1)`:
+- `CZ` only adds a phase when both qubits are `|1⟩`.
+- But qubit `0` is still always `|0⟩`.
+- Therefore `cz(0,1)` acts as identity here.
+
+Apply final `h(1)`:
+This returns qubit 1 to some single-qubit state, but qubit 0 is still definitely `|0⟩`, and in fact the whole sequence simplifies to \(|00\rangle\).
+
+Now evaluate the observable on qubit 0:
+\[
+(Z - iY)|0\rangle
+\]
+Using
+\[
+Z|0\rangle = |0\rangle,\quad Y|0\rangle = i|1\rangle
+\]
+so
+\[
+-iY|0\rangle = -i(i|1\rangle)=|1\rangle
+\]
+thus
+\[
+(Z - iY)|0\rangle = |0\rangle + |1\rangle
+\]
+and
+\[
+\langle 0|(Z - iY)|0\rangle = 1
+\]
+Wait: that means for \(|00\rangle\), the expectation of \((Z \otimes I) - i(Y \otimes I)\) is actually `1`, not `1j`.
+
+The important point is that the code’s comment claiming `exp_val.eval() = 0+1j` is inconsistent with the actual circuit. The mismatch comes from preparing the wrong state/circuit relative to the intended expectation value.
+
+If the goal is to obtain expectation value `1j`, you need a state on qubit 0 such that:
+\[
+\langle Z \rangle - i \langle Y \rangle = i
+\]
+Since expectation values of Pauli operators are real, this requires:
+- \(\langle Z \rangle = 0\)
+- \(\langle Y \rangle = -1\)
+
+That is exactly the state
+\[
+|{-}i\rangle = \frac{|0\rangle - i|1\rangle}{\sqrt{2}}
+\]
+on qubit 0.
+
+So the fix is to prepare qubit 0 in that state directly, instead of applying gates to qubit 1 and using an ineffective `cz`.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import Statevector, SparsePauliOp
+from qiskit_aer import AerSimulator
+import numpy as np
+
+# Prepare qubit 0 in |-i> = (|0> - i|1>) / sqrt(2)
+# This gives <Z> = 0 and <Y> = -1, so <Z - iY> = i
+qc = QuantumCircuit(2)
+qc.h(0)
+qc.sdg(0)
+
+print(qc)
+
+# Observable: (Z ^ I) - 1j * (Y ^ I)
+# In qiskit.quantum_info form:
+obs = SparsePauliOp(["ZI", "YI"], coeffs=[1.0, -1j])
+
+# Exact statevector expectation value
+sv = Statevector.from_instruction(qc)
+exp_val = sv.expectation_value(obs)
+
+print("Statevector expectation:", exp_val)
+
+# Shot-based estimate using AerSimulator
+sim = AerSimulator()
+shots = 100000
+
+# Measure ZI expectation
+qc_z = qc.copy()
+qc_z.save_expectation_value(SparsePauliOp("ZI"), [0, 1], label="exp_z")
+
+# Measure YI expectation
+qc_y = qc.copy()
+qc_y.save_expectation_value(SparsePauliOp("YI"), [0, 1], label="exp_y")
+
+result_z = sim.run(qc_z, shots=shots).result()
+result_y = sim.run(qc_y, shots=shots).result()
+
+exp_z = result_z.data(0)["exp_z"]
+exp_y = result_y.data(0)["exp_y"]
+
+sampled_exp_val = exp_z - 1j * exp_y
+
+print("Sampled expectation:", sampled_exp_val)
+```
+
+---
+
+4. **Version-specific notes**
+
+- **`qiskit.opflow` is deprecated/removed** in modern Qiskit. Use:
+  - `qiskit.quantum_info.Statevector`
+  - `qiskit.quantum_info.SparsePauliOp`
+  - `AerSimulator` or primitives (`Estimator`) instead.
+- **`QuantumInstance` is deprecated/removed** in newer versions.
+- For older Qiskit versions, your original `opflow`-based structure may still run, but the circuit logic is still wrong for the claimed result.
+- In Qiskit 1.x+, prefer `qiskit_aer.AerSimulator` over older `Aer.get_backend('qasm_simulator')` patterns.

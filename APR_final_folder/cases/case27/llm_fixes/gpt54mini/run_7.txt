@@ -1,0 +1,64 @@
+1. **Root cause**
+
+The bug is in the inverse QFT implementation:
+
+```python
+circuit.cp(-pi / pow(2, j - i), j, i)
+```
+
+`cp` expects **qubit objects or qubit indices from the circuit register**, but this code passes raw integers `j` and `i`. In Qiskit, that does not target the intended qubits reliably and is semantically incorrect for the circuit register being used.
+
+There is also a secondary issue: the IQFT gate order is slightly nonstandard, and the controlled-phase angles are usually applied with the control on the more significant qubit and the target on the current qubit. The current indexing should be written explicitly using `qin[j]` and `qin[i]`.
+
+2. **Reasoning**
+
+- `QuantumCircuit.cp(theta, control, target)` applies a controlled-phase rotation between two **qubit operands**.
+- In the buggy code, `j` and `i` are loop indices, not qubit references.
+- The rest of the circuit uses `qin[...]` correctly, so the IQFT should do the same.
+- The algorithm itself is fine: swap bits, apply Hadamards, and then controlled phase rotations with negative angles.
+
+3. **Fixed solution**
+
+```python
+from math import pi, pow
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit_aer import AerSimulator
+
+def IQFT(circuit, qin, n):
+    # Reverse qubit order
+    for i in range(n // 2):
+        circuit.swap(qin[i], qin[n - 1 - i])
+
+    # Apply inverse QFT
+    for i in range(n):
+        circuit.h(qin[i])
+        for j in range(i + 1, n):
+            circuit.cp(-pi / pow(2, j - i), qin[j], qin[i])
+
+n = 3
+qin = QuantumRegister(n, "q")
+cr = ClassicalRegister(n, "c")
+circuit = QuantumCircuit(qin, cr, name="Inverse_Quantum_Fourier_Transform")
+
+circuit.h(qin)
+circuit.z(qin[2])
+circuit.s(qin[1])
+circuit.z(qin[0])
+circuit.t(qin[0])
+
+IQFT(circuit, qin, n)
+circuit.measure(qin, cr)
+
+backend = AerSimulator()
+result = backend.run(circuit, shots=500).result()
+
+counts = result.get_counts(circuit)
+print(counts)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, `AerSimulator` is the preferred backend interface.
+- `cp` is the correct replacement for deprecated `cu1`.
+- `result.get_counts(circuit)` is valid, but `result.get_counts()` also works in many cases.
+- If you want the IQFT to match textbook conventions exactly, keep the swap stage as shown; removing it changes qubit order in the output.

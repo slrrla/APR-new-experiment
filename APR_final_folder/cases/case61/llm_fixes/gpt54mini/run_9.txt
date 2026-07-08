@@ -1,0 +1,39 @@
+1. **Root cause**
+
+`QuantumCircuit.to_gate()` cannot convert a circuit with an **unbound global phase parameter** into a gate.  
+Here, `custom = QuantumCircuit(1, global_phase=x).to_gate()` creates a gate from a circuit whose global phase depends on `x`, but `x` is still symbolic at conversion time.
+
+2. **Reasoning**
+
+`global_phase` is part of the circuit’s metadata, and `to_gate()` requires the circuit to be fully defined in a way that can be represented as a gate. An unbound `Parameter` in `global_phase` is not supported in this conversion path.  
+Even though `base.assign_parameters({x: math.pi})` binds `x` later, the failure happens earlier when constructing `custom`.
+
+To fix this, bind the parameter **before** calling `to_gate()`, or avoid putting the parameter in `global_phase` until after binding.
+
+3. **Corrected solution**
+
+```python
+import math
+
+from qiskit.circuit import Parameter, QuantumCircuit
+from qiskit.quantum_info import Operator
+
+x = Parameter("x")
+
+# Build the circuit with symbolic global phase
+custom_circuit = QuantumCircuit(1, global_phase=x)
+
+# Bind parameters before converting to a gate
+custom_gate = custom_circuit.assign_parameters({x: math.pi}).to_gate()
+
+base = QuantumCircuit(1)
+base.append(custom_gate, [0], [])
+
+op = Operator(base)
+print(op)
+```
+
+4. **Version-specific notes if relevant**
+
+- This behavior is relevant in modern Qiskit Terra versions where `to_gate()` does not accept circuits with unresolved parameterized global phases.
+- If you need parameterized reusable components, consider keeping them as `QuantumCircuit` objects and binding parameters before conversion to `Gate`, or use `to_instruction()` only if the target workflow supports it similarly after binding.

@@ -1,0 +1,56 @@
+1. **Root cause**
+
+`outer_level.control()` is being applied to a `QuantumCircuit` that contains another circuit appended as a non-gate instruction. In this form, the nested circuit is not guaranteed to be in a controllable gate form, so creating a controlled version of `outer_level` can fail or behave inconsistently depending on Qiskit version.
+
+2. **Reasoning**
+
+In Qiskit, `.control()` is most reliable on `Gate` objects, not arbitrary nested `QuantumCircuit` objects containing appended circuit instructions.
+
+Here:
+
+- `inner_level` is a `QuantumCircuit`
+- it is appended directly into `outer_level`
+- then `outer_level.control()` is requested
+
+The issue is that the nested structure should be converted into gate/instruction form explicitly before being controlled. The safe pattern is:
+
+- convert `inner_level` to a gate with `.to_gate()`
+- append that gate into `outer_level`
+- convert `outer_level` to a gate
+- then call `.control()` on that gate
+- append the resulting controlled gate to `qc`
+
+This makes the operation hierarchy explicit and valid.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+
+# Main circuit: 1 control + 2 target qubits
+qc = QuantumCircuit(3)
+
+# Inner subcircuit
+inner_level = QuantumCircuit(2, name="inner")
+inner_level.x(0)
+inner_gate = inner_level.to_gate()
+
+# Outer subcircuit
+outer_level = QuantumCircuit(2, name="outer")
+outer_level.append(inner_gate, [0, 1])
+outer_gate = outer_level.to_gate()
+
+# Controlled version of the outer gate
+controlled_outer = outer_gate.control(1)
+
+# Apply to main circuit: control on qubit 0, targets on qubits 1 and 2
+qc.append(controlled_outer, [0, 1, 2])
+
+print(qc)
+```
+
+4. **Version-specific notes**
+
+- In older and some intermediate Qiskit versions, controlling a `QuantumCircuit` directly may fail when the circuit contains nested circuit instructions.
+- Using `.to_gate()` before `.control()` is the most portable and robust approach.
+- If a subcircuit contains measurements, resets, or other non-unitary operations, it cannot be converted to a gate or controlled as a unitary operation.

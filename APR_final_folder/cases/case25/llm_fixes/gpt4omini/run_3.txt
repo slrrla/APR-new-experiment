@@ -1,0 +1,51 @@
+1. **Root cause**  
+The primary issue in the code is that the `assemble(circuit)` function is called twice with the same circuit without resetting the circuit state in between. This leads to the first execution of the circuit being carried out, but the second execution does not reset the circuit, which can result in unexpected outcomes, particularly when using the QASM simulator.
+
+2. **Reasoning**  
+Quantum circuits in Qiskit maintain a state that can be affected by prior operations. When we run `assemble(circuit)` followed by `backend.run()`, the state of the circuit is altered. If we want to run the same circuit on different backends, we need to either create a new circuit instance or reset the existing circuit properly to ensure it starts from a clean state for each execution.
+
+3. **Fixed solution**  
+The corrected code involves removing the second `assemble(circuit)` call and ensuring that the circuit is separately created for each backend execution.
+
+```python
+from qiskit import QuantumCircuit, assemble
+from qiskit import Aer, execute
+from qiskit.tools.visualization import plot_histogram
+
+bit = 3
+bit_lst = list(range(bit))
+
+# Create the quantum circuit
+circuit = QuantumCircuit(bit, bit)
+circuit.reset(0)
+circuit.reset(1)
+circuit.reset(2)
+circuit.x(0)
+circuit.x(1)    
+circuit.ccx(0, 1, 2)
+circuit.barrier()
+circuit.measure(bit_lst, bit_lst)
+
+# Draw the circuit
+circuit.draw(output='mpl')
+
+# Run on statevector simulator
+backend_sv = Aer.get_backend('statevector_simulator')
+statevector = backend_sv.run(assemble(circuit)).result().get_statevector()
+print(statevector)
+
+# Run on qasm simulator
+backend_qasm = Aer.get_backend('qasm_simulator')
+counts1 = backend_qasm.run(assemble(circuit)).result().get_counts()
+print(counts1)
+
+# Save results to a file
+with open('result.txt', 'a') as f:
+    print(f'011 - {statevector} - {counts1}', file=f)
+
+# Plot histogram of counts
+plot_histogram([counts1], legend=['Simulator'])
+```
+
+4. **Version-specific notes if relevant**  
+This solution assumes the use of Qiskit version 0.20.0 or later, where the `assemble()` function is used to convert circuits into Qobj for execution on simulators. Users should ensure they are using a compatible version that supports the methods employed in this code.

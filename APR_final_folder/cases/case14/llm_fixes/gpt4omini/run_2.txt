@@ -1,0 +1,39 @@
+1. **Root cause**  
+The primary issue in the code is the use of the `~` operator with `StateFn` to create the observable expectation value. The `~` operator is not appropriate for the `StateFn` in this context since it does not correctly represent the desired operation of taking the adjoint of the state function, which is required for the calculation of the expectation value with respect to the observable.
+
+2. **Reasoning**  
+To compute the expectation value of an observable with respect to a state, we need to use the correct formulation of the expectation value, which involves the inner product of the state and the observable applied to that state. The current usage of `~StateFn(obs)` does not construct the desired operator correctly. Instead, we need to use the `StateFn` to represent both the observable and the quantum state properly.
+
+3. **Corrected solution**  
+Here is the corrected version of the code:
+
+```python
+from qiskit import Aer, QuantumCircuit
+from qiskit.opflow import CircuitSampler, StateFn, Z, Y, I, PauliSumOp
+from qiskit.utils import QuantumInstance
+
+# Create a quantum circuit
+state = QuantumCircuit(2)
+state.h(1)
+state.sdg(1)
+state.cz(0, 1)
+state.h(1)
+print(state)
+
+# Define the observable
+obs = PauliSumOp.from_list([('Z', 1), ('Y', -1j)])
+
+# Create StateFn for the state and observable
+state_fn = StateFn(state)
+obs_fn = StateFn(obs)
+
+# Correctly calculate the expectation value
+exp_val = obs_fn @ state_fn
+
+print('Eval ', exp_val.eval())  # Expect to evaluate to correct value
+print('Qasm ', CircuitSampler(QuantumInstance(Aer.get_backend('qasm_simulator'),
+                               shots=100000)).convert(exp_val).eval())  # Expect to evaluate to 0 (up to shot noise)
+```
+
+4. **Version-specific notes**  
+This code assumes you are using Qiskit version 0.31.0 or later, where `PauliSumOp` is introduced to handle observables more conveniently. If you are using an earlier version, you may need to adjust the observable representation accordingly. The `PauliSumOp` provides a straightforward way to define and manipulate operators in the context of quantum circuits and operators.

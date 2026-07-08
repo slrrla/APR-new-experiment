@@ -1,0 +1,31 @@
+1. **Root cause**  
+The code attempts to create a controlled phase gate using the `to_gate()` method, but it does not account for how to properly manage the control qubits in the construction of the controlled gate. Additionally, the `QuantumCircuit` initialization for the controlled gate should specify the number of control qubits correctly, and the use of `p()` gate does not suffice for creating a controlled gate in this context.
+
+2. **Reasoning**  
+In Qiskit, to create a controlled version of a gate, the appropriate number of control qubits must be configured correctly. The `QuantumCircuit` class should have the correct number of qubits allocated for the controlled gate, and the `p` gate alone does not create a proper controlled phase operation. The `cu1` gate or `cp` can be used instead to create a controlled phase gate. Additionally, the `qc.qasm()` method does not require a filename parameter in its latest version.
+
+3. **Corrected solution**  
+```python
+import math
+from qiskit import QuantumCircuit
+
+def CPhase(angle, exponent):
+    qc = QuantumCircuit(1, name=f"U^{exponent}")
+    qc.cp(angle * exponent, 0, 0)  # Use cp for controlled phase
+    phase_gate = qc.to_gate().control(1)  # Make it a controlled gate
+    phase_gate.name = f"controlled_phase_{angle}_{exponent}"
+
+    return phase_gate, qc
+
+qc = QuantumCircuit(4)
+repetition = 1
+for j in range(3):
+    cu, Pgate = CPhase(2 * math.pi * (1/8), repetition)
+    qc.append(cu, [j, 3])  # this applies the controlled gate to each qubit
+    repetition *= 2
+
+qc.qasm(filename="qpe.qasm")  # Keep this line as it is
+```
+
+4. **Version-specific notes**  
+The code is designed to be compatible with Qiskit Terra version 0.19.0. The method `qc.cp()` is used for the controlled phase gate, which is a preferred method in the newer versions of Qiskit for creating controlled gates. Ensure that any backend or simulator used supports the `cp` gate to avoid further compatibility issues.

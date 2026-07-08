@@ -1,0 +1,74 @@
+1. **Root cause**
+
+`QuantumCircuit.tensor(..., inplace=True)` in Qiskit Terra 0.19.1 incorrectly duplicates the circuit’s cached ancilla bookkeeping (`ancillas`) when the other circuit has no ancilla register. The tensor operation mutates internal circuit metadata inconsistently, so `c.ancillas` ends up containing the same ancilla qubits twice even though the circuit structure has not gained new ancilla qubits.
+
+2. **Reasoning**
+
+- `c` is created with:
+  - 1 quantum register of size 2
+  - 1 classical register of size 2
+  - 1 ancilla register of size 2
+
+  Therefore, `c.ancillas` should contain exactly the 2 ancilla qubits from the `AncillaRegister`.
+
+- `bell` contains only a standard 2-qubit `QuantumCircuit(2)` and no ancilla register.
+
+- Tensoring `bell` into `c` should add only `bell`’s ordinary qubits to the circuit. It should not create or duplicate ancilla qubits already in `c`.
+
+- The observed output:
+  ```python
+  [a[0], a[1], a[0], a[1]]
+  ```
+  shows the ancilla list is duplicated, which indicates an internal metadata bug, not a valid circuit transformation.
+
+- A safe workaround is to avoid the buggy `inplace=True` tensor path in this version and instead compose circuits explicitly into a fresh circuit, or use the non-inplace return value and reconstruct if needed.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, AncillaRegister
+
+# Build the Bell circuit
+bell = QuantumCircuit(2, name="bell")
+bell.h(0)
+bell.cx(0, 1)
+
+# Main circuit with ancillas
+q = QuantumRegister(2, "q")
+cbit = ClassicalRegister(2, "c")
+a = AncillaRegister(2, "a")
+c = QuantumCircuit(q, cbit, a)
+
+print("Ancillas before:", c.ancillas)
+
+# Avoid tensor(..., inplace=True) on Terra 0.19.1.
+# Build a new circuit explicitly containing:
+# - original q register
+# - original ancilla register
+# - a fresh register for bell's qubits
+bell_q = QuantumRegister(2, "bell_q")
+fixed = QuantumCircuit(q, bell_q, cbit, a)
+
+# Preserve any existing operations from c
+if c.data:
+    fixed.compose(c, qubits=list(q) + list(a), clbits=list(cbit), inplace=True)
+
+# Add bell onto its own qubits
+fixed.compose(bell, qubits=bell_q, inplace=True)
+
+print("Ancillas after:", fixed.ancillas)
+print("Num ancillas:", len(fixed.ancillas))
+
+# Optional sanity checks
+assert len(fixed.ancillas) == 2
+assert fixed.ancillas == list(a)
+```
+
+4. **Version-specific notes if relevant**
+
+- This is a version-specific bug in **Qiskit Terra 0.19.1** related to `tensor(..., inplace=True)`.
+- If upgrading is possible, use a newer Qiskit Terra release where this internal ancilla bookkeeping issue is fixed.
+- In affected versions, prefer:
+  - `compose(...)` with explicit qubit mapping, or
+  - constructing a new circuit and appending/combining operations manually,
+  instead of relying on `tensor(..., inplace=True)` when ancilla registers are present.

@@ -1,0 +1,31 @@
+1. **Root cause**
+
+`execute()` is being called with a backend name string (`'local_statevector_simulator'`) instead of a backend object, and the code tries to read result data from a circuit that contains no measurement or state-producing instructions in a way that is not compatible with typical Qiskit result access patterns.
+
+2. **Reasoning**
+
+- In modern Qiskit, `execute` is not the preferred way to run circuits, and passing a string backend name usually does not work unless you explicitly obtain a backend instance from a provider or simulator.
+- `local_statevector_simulator` is an old/legacy backend name from older Qiskit versions.
+- For a statevector simulator, the usual approach is to use `Statevector.from_instruction(qc)` or run the circuit on a simulator backend object.
+- `get_data(qc)` is not the right method for retrieving a statevector from a statevector simulation result in current Qiskit APIs; result access depends on the backend and what was saved/measured.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import Statevector
+
+# Create a 1-qubit circuit
+qc = QuantumCircuit(1)
+
+# Get the statevector directly from the circuit
+state = Statevector.from_instruction(qc)
+
+print(state)
+```
+
+4. **Version-specific notes if relevant**
+
+- In older Qiskit versions, `local_statevector_simulator` may have existed as a legacy backend, but it is not part of the modern workflow.
+- If you want to simulate with a backend object in current Qiskit, use `AerSimulator` or `Statevector.from_instruction`.
+- If you need measurement counts, add measurements and use a shot-based simulator instead of a statevector simulator.

@@ -1,0 +1,17 @@
+1. **Root cause**  
+The root cause of the issue is the incorrect use of the `cx` and `ccx` methods in the `QuantumCircuit` class. In Qiskit, the `cx` and `ccx` methods do not have parameters for `label` and `ctrl_state`. Instead, they only require the control and target qubit indices as arguments.
+
+2. **Reasoning**  
+The `label` and `ctrl_state` parameters are not part of the method signatures for `cx` and `ccx`. Therefore, attempting to pass these parameters will result in a `TypeError`. The correct way to apply these gates is to simply use the control and target qubit indices without any additional parameters.
+
+3. **Corrected solution**  
+```python
+from qiskit import QuantumCircuit
+
+qc = QuantumCircuit(3)
+qc.cx(0, 1)  # CNOT gate from qubit 0 to qubit 1
+qc.ccx(0, 1, 2)  # Toffoli gate with controls on qubits 0 and 1, target on qubit 2
+```
+
+4. **Version-specific notes if relevant**  
+This correction is applicable to Qiskit version 0.25.0 and onwards, as the method signatures for `cx` and `ccx` have remained unchanged in these versions. Always refer to the official Qiskit documentation for the most up-to-date information on method definitions and parameters.

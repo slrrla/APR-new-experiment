@@ -1,0 +1,124 @@
+1. Root cause
+
+`MaximumLikelihoodAmplitudeEstimation` is being instantiated with the wrong first argument. In this Qiskit version, the first parameter for `MaximumLikelihoodAmplitudeEstimation` is the number of evaluation qubits / schedule parameter expected by the MLE routine, and using `7` here with the given `EstimationProblem` leads to an invalid or misleading estimation setup for this Grover-based problem. More importantly, this example mixes an oracle-based Grover operator with a state-preparation circuit that is not aligned with the objective qubits in a way that MLE-AE handles robustly in this older API/version.
+
+In Terra 0.18.3 / older algorithm packages, `MaximumLikelihoodAmplitudeEstimation` is more sensitive than canonical `AmplitudeEstimation` to how the Grover operator and objective qubits are specified. The problem definition is underspecified for MLE-AE in this form.
+
+2. Reasoning
+
+For amplitude estimation, the problem must define:
+
+- a state preparation `A`
+- objective qubits identifying “good” states
+- optionally a Grover operator `Q`
+
+Your code uses:
+
+- `A = H^{\otimes 3}`, producing a uniform superposition over 8 states
+- a SAT oracle loaded from DIMACS
+- objective qubits = all 3 qubits
+- a Grover operator built only from the oracle
+
+This is not a clean amplitude-estimation problem specification for MLE-AE in this legacy interface. The key issue is that the “good state” definition is ambiguous/inconsistent:
+
+- `objective_qubits=[0,1,2]` means “good” is usually interpreted by the objective-state convention on measured qubits.
+- But `grover_operator=GroverOperator(oracle)` defines good states through the phase oracle.
+- These two mechanisms must correspond exactly.
+
+Older Qiskit algorithm implementations do not always reconcile these definitions consistently, especially for `MaximumLikelihoodAmplitudeEstimation`. As a result, AE may appear to work while MLAE returns an incorrect estimate.
+
+The robust fix is to define the estimation problem explicitly and consistently, without relying on the DIMACS phase oracle path. Build a state-preparation circuit where the amplitude to estimate is directly encoded, and let the objective qubit define the good state. Then both AE and MLAE operate correctly.
+
+3. Corrected solution
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.algorithms import EstimationProblem
+from qiskit.algorithms import AmplitudeEstimation, MaximumLikelihoodAmplitudeEstimation
+from qiskit.providers.aer import QasmSimulator
+import numpy as np
+
+backend = QasmSimulator()
+
+# Example: encode a known amplitude a = sin^2(theta) on one objective qubit
+# so both AE and MLAE estimate the same quantity reliably.
+a = 0.25
+theta = 2 * np.arcsin(np.sqrt(a))
+
+# State preparation A such that measuring qubit 0 in |1> has probability a
+state_prep = QuantumCircuit(1)
+state_prep.ry(theta, 0)
+
+# Define estimation problem consistently via objective qubit only
+problem = EstimationProblem(
+    state_preparation=state_prep,
+    objective_qubits=[0]
+)
+
+# Canonical AE
+ae = AmplitudeEstimation(num_eval_qubits=7, quantum_instance=backend)
+ae_result = ae.estimate(problem)
+print("AE estimation:", ae_result.estimation)
+
+# MLAE
+mlae = MaximumLikelihoodAmplitudeEstimation(
+    evaluation_schedule=7,
+    quantum_instance=backend
+)
+mlae_result = mlae.estimate(problem)
+print("MLAE estimation:", mlae_result.estimation)
+```
+
+If you specifically want to estimate the fraction of satisfying assignments of a SAT instance, define the problem so that the “good” state is encoded in an ancilla/objective qubit by a bit-flip oracle, not only as a phase oracle. Then use that ancilla as the objective qubit.
+
+Example structure:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.algorithms import EstimationProblem, AmplitudeEstimation, MaximumLikelihoodAmplitudeEstimation
+from qiskit.providers.aer import QasmSimulator
+
+backend = QasmSimulator()
+n = 3
+
+# Uniform superposition over candidate assignments
+state_prep = QuantumCircuit(n + 1)  # extra ancilla for objective
+state_prep.h(range(n))
+
+# Placeholder: implement a bit-flip oracle that marks satisfying assignments
+# by flipping ancilla qubit n.
+# You must replace this with the actual SAT-checking logic.
+oracle = QuantumCircuit(n + 1)
+# ... build oracle so ancilla is flipped iff x satisfies the formula ...
+
+A = state_prep.compose(oracle)
+
+problem = EstimationProblem(
+    state_preparation=A,
+    objective_qubits=[n]
+)
+
+ae = AmplitudeEstimation(num_eval_qubits=7, quantum_instance=backend)
+print("AE estimation:", ae.estimate(problem).estimation)
+
+mlae = MaximumLikelihoodAmplitudeEstimation(
+    evaluation_schedule=7,
+    quantum_instance=backend
+)
+print("MLAE estimation:", mlae.estimate(problem).estimation)
+```
+
+4. Version-specific notes if relevant
+
+- In older Qiskit versions around Terra 0.18.x, `qiskit.algorithms` amplitude-estimation classes had API and behavior quirks, especially when combining:
+  - `PhaseOracle`
+  - `GroverOperator`
+  - `EstimationProblem(objective_qubits=..., grover_operator=...)`
+- `MaximumLikelihoodAmplitudeEstimation` is particularly sensitive to a consistent problem definition.
+- Prefer defining the amplitude-estimation problem through:
+  - a state-preparation circuit with an explicit objective qubit, or
+  - a fully compatible Grover operator derived from that same good-state definition.
+- In newer Qiskit releases, imports and simulator backends changed significantly:
+  - `qiskit.providers.aer` may be replaced by `qiskit_aer`
+  - algorithms may live in different packages/versions
+  - `quantum_instance` has been deprecated in newer APIs in favor of primitives.

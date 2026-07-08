@@ -1,0 +1,44 @@
+1. **Root cause**
+
+`Suzuki` from `qiskit.opflow` in Terra 0.36 is not the right object to use for directly converting `time * H` into a circuit in this way. The opflow/Suzuki path is deprecated and brittle in this version, and the expression is also mixing operator scaling and parameter binding in a way that can trigger runtime errors.
+
+2. **Reasoning**
+
+- `X` and `Z` from `qiskit.opflow` are operator primitives, not circuit gates.
+- `Suzuki(...).convert(...)` expects an opflow operator expression that it can synthesize, but this API was already in a transitional/deprecated state in Terra 0.36.
+- Binding a `Parameter` after conversion is unnecessary and can fail depending on the internal object returned by `convert`.
+- The robust approach in Terra 0.36 is to use the circuit synthesis utilities directly, or if you need a parameterized circuit, build it as a `QuantumCircuit` with `PauliEvolutionGate`/`PauliTrotterEvolution`-style synthesis rather than opflow conversion.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit import Parameter
+from qiskit.opflow import X, Z
+from qiskit.opflow.evolutions import PauliTrotterEvolution
+from qiskit.opflow import CircuitStateFn
+
+time = 11.0
+t = Parameter("t")
+
+# Define the Hamiltonian as an opflow operator
+H = (X ^ X ^ X) + (Z ^ Z ^ Z)
+
+# Use the evolution primitive instead of Suzuki.convert directly
+evo = PauliTrotterEvolution(reps=1)
+
+# Numeric time
+U1 = evo.convert((-1j * time) * H).to_circuit()
+print(U1)
+
+# Parameterized time
+U2 = evo.convert((-1j * t) * H).to_circuit()
+U2_t = U2.bind_parameters({t: time})
+print(U2_t)
+```
+
+4. **Version-specific notes**
+
+- In **Qiskit Terra 0.36.0**, `qiskit.opflow` is deprecated and many operator-evolution workflows are fragile.
+- Prefer newer circuit-based evolution APIs in later Qiskit versions.
+- If you must stay on Terra 0.36, use `PauliTrotterEvolution` (or equivalent circuit synthesis) rather than calling `Suzuki.convert(...)` directly on scaled operators.

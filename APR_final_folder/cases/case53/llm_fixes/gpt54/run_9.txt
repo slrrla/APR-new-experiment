@@ -1,0 +1,74 @@
+1. **Root cause**
+
+The code mixes APIs that are not compatible in **Qiskit Terra 0.19.0**:
+
+- `PauliEvolutionGate(..., synthesis=MatrixExponential())` with an **opflow** operator (`I, X, Y, Z` algebra) is problematic in that version.
+- The failure is triggered when the parameterized evolution gate is later processed/decomposed after binding.
+- Also, `bind_parameters` usage is version-sensitive; passing a list is not the robust choice here.
+
+2. **Reasoning**
+
+In Terra 0.19.0, `PauliEvolutionGate` was still relatively new and had rough edges around:
+
+- accepting operators built from `qiskit.opflow`,
+- parameterized evolution time,
+- and synthesis via `MatrixExponential`.
+
+`op = (I ^ X ^ Y) + (I ^ Y ^ X) - (Z ^ Z ^ I)` creates an **opflow** expression, not a `SparsePauliOp`/Pauli operator from `quantum_info`. In newer Qiskit versions, the evolution stack became much more consistent around `SparsePauliOp`, but in 0.19.0 this combination can fail at runtime during decomposition/synthesis.
+
+A reliable fix is to avoid the incompatible path and build the unitary directly from the matrix exponential of the Hamiltonian, then append it as a `UnitaryGate`. This preserves the intended evolution
+\[
+U(t)=e^{-i t H}
+\]
+without relying on the buggy synthesis path.
+
+3. **Corrected solution**
+```python
+import numpy as np
+from scipy.linalg import expm
+
+from qiskit.circuit import QuantumCircuit, Parameter
+from qiskit.extensions import UnitaryGate
+from qiskit.opflow import I, X, Y, Z
+from qiskit.quantum_info import Operator
+
+# evolution time and operator we evolve
+time = Parameter("t")
+op = (I ^ X ^ Y) + (I ^ Y ^ X) - (Z ^ Z ^ I)
+
+# Build the Hamiltonian matrix explicitly
+H = Operator(op).data
+
+# Create a parameterized circuit by rebuilding the unitary after binding
+circuit = QuantumCircuit(op.num_qubits)
+
+print("Parameterized circuit template:")
+print(circuit.draw())
+
+# bind time to some value and obtain matrix
+value = 0.23
+
+# U(t) = exp(-i t H)
+U = expm(-1j * value * H)
+
+# Append as a unitary gate
+bound = QuantumCircuit(op.num_qubits)
+bound.append(UnitaryGate(U, label=f"exp(-iHt), t={value}"), range(op.num_qubits))
+
+print("\nBound circuit:")
+print(bound.draw())
+
+print("\nDecomposed circuit:")
+print(bound.decompose())
+```
+
+4. **Version-specific notes**
+
+- In **Terra 0.19.0**, `PauliEvolutionGate` + `MatrixExponential` + **opflow** operators can fail at runtime.
+- If you want to keep using `PauliEvolutionGate`, upgrading Qiskit is the best long-term fix.
+- In newer Qiskit versions, prefer `SparsePauliOp` from `qiskit.quantum_info` instead of `qiskit.opflow`, since `opflow` has been deprecated and removed from modern releases.
+- Also prefer explicit parameter binding by mapping:
+  ```python
+  circuit.assign_parameters({time: value})
+  ```
+  rather than positional list binding, which is less robust across versions.

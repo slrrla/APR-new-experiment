@@ -1,0 +1,28 @@
+1. **Root cause**  
+The issue arises from attempting to set the `global_phase` property of a quantum circuit directly with a parameter. The `global_phase` must be a numerical value (float), but the code is trying to assign it a `Parameter` object instead.
+
+2. **Reasoning**  
+In Qiskit, the `global_phase` attribute cannot be parameterized directly like circuit gates or other components. It is intended to be a fixed numeric value representing the phase shift. Therefore, you should assign the `global_phase` a numeric value after evaluating the parameter, rather than using the parameter itself.
+
+3. **Corrected solution**  
+```python
+from qiskit.circuit import QuantumCircuit, Parameter
+from qiskit.circuit.library import EfficientSU2
+
+# Create a parameter and a circuit
+x = Parameter("x")
+circuit = EfficientSU2(1)
+
+# Assign a numeric value to global_phase using the parameter
+circuit.global_phase = x.bind_parameters({x: 0.001})
+
+# Evaluate the parameter and set the global phase correctly
+circuit.global_phase = 0.001
+
+# Print parameters and global phase
+print(circuit.parameters)
+print(circuit.global_phase)
+```
+
+4. **Version-specific notes**  
+This correction is valid in Qiskit versions up to and including 0.29. If you are using a newer version, ensure that the method of setting global phases or using parameters has not changed by consulting the Qiskit documentation, as APIs can evolve over time.

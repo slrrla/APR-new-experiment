@@ -1,0 +1,54 @@
+1. **Root cause**
+
+`qiskit.quantum_info.Operator.from_label()` does **not** accept multi-qubit gate names like `'CX'`. It only accepts **state/operator labels composed from single-qubit basis symbols** such as `I, X, Y, Z, H, S, T, 0, 1, +, -, r, l`, etc.  
+So `'HI'` is valid as a tensor-product label, but `'CX'` is interpreted as characters `C` and `X`, and `C` is not a valid label symbol.
+
+2. **Reasoning**
+
+- `qi.Operator.from_label('HI')` works because it means the tensor product of `H` on one qubit and `I` on the other.
+- `qi.Operator.from_label('CX')` fails because `from_label` is **not a gate-name parser**.
+- If you want the operator matrix for a controlled-X gate, construct it from:
+  - a circuit containing `cx`, or
+  - the `CXGate()` object directly.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import CXGate
+import qiskit.quantum_info as qi
+
+# Build a Bell-state circuit
+qc = QuantumCircuit(2)
+qc.h(0)
+qc.cx(0, 1)
+
+# Optional drawing
+# qc.draw("mpl")
+
+# Valid: tensor-product label
+op_hi = qi.Operator.from_label("HI")
+print("Operator from label 'HI':")
+print(op_hi.data)
+
+# Correct way 1: build the CX operator from the gate object
+op_cx_gate = qi.Operator(CXGate())
+print("\nOperator for CX from CXGate():")
+print(op_cx_gate.data)
+
+# Correct way 2: build the CX operator from a circuit
+cx_circ = QuantumCircuit(2)
+cx_circ.cx(0, 1)
+op_cx_circuit = qi.Operator(cx_circ)
+print("\nOperator for CX from circuit:")
+print(op_cx_circuit.data)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, importing standard gates from `qiskit.circuit.library` is appropriate:
+  ```python
+  from qiskit.circuit.library import HGate, CXGate
+  ```
+- Older imports from `qiskit.extensions` may not be compatible with newer releases.
+- The behavior of `Operator.from_label()` is consistent here: it is for **label-based tensor products of single-qubit primitives**, not named multi-qubit gates like `CX`, `CZ`, `SWAP`, etc.

@@ -1,0 +1,30 @@
+1. **Root cause**  
+The main issue in the provided code is the incorrect use of the `global_phase` parameter when creating a `QuantumCircuit`. The `global_phase` is not a valid argument for the `QuantumCircuit` constructor, which leads to an error when trying to create the `custom` gate.
+
+2. **Reasoning**  
+In Qiskit, the `QuantumCircuit` class does not accept `global_phase` as a parameter during instantiation. The global phase can be applied to a gate or circuit after its creation. Moreover, the `Operator` class expects a valid quantum circuit or gate to construct the operator, which is not correctly created in this case.
+
+3. **Corrected solution**  
+Here's the fixed version of the code that correctly applies a global phase to the custom gate:
+
+```python
+import math
+from qiskit.circuit import Parameter, QuantumCircuit
+from qiskit.quantum_info import Operator
+
+x = Parameter("x")
+
+# Create a base circuit and apply the global phase as an operation
+base = QuantumCircuit(1)
+base.global_phase = x  # Set the global phase
+
+# Create the custom gate and append it to the base circuit
+custom = base.to_gate()
+base.append(custom, [0])
+
+# Assign the parameter and create the operator
+operator = Operator(base.assign_parameters({x: math.pi}))
+```
+
+4. **Version-specific notes if relevant**  
+This code assumes you are using a version of Qiskit that supports the `global_phase` attribute on `QuantumCircuit`, available in recent versions. Make sure to verify compatibility if using a significantly older version of Qiskit.

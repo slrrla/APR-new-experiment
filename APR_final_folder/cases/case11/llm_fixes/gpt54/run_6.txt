@@ -1,0 +1,50 @@
+1. **Root cause**
+
+`global_phase` is not reliably parameter-bindable in this usage. Setting `circuit.global_phase = x` with a `Parameter` and then calling `assign_parameters(..., inplace=True)` does not consistently update the circuit’s global phase, because parameter assignment primarily targets parameterized instructions/expressions in the circuit data, and support for symbolic `global_phase` depends on Qiskit version.
+
+2. **Reasoning**
+
+- `EfficientSU2(1)` creates a parameterized circuit with its own rotation parameters.
+- You then create a new parameter `x` and assign it to `circuit.global_phase`.
+- Although `x` may appear conceptually as a circuit parameter, `global_phase` is metadata-like and historically has not behaved the same way as gate parameters under binding.
+- As a result, `assign_parameters({x: 0.001}, inplace=True)` may leave `global_phase` unchanged as a symbolic parameter, or behave inconsistently across versions.
+- The safe fix is to assign a numeric value directly to `global_phase`, or if symbolic handling is needed, create a new circuit with the desired numeric phase explicitly set.
+
+3. **Corrected solution**
+```python
+from qiskit.circuit import Parameter
+from qiskit.circuit.library import EfficientSU2
+
+# Create the ansatz
+circuit = EfficientSU2(1)
+
+# Bind the ansatz parameters if desired
+bound = circuit.assign_parameters(
+    {p: 0.0 for p in circuit.parameters},
+    inplace=False
+)
+
+# Set global phase directly to a numeric value
+bound.global_phase = 0.001
+
+print(bound.parameters)     # Should no longer include ansatz params if all were bound
+print(bound.global_phase)   # 0.001
+```
+
+If you specifically want to keep the ansatz parameters symbolic and only set the global phase numerically:
+
+```python
+from qiskit.circuit.library import EfficientSU2
+
+circuit = EfficientSU2(1)
+circuit.global_phase = 0.001
+
+print(circuit.parameters)
+print(circuit.global_phase)
+```
+
+4. **Version-specific notes**
+
+- In some Qiskit versions, symbolic `global_phase` may be accepted syntactically but not fully participate in `assign_parameters` the same way gate parameters do.
+- If you need symbolic phase manipulation, check your installed Qiskit version’s `QuantumCircuit.global_phase` behavior and whether it supports `ParameterExpression` binding.
+- For portable code across versions, prefer assigning a numeric `global_phase` directly after parameter binding.

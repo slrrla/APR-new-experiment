@@ -1,0 +1,47 @@
+1. **Root cause**  
+The code is attempting to create a controlled version of a gate and then manipulate the DAG representation of the quantum circuit. However, there are issues when applying the operation back using `DAGCircuit`. Specifically, `DAGCircuit.apply_operation_back` is not correctly used with respect to the qubits, and there is redundant creation of `unctl_dag`.
+
+2. **Reasoning**  
+The `apply_operation_back` method expects the qubits to be specified correctly based on the index of the control qubits and target qubits. The code also redundantly initializes `unctl_dag` twice, which is unnecessary and can lead to confusion. Furthermore, the use of `dag.substitute_node_with_dag` must ensure that the replacement is correctly handled with respect to the entire DAG structure.
+
+3. **Fixed solution**  
+The corrected code is as follows:
+
+```python
+from qiskit import QuantumRegister, QuantumCircuit
+from qiskit.converters import dag_to_circuit, circuit_to_dag
+from qiskit.circuit import ControlledGate
+from qiskit.dagcircuit import DAGCircuit
+
+qr = QuantumRegister(4, 'qr')
+ghz_circuit = QuantumCircuit(3, name='ghz')
+ghz_circuit.h(0)
+ghz_circuit.cx(0, 1)
+ghz_circuit.cx(1, 2)
+ghz = ghz_circuit.to_gate()
+cghz = ghz.control(1)
+circuit = QuantumCircuit(qr)
+circuit.append(cghz, [3, 1, 0, 2])
+
+print(circuit)
+
+dag = circuit_to_dag(circuit)
+for node in dag.topological_op_nodes():
+    if isinstance(node.op, ControlledGate):
+        controlled_qubits = node.qargs[:node.op.num_ctrl_qubits]
+        target_qubits = node.qargs[node.op.num_ctrl_qubits:]
+
+        unctl_dag = DAGCircuit()
+        for qreg in dag.qregs.values():
+            unctl_dag.add_qreg(qreg)
+
+        # Apply the base gate to the unctl_dag
+        unctl_dag.apply_operation_back(node.op.base_gate, target_qubits, node.op.params)
+        # Substitute the original node with the new uncontrol DAG
+        dag.substitute_node_with_dag(node, unctl_dag)
+
+print(dag_to_circuit(dag))
+```
+
+4. **Version-specific notes if relevant**  
+Ensure that you are using Qiskit versions compatible with `DAGCircuit` and `ControlledGate`. The functionality may vary between versions, especially with respect to the API for manipulating DAGs and circuits. Always check the latest Qiskit documentation for updates or changes in the API.

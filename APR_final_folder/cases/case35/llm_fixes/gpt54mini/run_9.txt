@@ -1,0 +1,77 @@
+1. **Root cause**
+
+`initial_layout` is being passed as a **dictionary whose physical-qubit values are not valid/unique for the target circuit**, and the example also contains a **duplicate physical index**:
+
+```python
+qreg[0]: 12,
+...
+qreg[5]: 12,   # duplicate physical qubit 12
+```
+
+Additionally, `complete_meas_cal(...)` generates circuits over the qubits in `qubit_list`, so the layout must be compatible with those circuits’ qubit count and with the backend’s actual qubit indices. A bad or conflicting layout causes transpilation to fail or behave unexpectedly.
+
+---
+
+2. **Reasoning**
+
+- `complete_meas_cal(qubit_list=[0, 1, 2], qr=qreg, ...)` creates calibration circuits for **3 logical qubits**.
+- `initial_layout` must map those logical qubits to **distinct physical qubits**.
+- Your `layout`:
+  - includes **7 logical qubits** while the calibration circuits only use 3,
+  - has a **duplicate physical target** (`12` used twice),
+  - and may not match the backend’s supported qubit range.
+- In Qiskit, `initial_layout` should be a valid one-to-one mapping for the qubits present in the circuit being transpiled. If you want to transpile calibration circuits, the layout should be defined only for the qubits involved, and must not reuse the same physical qubit.
+
+---
+
+3. **Fixed solution**
+
+```python
+import qiskit as qk
+from qiskit.ignis.mitigation.measurement import complete_meas_cal
+
+# Logical qubits used for measurement calibration
+qreg = qk.QuantumRegister(7, "q")
+qubit_list = [0, 1, 2]
+
+# Use a valid one-to-one layout for the qubits actually used by the calibration circuits
+# Ensure all physical qubits are distinct and within the backend's valid range
+layout = {
+    qreg[0]: 12,
+    qreg[1]: 11,
+    qreg[2]: 13,
+}
+
+meas_calibs, state_labels = complete_meas_cal(
+    qubit_list=qubit_list,
+    qr=qreg,
+    circlabel='mcal'
+)
+
+print(meas_calibs[0])
+
+# Transpile with a valid initial layout
+transpiled_calibs = qk.compiler.transpile(
+    meas_calibs,
+    initial_layout=layout
+)
+
+print(transpiled_calibs[0])
+```
+
+If you want to use `execute`, pass the same valid layout only if the backend supports it:
+
+```python
+# Example:
+# job = qk.execute(transpiled_calibs, backend=backend)
+```
+
+---
+
+4. **Version-specific notes**
+
+- `qiskit.ignis` is **deprecated/removed in newer Qiskit versions**. In modern Qiskit, measurement mitigation is typically handled via **qiskit-experiments** or external mitigation libraries.
+- Import paths may differ depending on version:
+  - Older Qiskit: `from qiskit.ignis.mitigation.measurement import complete_meas_cal`
+  - Newer versions may not support Ignis at all.
+- If you are on a recent Qiskit release, the bigger issue may be **library availability**, not just the layout bug.

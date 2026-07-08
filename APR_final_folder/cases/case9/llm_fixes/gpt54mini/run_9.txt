@@ -1,0 +1,43 @@
+1. **Root cause**
+
+`pulse.build(...)` creates a pulse program, but `pulse.ShiftPhase(...)` is a **command** that must be **registered to a schedule** via `schedule += ...` or `schedule.append(...)`.  
+In the buggy code, the `ShiftPhase` instruction is instantiated inside the context manager but **never added** to `phase_test_sched`, so the schedule remains empty.
+
+2. **Reasoning**
+
+Inside a `pulse.build` context, simply calling:
+
+```python
+pulse.ShiftPhase(phase, pulse.drive_channel(0))
+```
+
+does not mutate the active schedule by itself in the intended way for a built schedule. The expression creates a phase-shift instruction object, but since it is not attached to the schedule, `phase_test_sched.instructions` stays `()`.
+
+To make the schedule contain the instruction, you need to explicitly append it, typically with:
+
+```python
+pulse.shift_phase(phase, pulse.drive_channel(0))
+```
+
+or by using the instruction object and adding it to the schedule.
+
+3. **Fixed solution**
+
+```python
+from qiskit.circuit import Parameter
+from qiskit import pulse
+from qiskit.providers.fake_provider import FakeArmonk
+
+phase = Parameter("phase")
+
+with pulse.build(FakeArmonk()) as phase_test_sched:
+    pulse.shift_phase(phase, pulse.drive_channel(0))
+
+print(phase_test_sched.instructions)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit Pulse APIs, the lowercase builder function `pulse.shift_phase(...)` is the preferred way to add a phase shift inside `pulse.build(...)`.
+- `FakeArmonk` is a valid lightweight backend for pulse building, but it only has one qubit, so `pulse.drive_channel(0)` is appropriate.
+- If using older Qiskit versions, some pulse builder function names or backend imports may differ, but the core issue remains: the instruction must be inserted into the schedule, not merely instantiated.

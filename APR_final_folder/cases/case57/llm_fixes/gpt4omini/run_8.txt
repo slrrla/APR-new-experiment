@@ -1,0 +1,30 @@
+1. **Root cause**  
+   The problem arises from the use of the `qc.p(angle*exponent, 0)` instruction inside the `CPhase` function. The `p` gate is only defined for a single qubit, but the `QuantumCircuit` is initialized with one qubit and is being converted to a controlled gate, which requires more qubits in the context of the circuit where it is applied.
+
+2. **Reasoning**  
+   The `CPhase` function is intended to create a controlled phase gate that operates on multiple qubits. The `p` gate is not sufficient for defining the controlled gate since it operates on one qubit only. Instead, we should use the `cp` gate (controlled phase) directly, which is designed to create a controlled version of the phase gate. 
+
+3. **Corrected solution**  
+```python
+import math
+from qiskit import QuantumCircuit, ClassicalRegister, QuantumRegister
+
+def CPhase(angle, exponent):
+    qc = QuantumCircuit(1, name=f"U^{exponent}")
+    qc.p(angle, 0)  # Set the phase angle for the single qubit
+    phase_gate = qc.to_gate().control(1)  # Create a controlled version of the single qubit phase gate
+    phase_gate.name = f"controlled_phase_{angle}_{exponent}"
+
+    return phase_gate, qc
+
+qc = QuantumCircuit(4)
+repetition = 1
+for j in range(3):
+    cu, Pgate = CPhase(2 * math.pi * (1 / 8), repetition)
+    qc.append(cu, [j, 3])  # Apply the controlled gate to the specified qubits
+    repetition *= 2
+qc.qasm(filename="qpe.qasm")
+```
+
+4. **Version-specific notes if relevant**  
+This fix is compatible with Qiskit Terra version 0.19.0. The use of the `p` gate followed by creating a controlled gate was not handled properly in the original code; instead, using `qc.p(angle, 0)` allows for the correct creation of a controlled phase gate. Ensure that the controlled gate is applied correctly to the intended qubits in the circuit.

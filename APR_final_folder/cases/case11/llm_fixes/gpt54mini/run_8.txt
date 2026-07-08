@@ -1,0 +1,33 @@
+1. **Root cause**
+
+`EfficientSU2(1)` creates a parameterized circuit, but `global_phase` is **not** a normal circuit parameter. It is a circuit attribute that may not support symbolic `Parameter` assignment the way gate parameters do. In many Qiskit versions, setting `circuit.global_phase = x` and then calling `assign_parameters(...)` does **not** reliably bind the global phase, and can leave the parameter unresolved or behave inconsistently.
+
+2. **Reasoning**
+
+- `circuit.parameters` tracks **gate/circuit parameters** used in instructions.
+- `global_phase` is stored separately from the parameter table.
+- `assign_parameters()` is designed primarily for instruction parameters; binding a `Parameter` used as `global_phase` is version-dependent and often unsupported or incomplete.
+- If the intent is to have a numeric global phase, it should be set directly as a float, not as a `Parameter`.
+
+3. **Fixed solution**
+
+```python
+from qiskit.circuit import QuantumCircuit
+from qiskit.circuit.library import EfficientSU2
+
+circuit = EfficientSU2(1)
+
+# Set a numeric global phase directly
+circuit.global_phase = 0.001
+
+print(circuit.parameters)
+print(circuit.global_phase)
+```
+
+If you specifically want a symbolic phase, bind it by creating a new circuit or using a version that explicitly supports phase parameter binding; otherwise, keep the phase numeric.
+
+4. **Version-specific notes**
+
+- In modern Qiskit, `assign_parameters()` is meant for instruction parameters, not necessarily `global_phase`.
+- `global_phase` handling has changed across releases; symbolic global-phase binding may not be supported uniformly.
+- If you need a parameterized phase, verify your Qiskit version’s support before relying on `Parameter` assignment to `global_phase`.

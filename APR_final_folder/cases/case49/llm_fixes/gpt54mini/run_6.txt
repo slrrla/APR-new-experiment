@@ -1,0 +1,42 @@
+1. **Root cause**
+
+`execute()` is being called with a `qobj_header` argument, but in Qiskit Terra 0.18.3 that header is not propagated to the job result as `result().header`. The code then incorrectly assumes the header will be available from `test_job.result().header`, which is not the case.
+
+2. **Reasoning**
+
+- `qobj_header` is metadata for the Qobj/job submission, not the circuit result object.
+- For simulator jobs, `result()` returns a `Result` object whose top-level `header` is not populated from `qobj_header` in the way the code expects.
+- If the goal is to attach custom metadata to the circuit/job, it should be set on the circuit itself or accessed through the executed experiment result metadata, not via `result().header`.
+- Also, `IBMQ` and `execute` are legacy APIs; in Terra 0.18.3 they still work, but the metadata handling is limited and inconsistent.
+
+3. **Corrected solution**
+
+```python
+from qiskit import IBMQ, QuantumCircuit, execute
+from qiskit.circuit.random import random_circuit
+
+# Load account and backend
+provider = IBMQ.load_account()
+backend = provider.get_backend('ibmq_qasm_simulator')
+
+# Build a random circuit
+qc = random_circuit(3, 3)
+
+# Attach metadata to the circuit instead of relying on qobj_header
+qc.metadata = {'test_header': 'test'}
+
+# Execute
+job = execute(qc, backend=backend)
+
+# Access the circuit metadata from the experiment result header
+result = job.result()
+experiment_header = result.results[0].header.to_dict()
+
+print(experiment_header)
+```
+
+4. **Version-specific notes if relevant**
+
+- In **Qiskit Terra 0.18.3**, `qobj_header` does not behave as a reliable way to retrieve custom metadata from `result().header`.
+- `result.results[0].header` is the appropriate place to inspect per-experiment header data.
+- Newer Qiskit versions have changed execution and provider APIs significantly; `IBMQ`, `execute`, and some header behaviors are considered legacy.

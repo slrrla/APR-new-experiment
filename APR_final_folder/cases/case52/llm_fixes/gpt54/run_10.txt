@@ -1,0 +1,80 @@
+1. **Root cause**
+
+`QuantumCircuit.tensor(..., inplace=True)` in Qiskit Terra 0.19.1 incorrectly rebuilds circuit metadata for registers/qubits when combining circuits. In this version, the circuit’s `ancillas` list can be duplicated even when the second circuit (`bell`) contains no ancilla register. This is an internal bookkeeping bug in `tensor`, not a problem in your circuit definition.
+
+2. **Reasoning**
+
+- You create:
+  - `bell`: a 2-qubit circuit with no ancillas.
+  - `c`: a circuit with:
+    - 2 qubits
+    - 2 classical bits
+    - 2 ancillas
+
+- Before tensoring:
+  - `c.ancillas` correctly contains 2 ancilla qubits.
+
+- After:
+  ```python
+  c.tensor(bell, inplace=True)
+  ```
+  `c.ancillas` should still contain exactly the original 2 ancillas, because `bell` contributes no ancilla register.
+
+- Instead, the ancilla list is duplicated:
+  ```python
+  [a0, a1, a0, a1]
+  ```
+  This indicates the tensor operation is incorrectly appending or reconstructing ancilla tracking from the existing circuit state.
+
+- Since the issue is in `tensor(inplace=True)`, the safest fix is to avoid that path and instead build the combined circuit explicitly, or use composition methods that do not corrupt ancilla metadata.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, AncillaRegister
+
+# Original bell circuit
+bell = QuantumCircuit(2, name="bell")
+bell.h(0)
+bell.cx(0, 1)
+
+# Circuit with ancillas
+q = QuantumRegister(2, "q")
+cbit = ClassicalRegister(2, "c")
+a = AncillaRegister(2, "a")
+c = QuantumCircuit(q, cbit, a)
+
+print("Before combine:")
+print(c.ancillas)
+
+# Safe fix: explicitly create a new circuit and compose both parts
+# tensor(c, bell) means c ⊗ bell, so place c's qubits first, then bell's qubits.
+bell_q = QuantumRegister(2, "bell_q")
+combined = QuantumCircuit(q, bell_q, cbit, a)
+
+# Rebuild c content onto its own wires
+combined.compose(c, qubits=[combined.qubits[0], combined.qubits[1],
+                            combined.qubits[4], combined.qubits[5]], inplace=True)
+
+# Compose bell onto the new bell wires
+combined.compose(bell, qubits=[combined.qubits[2], combined.qubits[3]], inplace=True)
+
+print("After safe combine:")
+print(combined.ancillas)
+
+# Optional sanity check
+assert len(combined.ancillas) == 2
+assert combined.ancillas[0] == a[0]
+assert combined.ancillas[1] == a[1]
+```
+
+A simpler alternative, if you only need to preserve ancilla correctness and do not specifically require `tensor`, is to avoid `inplace=True` and manually verify/register layout after constructing a new circuit.
+
+4. **Version-specific notes**
+
+- This is a version-specific bug in **Qiskit Terra 0.19.1**.
+- The problem is tied to `QuantumCircuit.tensor(..., inplace=True)` metadata handling.
+- If possible, upgrade Qiskit Terra to a newer release where circuit register/qubit bookkeeping has been corrected.
+- On older versions, prefer:
+  - explicit circuit construction plus `compose`, or
+  - avoiding `tensor(inplace=True)` when ancilla registers are present.

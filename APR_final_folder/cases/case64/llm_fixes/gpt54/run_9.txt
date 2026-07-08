@@ -1,0 +1,40 @@
+1. **Root cause**
+
+`qc.control(4, ctrl_state=0)` is invalid here because `control()` is **not a method for adding controls to an already-built `QuantumCircuit` in place**. It is used to create a **controlled version of an instruction/gate/circuit object**, returning a new controlled instruction/circuit. In this code, the result is ignored, and no target qubit mapping is provided.
+
+2. **Reasoning**
+
+- `qc.ry(theta1, 4)` correctly applies a parameterized `RY` gate to qubit 4.
+- `qc.control(4, ctrl_state=0)` attempts to call `control()` on the whole circuit.
+- Even when supported, `control()` creates a new controlled object; it does **not** mutate `qc`.
+- To apply a controlled-`RY` on a 5-qubit circuit, you should either:
+  - use the built-in multi-controlled rotation method, or
+  - construct a controlled `RYGate` and append it to specific qubits.
+
+Since your circuit has 5 qubits and the original `RY` target is qubit 4, the natural interpretation is: qubits `0,1,2,3` are controls and qubit `4` is the target.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit import Parameter
+from qiskit.circuit.library import RYGate
+
+theta1 = Parameter('θ1')
+
+qc = QuantumCircuit(5)
+
+# Create a 4-controlled RY gate with control state |0000>
+mc_ry = RYGate(theta1).control(4, ctrl_state='0000')
+
+# Apply to control qubits 0,1,2,3 and target qubit 4
+qc.append(mc_ry, [0, 1, 2, 3, 4])
+
+qc.draw("mpl")
+```
+
+4. **Version-specific notes**
+
+- In Qiskit, `control()` is commonly used on gate/instruction objects such as `RYGate(...)`, not as an in-place circuit editing method.
+- `ctrl_state` is safest when given as a bitstring like `'0000'` for multi-control gates.
+- If `qc.draw("mpl")` fails, you may need the optional Matplotlib drawer dependencies installed.

@@ -1,0 +1,70 @@
+1. **Root cause**
+
+The circuit is being **scheduled twice** and then passed through **`DynamicalDecoupling` with an invalid scheduling/pass setup** for the Terra version in use. In Qiskit Terra 0.18.3, `DynamicalDecoupling` expects a properly scheduled circuit and is typically used in a pass manager flow where scheduling and DD are coordinated carefully. Here, `transpile(..., scheduling_method="alap")` already schedules the circuit, and then `ALAPSchedule` is applied again in the custom `PassManager`, which can lead to a `TranspilerError`.
+
+A secondary issue is that `DynamicalDecoupling` should be inserted into a pass flow that preserves the circuit’s timing information consistently; the current code mixes a pre-scheduled circuit with a scheduling pass manager in a way that is not robust in Terra 0.18.3.
+
+---
+
+2. **Reasoning**
+
+- `transpile(circ, backend=realbackend, scheduling_method="alap")` produces a scheduled circuit.
+- Then `PassManager([ALAPSchedule(durations), DynamicalDecoupling(...)])` attempts to schedule again.
+- In Terra 0.18.3, this can fail because the DD pass relies on scheduling metadata and expects a specific pass pipeline.
+- Also, `execute()` is deprecated in later versions, but in Terra 0.18.3 it is still available; the main bug here is the transpilation/scheduling flow, not execution itself.
+- The commented `h(0)` is not the root cause; it only changes circuit timing/structure and may affect whether the bug manifests, but the underlying issue remains the pass configuration.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, execute, IBMQ
+from qiskit.transpiler import PassManager, InstructionDurations
+from qiskit.transpiler.passes import ALAPSchedule, DynamicalDecoupling
+from qiskit.circuit.library import XGate
+
+# Load backend
+IBMQ.load_account()
+provider = IBMQ.get_provider(hub='ibm-q-internal', group='performance', project='demos')
+realbackend = provider.get_backend('ibmq_mumbai')
+
+# Build circuit
+circ = QuantumCircuit(4)
+circ.cx(0, 1)
+circ.cx(2, 3)
+circ.h(0)
+circ.cx(1, 2)
+circ.measure_all()
+
+# Get backend durations
+durations = InstructionDurations.from_backend(realbackend)
+
+# Build DD sequence
+dd_sequence = [XGate(), XGate()]
+
+# Apply scheduling + dynamical decoupling in one pass manager
+pm = PassManager([
+    ALAPSchedule(durations),
+    DynamicalDecoupling(durations, dd_sequence)
+])
+
+# Run passes on the unscheduled circuit
+circuits = pm.run(circ)
+
+# Execute on backend
+job = execute(circuits, realbackend, shots=10)
+print(job.job_id())
+```
+
+---
+
+4. **Version-specific notes if relevant**
+
+- **Qiskit Terra 0.18.3**:  
+  - `DynamicalDecoupling` is more sensitive to the scheduling pipeline.
+  - Avoid scheduling the circuit both in `transpile(..., scheduling_method="alap")` and again via `ALAPSchedule`.
+- In newer Qiskit versions, the preferred workflow is usually:
+  - `transpile(...)` for basis/layout optimization
+  - then a dedicated scheduling/DD pipeline, or a backend-aware preset pass manager
+- If you want to keep using `transpile` first, then do **not** add a second `ALAPSchedule` pass afterward.

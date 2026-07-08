@@ -1,0 +1,30 @@
+1. **Root cause**  
+The root cause of the issue is the use of `qobj_header` in the `execute` function. In Qiskit version 0.18.3, the `execute` function does not support the `qobj_header` parameter. This parameter has been deprecated and is not required in the current usage of the `execute` function.
+
+2. **Reasoning**  
+The `execute` function in Qiskit is designed to accept a quantum circuit and a backend to run it on. The additional headers that were once part of the Qobj structure are no longer necessary, and attempting to include them will result in a logical error as it does not match the expected parameters for the function. The correct approach is to simply provide the quantum circuit and the backend.
+
+3. **Corrected solution**  
+Here is the corrected code without the `qobj_header`:
+
+```python
+from qiskit import IBMQ, QuantumCircuit, execute
+from qiskit.circuit.random import random_circuit
+
+# Load IBMQ account and get the backend
+provider = IBMQ.load_account()
+backend = provider.get_backend('ibmq_qasm_simulator')
+
+# Create a random quantum circuit
+qc = random_circuit(3, 3)
+
+# Execute the circuit on the backend
+test_job = execute(qc, backend=backend)
+
+# Retrieve the result and convert header to dictionary
+result_header = test_job.result().header.to_dict()
+print(result_header)
+```
+
+4. **Version-specific notes if relevant**  
+This fix is applicable for Qiskit Terra version 0.18.3 and later. In future versions, ensure to check the documentation for updated function signatures and parameters, as they may evolve over time. Always run tests after making changes to verify that the code behaves as expected.

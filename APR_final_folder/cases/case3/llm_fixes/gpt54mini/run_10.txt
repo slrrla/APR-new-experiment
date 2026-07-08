@@ -1,0 +1,86 @@
+1. **Root cause**
+
+`ProcessTomography` is being configured with the **wrong preparation basis**:
+
+```python
+preparation_basis=PauliMeasurementBasis()
+```
+
+For process tomography, the **input states must be prepared using a preparation basis** (e.g. `PauliPreparationBasis`), not a measurement basis. This can still appear to “run” with `analysis=False`, but the **analysis step fails** because the tomography experiment is ill-defined / inconsistent for state preparation.
+
+---
+
+2. **Reasoning**
+
+Process tomography reconstructs a quantum channel by:
+
+- preparing a set of known input states,
+- applying the circuit under test,
+- measuring in a set of bases.
+
+Your code correctly uses `PauliMeasurementBasis()` for measurements, but it incorrectly reuses `PauliMeasurementBasis()` for state preparation. That basis is not meant to generate input states.
+
+So:
+
+- `analysis=False` works because the experiment only generates and executes circuits.
+- `analysis=True` triggers tomography analysis, which expects a valid preparation basis and consistent tomography configuration, and then fails.
+
+Also, `Pauli6PreparationBasis` is imported but unused; the correct basis for standard process tomography is typically `PauliPreparationBasis()`.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import AerSimulator
+from qiskit_ibm_runtime.fake_provider import FakeParisV2 as FakeParis
+
+from qiskit_experiments.library import ProcessTomography
+from qiskit_experiments.library.tomography.basis.pauli_basis import (
+    PauliMeasurementBasis,
+    PauliPreparationBasis,
+)
+
+# Simulator based on a fake backend
+backend = AerSimulator.from_backend(FakeParis())
+
+# Circuit to characterize
+circ = QuantumCircuit(1, 1)
+circ.x(0)
+
+# Process tomography experiment
+tomo = ProcessTomography(
+    circuit=circ,
+    measurement_basis=PauliMeasurementBasis(),
+    preparation_basis=PauliPreparationBasis(),
+    measurement_indices=None,
+    preparation_indices=None,
+    basis_indices=None,
+    physical_qubits=None,
+)
+
+print(f"There are {len(tomo.circuits())} circuits to run")
+
+# Run with analysis
+experiment = tomo.run(backend=backend, analysis=True).block_for_results()
+
+# Optional: inspect analysis results
+print(experiment.analysis_results())
+```
+
+---
+
+4. **Version-specific notes**
+
+- In newer `qiskit-experiments` versions, argument names may differ:
+  - older APIs used `measurement_qubits`, `preparation_qubits`, `qubits`
+  - newer APIs use `measurement_indices`, `preparation_indices`, `physical_qubits`
+- The key fix is version-independent: **use `PauliPreparationBasis()` for preparation**, not `PauliMeasurementBasis()`.
+- If you still see analysis issues after this fix, ensure your installed versions of:
+  - `qiskit`
+  - `qiskit-aer`
+  - `qiskit-experiments`
+  - `qiskit-ibm-runtime`
+  
+  are mutually compatible, since tomography APIs have changed across releases.

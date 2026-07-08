@@ -1,0 +1,66 @@
+1. **Root cause**
+
+The code has two issues:
+
+- A syntax/import typo: `rom qiskit import QuantumCircuit` should be `from qiskit import QuantumCircuit`.
+- `final_layout` is not guaranteed to be populated by `transpile(...)` in this case, so `c2.layout.final_layout` can be `None` even though routing/transpilation succeeded.
+
+2. **Reasoning**
+
+`final_layout` is typically only meaningful when the transpiler produces a distinct final qubit permutation after layout/routing passes. If no explicit final permutation object is produced, or if the transpilation result stores layout information differently for your Qiskit version, `final_layout` may remain `None`.
+
+Also, the circuit uses `cnot`, which is not the preferred stable method name across Qiskit versions; `cx` is the standard gate method.
+
+For a 3-qubit circuit with `cx(0, 2)` and coupling map `0 - 1 - 2`, transpilation will need to route the interaction because qubits 0 and 2 are not directly connected. The correct way to verify success is to inspect the transpiled circuit itself, or check `layout` more defensively, rather than assuming `final_layout` is always set.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit.transpiler import CouplingMap
+
+# Build the circuit
+qc = QuantumCircuit(3)
+qc.cx(0, 2)
+
+# Linear connectivity: 0 - 1 - 2
+coupling_map = CouplingMap([[0, 1], [1, 2]])
+
+# Transpile for the target connectivity
+tqc = transpile(qc, coupling_map=coupling_map)
+
+print("Transpiled circuit:")
+print(tqc)
+
+# Layout information may vary by Qiskit version / pass pipeline
+layout = getattr(tqc, "layout", None)
+print("Has layout:", layout is not None)
+
+if layout is not None:
+    final_layout = getattr(layout, "final_layout", None)
+    print("final_layout is None:", final_layout is None)
+else:
+    print("No layout object attached to transpiled circuit.")
+```
+
+If your goal is to ensure routing occurred, inspect the transpiled circuit decomposition rather than relying on `final_layout`:
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit.transpiler import CouplingMap
+
+qc = QuantumCircuit(3)
+qc.cx(0, 2)
+
+coupling_map = CouplingMap([[0, 1], [1, 2]])
+tqc = transpile(qc, coupling_map=coupling_map, basis_gates=["cx", "u"])
+
+print(tqc)
+print("Operations:", tqc.count_ops())
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, layout handling and where permutation/routing metadata is stored can differ. Do not assume `transpiled_circuit.layout.final_layout` is always populated.
+- Prefer `qc.cx(control, target)` over `qc.cnot(...)` for compatibility and clarity.
+- `Operator` is imported in the buggy code but unused; it should be removed unless needed.

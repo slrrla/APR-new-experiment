@@ -1,0 +1,32 @@
+1. **Root cause**  
+The root cause of the problem is that the `global_phase` attribute of a quantum circuit cannot be set directly with a `Parameter`. The `global_phase` is a fixed value in the quantum circuit and does not support dynamic assignment through parameters.
+
+2. **Reasoning**  
+In Qiskit, the `global_phase` is intended to be a static value that influences the overall phase of the quantum state but does not change during the execution of the circuit. The `assign_parameters` method is used for parameters that are part of gates or operations in the circuit, not for attributes like `global_phase`. Therefore, attempting to set `global_phase` to a parameter will not yield the expected behavior.
+
+3. **Corrected solution**  
+To correctly use a parameter for a transformation related to the circuit's global phase, we can apply a `U1` (or `R1`) gate that effectively adds the phase to the circuit. Here's the corrected code:
+
+```python
+from qiskit.circuit import QuantumCircuit, Parameter
+from qiskit.circuit.library import EfficientSU2
+
+# Create a quantum circuit with a single qubit
+circuit = EfficientSU2(1)
+
+# Define a parameter for the global phase
+x = Parameter("x")
+
+# Apply a phase gate to achieve the desired global phase effect
+circuit.append(circuit.u1(x, 0), [0])
+
+# Assign a value to the parameter
+circuit = circuit.bind_parameters({x: 0.001})
+
+# Print the parameters and the circuit
+print(circuit.parameters)
+print(circuit)
+```
+
+4. **Version-specific notes**  
+This correction is applicable to Qiskit versions prior to any changes made to the handling of global phases and parameters. Always check the latest Qiskit documentation for updates on parameter management and circuit attributes, as behaviors may change in future releases.

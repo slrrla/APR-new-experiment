@@ -1,0 +1,1531 @@
+[
+  {
+    "case": 1,
+    "source": "Framework",
+    "source_directory": "cases/case1",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "f6b4bd9e1123ffe74dfc9ceddc1dbf4b50b3c1c4c74eb28ca11915db94e92c1d"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "2a2fe2b78c9027412ae334fd1446930acb2a861aa8a4eaff41cbbbfd2bed2bee"
+      },
+      {
+        "name": "test.py",
+        "sha256": "ada5e1fc771cf5baf43bfb78d79180566a8db0cc6bbfe78087441c661762975b"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "25291ea046af8635104cf44eef06f0fb3fa99b2a2e707eea817ab92fa85db6a5"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "5ade453af69ed38ebbcf47cddc6786ade28db4a0c1990d338594167c968ce115"
+      }
+    ]
+  },
+  {
+    "case": 2,
+    "source": "Framework",
+    "source_directory": "cases/case2",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "3b1797dd309ed1b916796732515a66798344ef1806446a4e7ea073f6eda58166"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "f16aaed69d93e264293f13c4c485382a48d5b48bf7cf8b711d1d0a193db3c7d7"
+      },
+      {
+        "name": "test.py",
+        "sha256": "c1f7e4d72805d5bac95dff914eb41e7764e13f839a6173b1711eec9c9fe8822f"
+      }
+    ]
+  },
+  {
+    "case": 3,
+    "source": "Framework",
+    "source_directory": "cases/case3",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "568ec2aeb163e211249c3e79f1d835a0d24c2bb9a73a16fef2283f56c4f6bcd8"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "338b33a1907d71d553d3798f157465b1986eca3597a8ed73aa8dadc59f6485dc"
+      },
+      {
+        "name": "test.py",
+        "sha256": "63773af9de973ecef0439f0c258189ed0306e7b4eef775d8e425fba9c18a1e0f"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "b5a87e903779de9d42def6902747f5fbc454401da04be8bfcce627fd06807b79"
+      }
+    ]
+  },
+  {
+    "case": 4,
+    "source": "Framework",
+    "source_directory": "cases/case4",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "b45b66e925987ef49ef171cbb30084eb68ba2a6643fb41d9a5487cfd1aafdbbc"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "bfca9df5222220c77011d429e83d356cacea22e2aa0b629b68beb6c210494bb4"
+      },
+      {
+        "name": "test.py",
+        "sha256": "a72862c2fc3346ce38f6364e6f5ee349ef4c6c72ba8ff86202db067ea6b88053"
+      }
+    ]
+  },
+  {
+    "case": 5,
+    "source": "Framework",
+    "source_directory": "cases/case5",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "5634005e94e99991f44df68ce5ff376a8fb890416fca6d4e9f7c11b1d9b18770"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "d23f1d07e49beaef070c72ba5ad658a4e845b1c914f9617ded6e96b880eb772a"
+      },
+      {
+        "name": "test.py",
+        "sha256": "7adc1f7a455f144cb89344aa47f80de9e53f2e3d7060fd08be60d2fd4282d33a"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "a321494c45bb59797128f0d9128c09e0994015876a1ec40feed75ca5b29a7aa5"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "eb3af4038f60825de804ecb030ea66dadde9d08c965bdc19a4390f9729423a3e"
+      }
+    ]
+  },
+  {
+    "case": 6,
+    "source": "Framework",
+    "source_directory": "cases/case6",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "44324505111f9d64d6c000b0d155436742b5e4fbeadd1a70996424708ff0feb0"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "f58092dbc66f6cb1147b8316634f5a6098ff3bb67cd458f9faadd4c8e5d40a1d"
+      },
+      {
+        "name": "test.py",
+        "sha256": "392695f1a0cd3e41cf04a19c4a4bff90156944ec120d7bf745018235f4acdb16"
+      }
+    ]
+  },
+  {
+    "case": 7,
+    "source": "Framework",
+    "source_directory": "cases/case7",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "703b35f9ceab32f4343540f9de36dca4ee3571174fe5623749646b65ca12dfb5"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "33383bad18278e78d36f79aad00942b72010dbef33f228065af81b4603262ea7"
+      },
+      {
+        "name": "test.py",
+        "sha256": "ddd3d1d62c13e6952189e7723ea285eed9888cb788867de5ab1a28717babff01"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "cc1f10e59c56dabd89130345bc5c529315dc4949a3ddaca3147054a89845457f"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "41be94a07e34f24de301918b707c8bc3e13c583b88c373e62709377a28c2df86"
+      }
+    ]
+  },
+  {
+    "case": 8,
+    "source": "Framework",
+    "source_directory": "cases/case8",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "c9eb23917fed3060dd442efdeddb00f581ab6e5a63bd7a1d38e189892e488c2c"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "cd906056288d594ac9350a44dddb339d265902e288242b90f85bcc5769f3835a"
+      },
+      {
+        "name": "test.py",
+        "sha256": "4fb5882f4b49bb4f27b63a2adbec3374ec4105517be074008810c58046621046"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "9b6201aa951acb58be8db1fdc239d2bdb0e735c8a7a95026d0790d0de88d304a"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "1a6d31afeab38008f364f291e8383ea556f9da1143e726874c4f63d6bf88becc"
+      }
+    ]
+  },
+  {
+    "case": 9,
+    "source": "Framework",
+    "source_directory": "cases/case9",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "02e09cb9c83f7853faec4c54fc82d5768d8956dbfbe05f051aef870771f3de4c"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "95123bc34c7255d6002024058baadbcb6350b365676a00b46039eb2117881c3e"
+      },
+      {
+        "name": "test.py",
+        "sha256": "886f127cdc57808feee14cf9b5285417c4847d673f4b32cf0f3f3eea38eb5d06"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "23a9bba3c9f9b1e885480be8aa5f3af4b756e60867eeaf0d88e58626be157d2f"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "0903e037697f7732bb518303b5b25e6127d894de1a730b2a192150868582de6b"
+      }
+    ]
+  },
+  {
+    "case": 10,
+    "source": "Framework",
+    "source_directory": "cases/case10",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "bce0f8d8fb5856ccbaea767fd8ecbe70703ea8b709359e74c554ca4d6f4b03b4"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "f49a45401d381cc507e24a8787bf61bf0af85cf7675a0e8275236acc8d0240b3"
+      },
+      {
+        "name": "test.py",
+        "sha256": "182e4d68ff439e71b666ed7eaa5a64579554119a3ed5a4fb0767bcc03c3b660b"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "552553513b2b1dd27a326c79efb28d58b096f186259a2558d0af935b7a9b6a93"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "a9fa9d14d35b381ccba8ba8ca1ccff165938af2165b9fd0d891715f95376d64b"
+      }
+    ]
+  },
+  {
+    "case": 11,
+    "source": "Framework",
+    "source_directory": "cases/case11",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "89e52e834d9d834af42998b328864c7d4c90aba717610ebea15f4a898217398b"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "829479fc5741816fb5e8c47afbc76547101634952e9ab0fca63f8d8b140579e1"
+      },
+      {
+        "name": "test.py",
+        "sha256": "eac36ac3d21bc9d9c9cde99b0a2ce0e1fa311df7a0c664974ca838a40f9efb09"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "77c0f565e8e227a92bb65114d15f2a08a3071d6f60c27a7364ba820c92be627a"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "3ce826f19178ecf4a4cb2e823b0db1a9b23e8c83f2f736e5f4d1b8b14b973906"
+      }
+    ]
+  },
+  {
+    "case": 12,
+    "source": "Framework",
+    "source_directory": "cases/case12",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "a521f0bb6940b51f945b973f89ca3d19f97c214fa6bd0fb45a3a58159b4c92c5"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "31990573239dce44afaecf1ea5f1418e3b75a37f33dd725479b3a6974d1a8e6a"
+      },
+      {
+        "name": "test.py",
+        "sha256": "ffe0ccf60bdde1c4b2597ab492570ee7610b87ae1b41d2c067c65a716336e955"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "4f891f6242d5c999d442088a86f9934f560f018c979dc2c31ed373ce5d2e1af3"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "c0028aa57801308b0189524dba1df0d9feed96edfe57217da8985dcb50a70ebe"
+      }
+    ]
+  },
+  {
+    "case": 13,
+    "source": "Framework",
+    "source_directory": "cases/case13",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "fc5f106131a9923aced41e3090f99b3be6e092818cb03c52e4f73877b759d7f3"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "cae2310feecbeda43aee75785254e8adfadab10996219507062f236519de0b3d"
+      },
+      {
+        "name": "test.py",
+        "sha256": "d62d5683cf5dd191fd302cc8ef688382de3d0608541419fc84bc76693e2d1025"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "b3ca147f2235dd4caebab9c04ebe9035efd76b595a288ffd6a236352806d1343"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "4bc8c4bba8b7c7429dabdcdbe41fa84f0e79e10235eadda12a14b9f0d9aed6d0"
+      }
+    ]
+  },
+  {
+    "case": 14,
+    "source": "Framework",
+    "source_directory": "cases/case14",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "87fd3edf93bca6186f65e564846a02eccce7ada4efedc0de6ba843e3fb69f306"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "ee5409a4d59e78e027c6afe6637d7d514a3fb67a4a6925f3923803d0ce8dad39"
+      },
+      {
+        "name": "test.py",
+        "sha256": "be25cfffb3386805d00fa3cc26e7917aa8df86aa241925059f67f445a4c17fa8"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "e47504166be182cb1d9fdc4169f058d245acbce3dbd26a26efd2b66095f7f9e5"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "04e833c6ee39ab5c33585dff97700a49ad275ead3921d5ba58160effe7589782"
+      }
+    ]
+  },
+  {
+    "case": 15,
+    "source": "Framework",
+    "source_directory": "cases/case15",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "f76291cefd852eb77ec4a96184f177096bec6696ed22b5a4e08f4e8720d532bc"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "d279c8aa1983ddfdfbafccf2a31f262d8d74316b5aeeb2ba7086d9e9eaa041f8"
+      },
+      {
+        "name": "test.py",
+        "sha256": "ba0cb72b4769c170403fd8272ff96eac014f338e05e6b75985d0e4adb953b374"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "16c622185670961813ee348a6a03ddef6ed09408eedfc0e86186c26c55531e5c"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "76897e9101beb441d9f0200f20967c79ecbdfdadddf72e22f3adebe44d4df176"
+      }
+    ]
+  },
+  {
+    "case": 16,
+    "source": "Framework",
+    "source_directory": "cases/case16",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "c6629c33203c3dc444c2055951ae6a9157a055ab83bfbc2c7e94b374ac2dea81"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "858fb750ea7deedb85da6ea2dbc845bd16be9f5c65fd4c5a2ebd3333e1e17eb6"
+      },
+      {
+        "name": "test.py",
+        "sha256": "0f3f900232fe56db7ddd07bc037ab16852fcf0ff938f891019bcf93d54893326"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "7ff49926a7976020baad96aabe396e25a5c03e0e0dd505e6912eab8bb84ec12a"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "7f8429da1f2fc3e20b792777c8e1d3fe5fa73598b05d2df453e0790ed8e21b47"
+      }
+    ]
+  },
+  {
+    "case": 17,
+    "source": "Framework",
+    "source_directory": "cases/case17",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "7c7d82bf06cf86a029efffa77f2e1e0044e45d2470b901c82ef7eac41f5f6a8e"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "1a605801d306c6bf9818cd9b2d8304d66203d52c4d2cc46785a377d83d06d9b1"
+      },
+      {
+        "name": "test.py",
+        "sha256": "e4a8168d932a7133c65a08b673cae98e5c5e9e2a681d474e3156b70f47f99c8b"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "b505fc4d525d85a61b0a1c1aa7ed4c74db56fe2b39b31e97a1b41055d0a702e9"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "e877b03921420dcee3d194ef4f7cea325f9a8896ec742b1a57826e891327382b"
+      }
+    ]
+  },
+  {
+    "case": 18,
+    "source": "Framework",
+    "source_directory": "cases/case18",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "6361cef956d151f3cfc21478f17e171f4ef5ad993a724583f3771ff56de789c0"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "4642f05d005ce12ebe4fdf7d41b91b2cb366f8a64015b16c7b109308044d868e"
+      },
+      {
+        "name": "test.py",
+        "sha256": "9627f7ac4abc7b71254589566be1a9337435ddd98487419721016226eeb46c72"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "dd04155e16112148a1c1efc74d597e7f064be0402ab088f9d4523d3c930e470c"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "779e129e31ffb9da52e9951c9e2a0f09bdf0d047e6e42bc6556076329fb19f09"
+      }
+    ]
+  },
+  {
+    "case": 19,
+    "source": "Framework",
+    "source_directory": "cases/case19",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "e405169abb078c7050030288e9d8b1252dc62ff5f4e6a69fb8e0e1cdc14bfc2a"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "de8ba4c6b805fb1654bb957a74f0965efdf8ce419b205726645e995c0d269e49"
+      },
+      {
+        "name": "test.py",
+        "sha256": "a40c8d08f1d4f390417bf70ed959a2480379efbbd0f7bc07a199ab84c2556757"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "b36f1713a421e55fb5ef70d9190e8321dcd7578e85523d60adc176af49cff465"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "dcac92ce99c8151826c53023d47fe797d85739c5fc994cdd1d046ef1a0e4854c"
+      }
+    ]
+  },
+  {
+    "case": 20,
+    "source": "Framework",
+    "source_directory": "cases/case20",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "35cc883aaba4f42bf39241af2770ee3151ea1c5a60b3e3c0301eb710267504a9"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "890cf1c1584ae143f97147ad6f7c872a6f3544709531569916f295856d64091a"
+      },
+      {
+        "name": "test.py",
+        "sha256": "f9d8b41c7503ad8213d66aade10159cf78c7b5151c6a8cbca228235f8a6140ca"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "07cabd626a319bda683d38e7cf073c5b959f6f9d12358400716934f05a112e9e"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "73915f2c733d9cd3ef2972d3816f77d25e697178691030cf608d24aa3f3ade8e"
+      }
+    ]
+  },
+  {
+    "case": 21,
+    "source": "Framework",
+    "source_directory": "cases/case21",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "b5e889307a38147b892b7c82c4e50efd0bc74ba5e0191d631b02b23f26ad7559"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "5a1de50eb103e32de6f2273b8b8f02362a10cc9387e11765511f1932a06011ac"
+      },
+      {
+        "name": "test.py",
+        "sha256": "45c8eafc6801b4a82e6e16dda75b580e08bb5496b3ac6df997721aaf26d5d66b"
+      }
+    ]
+  },
+  {
+    "case": 22,
+    "source": "Framework",
+    "source_directory": "cases/case22",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "76d39ab16d0aeaec38e520e06e09b5e8ce8fbba1b8ad7ea8f6a1adb2a6d831cf"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "0e43b246cc2c9a5842300b30196ad855e5fad18bbd6b94c7b16c5024a5453b29"
+      },
+      {
+        "name": "test.py",
+        "sha256": "18cf290dd9774c1df656128bc16ad5f48be6b4d0d47e6d93687095f5a1d06849"
+      }
+    ]
+  },
+  {
+    "case": 23,
+    "source": "Framework",
+    "source_directory": "cases/case23",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "b5f1d370f34d8ba48d2f8bb2f9327e11e0d26545469562afeb273bde33d85b9c"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "e6556518f77e8526a7217ec84ebba2f096bafcc92538518e9c9161797f7a5091"
+      },
+      {
+        "name": "test.py",
+        "sha256": "244d7a54cef92596725fe40b701530cee1eb2cace9b1a94e05f1892b49990221"
+      }
+    ]
+  },
+  {
+    "case": 24,
+    "source": "Framework",
+    "source_directory": "cases/case24",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "b8a100d172e971f2a1050a557539afa820f6245572a977ee0308de00543661cc"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "8cbe22823c5969a85a3321ab4d2acec755d764e4089dfdd30fe44c65ce47fbdb"
+      },
+      {
+        "name": "test.py",
+        "sha256": "dcd034acc62f8c42113517bf46da5827cde1c21a88ed2378664833fae1eee41e"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "fc4e46aacf292128e4940a5584aa53b1f43d3a57df0b8be3482964c8cf2e20e1"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "342f7438c3ea34b8ec5fdbaf44ca300ac45a419a315c19ee74b5417e4180ae69"
+      }
+    ]
+  },
+  {
+    "case": 25,
+    "source": "Framework",
+    "source_directory": "cases/case25",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "294a74433c6014632a6b33221d695b5e3301de1f710abe5caf3d972a8c7f08b8"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "b5d89ceae8918bad9ff74e3eb47370f1a3ac84078dc6006e2a20ced5b29cd7aa"
+      },
+      {
+        "name": "test.py",
+        "sha256": "4f6a4b5cad3ee82ee164541da05a018b9e9de55c08a08fe53b885317cc27fdb9"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "bd00b5029827711b660988b4139dca116c44250441ffa0f577545916f5433915"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "abaf668281b821714ace34147303edf22e7540787c6e45071c8ba0806ee4ffcf"
+      }
+    ]
+  },
+  {
+    "case": 26,
+    "source": "Framework",
+    "source_directory": "cases/case26",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "2428ce772c597f98fb4e75b4bca32430b7b322ba48f62e59e5d2aca1cbc5c3cf"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "045f31155781b1a9e2c6db6dcd6b7695dea70c4556951f453724c73220b12d81"
+      },
+      {
+        "name": "test.py",
+        "sha256": "47ede487895ba9889ca4158117cc3c9680b96e77c2a78716e0f1009d2b6377e7"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "e322e85ae2d2d67e10cbbc0cade96444fe85ec4272eb4430b4cbf489da8962db"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "d7049bd35dfe91bea2990efb2dab2d1a1d63cf452126274312388f6ee8bed3d5"
+      }
+    ]
+  },
+  {
+    "case": 27,
+    "source": "Framework",
+    "source_directory": "cases/case27",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "7f6342f2b49c8dc733c09055384522e490361d6e1b738071cd27bd85d97ae995"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "87a43af5b23047fbc0699b8f4d8b8147049c57b06907904a102777d2c2b76223"
+      },
+      {
+        "name": "test.py",
+        "sha256": "46485cf72603c03efe40b5b068c28130e25cb94652c7386badaa2dbb7221a997"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "1177f942f7eb5a997a78cbe6c6a6e7bed192c16aa4f3b0b81905799d7f6e547c"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "9b8ae851ba863fc220b626898004a4860c683c270b3bf29c044a37d0f375374f"
+      }
+    ]
+  },
+  {
+    "case": 28,
+    "source": "Framework",
+    "source_directory": "cases/case28",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "9f140f5cd1fb0eff7455f83d19381d72b6b23974a8c198060969f44171440922"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "0b5685fc6cf4e6f7c692782435b19dbebd342d5739a247402aafbdd8fafa85c2"
+      },
+      {
+        "name": "test.py",
+        "sha256": "05724c6c5256e1616a3286ed31b231bb9e40929e091bbbe697efaaf3eda58e5f"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "2a8bfcd9d26418337f98932078a842b06377d7dd02303c80f552e659ae75c05a"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "0214d1901aef1b234aeee796d76698e0ec007bd8b50f27513e4c463ad7ab9dc3"
+      }
+    ]
+  },
+  {
+    "case": 29,
+    "source": "Framework",
+    "source_directory": "cases/case29",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "665a29d0fa90bd254f4339a6da4587c54d5e819669d3a1cea78873007ed17402"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "b9f95ad07a4f315b8450646efc951382e2613dc312a3666341bf23c239880474"
+      },
+      {
+        "name": "test.py",
+        "sha256": "8ec161c35b3b4556a34a151cd36bd6185975ce2aa0c47c454b92123bcdb08a50"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "9d2d905cc56a3a38e9e7003d9532ffaaa0f66a2b121fce871cd3c74073160871"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "c3e7ac9d62eedf62f7376aa18ec1a29827873bb5bb4a0bdbbf04413b66080a6b"
+      }
+    ]
+  },
+  {
+    "case": 30,
+    "source": "Framework",
+    "source_directory": "cases/case30",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "b431940491eccd1fe4dbc74826a8e8fa5db9bba325aa4cdf78d3c4ef2266e926"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "99c292e50f7465e40c25f5b7f9066ef12b6edb0a4ab808e07ab0039cd5c1b701"
+      },
+      {
+        "name": "test.py",
+        "sha256": "52a2f0895ac13240cf2040918dee7044d8049b77b27b43bb4d62bf00fd13360c"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "8476a6d24e09cb1394b7e2c66ffaf9060c32946800736ef1268ab470a2edb9ad"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "448b5444ba2e109316e83900c5aec9595b5fa139e40024bfd45fed9c8b051597"
+      }
+    ]
+  },
+  {
+    "case": 31,
+    "source": "Framework",
+    "source_directory": "cases/case31",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "b2bf4f1ee8708bcf7c9ac21d583a40964fc1e5b4bb00c88a3b7a79ed62e3995f"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "9179c4330fb5f995741057b85dd6776869e19c611686ebd896915f9e51530ed5"
+      },
+      {
+        "name": "test.py",
+        "sha256": "2ae467e1ae7046af768bd8c54ded6b9d1edcfea54670ef0d5343a91431d7e6fd"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "565ef8809a576ebb26855d25c0860d86f4b270b06275c1b413f18b7cf13dfff3"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "db82f763da84b22b577f5d9ec71f68dc0e5b2a9e331e2c1cf89c24b2e334d011"
+      }
+    ]
+  },
+  {
+    "case": 32,
+    "source": "Framework",
+    "source_directory": "cases/case32",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "6d46b3ec3a04aecd02564632b77ed68803a4407e44ba317a6804ed735a699f5e"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "75bb1f9022120d8c7a8f671481e91ac1e421539c2872eda737e6e053762fe4da"
+      },
+      {
+        "name": "test.py",
+        "sha256": "920bdc31434dd6ca4d437b2a05413f13452f879d8d3fd2b2819b8c3902158b12"
+      }
+    ]
+  },
+  {
+    "case": 33,
+    "source": "Framework",
+    "source_directory": "cases/case33",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "2f2abad7fadc12a46156bdd9bafde25babea5fe443f0e1b951ee3a558eb2bb65"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "6ff5679b1ca5b18ee094495915f3c309871a10c5562c31c697dad27c67f54edd"
+      },
+      {
+        "name": "test.py",
+        "sha256": "b4ffad9475cdf228077aed72601f0d371c4d699606f76a8e39b10520f3f64728"
+      }
+    ]
+  },
+  {
+    "case": 34,
+    "source": "Framework",
+    "source_directory": "cases/case34",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "945ce8e7228c36844ffa2e9b81a30bd15b6b9f70eea40f591fd98f446a35baa5"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "9fd79e195b42902e2c09aee7bc05d7cddcbd6adb749bb0b1c61e9d7c95b2e760"
+      },
+      {
+        "name": "test.py",
+        "sha256": "23080064bcae2f0cb6e238c59bccef4db23c7ca2b10ed8dfcea46a8271aa7597"
+      }
+    ]
+  },
+  {
+    "case": 35,
+    "source": "Framework",
+    "source_directory": "cases/case35",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "cc6b8a4dd8d9e12373c3cf82c2ea62a7c8cf9ce3d830d81504ba9b7d38d963df"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "52efe8b9ba9a22015c6a668c9505894d300be0d601c76cc2157a3e25ac2544d9"
+      },
+      {
+        "name": "test.py",
+        "sha256": "71b833749e93c64388dd4cb7772601428e1f239191c873232bcd945340c60987"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "bc02c557f3d09bbe61db3f9731723d090c075396f553f8086d33f8570857812d"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "6ad2269ce00a0939aedfaef71d6d8bac77bc58db3d44f74e73db6781b8f65dc7"
+      }
+    ]
+  },
+  {
+    "case": 36,
+    "source": "Framework",
+    "source_directory": "cases/case36",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "8cec55cfeee9259de355bb7938dcaa257f8af25c0c504af851f214d359a82f8f"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "da4b0b53899f3cd30952f344a3c30304d5f4bf4ebbf5abcd649dbf81c0d399b6"
+      },
+      {
+        "name": "test.py",
+        "sha256": "9582f36f6b8d96bc15a4f11b35973eccfecb21514c2fcb6fee8ebd55955dc15f"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "dad052d87f443ad912c4caa9fbafb30afb4ad5d018edf211a3b154969c8a8d03"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "16adb2c84360589c43406c2b0ae50b977b23b274b000c06515fc7b3a4bc5b960"
+      }
+    ]
+  },
+  {
+    "case": 37,
+    "source": "Framework",
+    "source_directory": "cases/case37",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "becca25d9ed8b8a15f8a7d88c35aa68138047ae92460af34728c81b65d81ec53"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "21245fdc2364e3c2fba4734308271a67f6dc5e5b48309e0fb7d85de7a5b87db6"
+      },
+      {
+        "name": "test.py",
+        "sha256": "1a064728b8411236ff3d77e0a8d210c830538e76c5d5fd840adea5729f4d8676"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "2ea58c42b3f9afef481b4d5f5db2f4308c1a71871ff1c4f4216d041706519180"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "b09ab8aa356ece95784dee9244b4f2e992c6725368f96b1ef4ddc1ad17dfed5a"
+      }
+    ]
+  },
+  {
+    "case": 38,
+    "source": "Framework",
+    "source_directory": "cases/case38",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "464bc35d2d7b277275e276d2e850ea445940dfb13bdfc16770b3b7ea0d280e03"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "bf485dc544c5e1ca7448b954a90fdfce678b2f27301e829ad5de7d803883b5c3"
+      },
+      {
+        "name": "test.py",
+        "sha256": "1206eab246c1685770b1e0d5e39fadcda7908a262cf8476fe0990cc88855546a"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "895109274ff896661b394144c3e2f866556d016736435f2dafa01a7d399da39b"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "11e698714fd649e8673707b113f11d1e6704d26427ba265c553b9df88f6aafb1"
+      }
+    ]
+  },
+  {
+    "case": 39,
+    "source": "Framework",
+    "source_directory": "cases/case39",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "f61c4ed56275ce9f52245dfc46185096c453ca0d6b7ba762866acd6da01876be"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "c4bb80a4593f21bef64ac370a95723f1632fcd490d74ff2109fcae8b05862ca6"
+      },
+      {
+        "name": "test.py",
+        "sha256": "b22ab71c567099903c68a191fd802b26aadff4ca36dec045cf074166bb93b1f2"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "2937a249ea218536cf2db550ed719e876000bc91d38e5bcc1466d9419114973c"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "169e588c5670d567638e072d300858552c7c13cbbac6f9dcb2f3d0a5da20fd14"
+      }
+    ]
+  },
+  {
+    "case": 40,
+    "source": "Framework",
+    "source_directory": "cases/case40",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "04c29d6b57b9a677eaab5b6abd407e0da980baf0b889e1efdcb07830dfb705a7"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "34c4cabe9520388dc2eba9c5c2778a26f331d0d18389cfea8ec4d14b6849ee04"
+      },
+      {
+        "name": "test.py",
+        "sha256": "5bc3943d7138b594ac80df0a28a97a001c8cab887c7199c9ad060e2423fe4030"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "3124b73fa155022d6fb8a5d4128997cc1d545463493d7309f1dcad8c716eff33"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "349dd48e5faea353ee31d89a6484e9149accbf423e7401980c529000055217a4"
+      }
+    ]
+  },
+  {
+    "case": 41,
+    "source": "Framework",
+    "source_directory": "cases/case41",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "152ce5c07bf067710e27294c023fe6e5637a804756e9559029002c08295aa3d2"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "07528df83181862ca18a3b9222bd72bbf4432be72e5d1164de8993c7a3c29cc2"
+      },
+      {
+        "name": "test.py",
+        "sha256": "9028b9a3dbb6b0bfe363ca97b2dba11894721dd1df2096e3fd11bd4edabdcbfd"
+      }
+    ]
+  },
+  {
+    "case": 42,
+    "source": "Framework",
+    "source_directory": "cases/case42",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "8f0a04ecaa50e7247ec628c0a2a1354c4c11c5e6e45be41befb7589d6fac1587"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "15362314227fe7096d0657b282b2deacb6d8d8af2513e441fefe03916fd61181"
+      },
+      {
+        "name": "test.py",
+        "sha256": "00f78f5f120582d9129c5fbaa25bf0da47ea699c8ca76e233fa64e61fea297d9"
+      },
+      {
+        "name": "test_buggy.py",
+        "sha256": "b854a2f7147b452d9538e0d66b2d7ef9f970fbe987abeec5f99baa69e7762fed"
+      },
+      {
+        "name": "test_fixed.py",
+        "sha256": "87ed913e7ae5957435b84cc4f802b99eb9e1022cce7ef5c30292abe19a69df8a"
+      }
+    ]
+  },
+  {
+    "case": 43,
+    "source": "NA",
+    "source_directory": "cases/case43",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "f7f05beade71d679683d3ee4cf53505789b712e1a47e888810aa99aa136116fd"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "bf59a7fb32ae300a0770bf6fe0acee65424ea47b09423cd74e014ef4476eb3e1"
+      },
+      {
+        "name": "test.py",
+        "sha256": "4880fd3acef7b51c954dc765d59b2b68efa001d8b12cf970ce3f6644d2e03262"
+      }
+    ]
+  },
+  {
+    "case": 44,
+    "source": "NA",
+    "source_directory": "cases/case44",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "df528843523e4fbdc615033d864a2cc5f561074ff5ff364ddc3d8b7ce7a4edc1"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "baae10a432bf0922f7eb1b469f2b98f71181c0e3522f08b8f3821b9bf29c3970"
+      },
+      {
+        "name": "test.py",
+        "sha256": "45cecdfafe672c87e14b408c4ceae1b9023cefeea61584a635cf699a67563c77"
+      }
+    ]
+  },
+  {
+    "case": 45,
+    "source": "NA",
+    "source_directory": "cases/case45",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "5314d6064385e13abed6983f539b570360fc8ee4dd4fdf6b6af5c3a8f84f9083"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "a0da7b97ce88d371af6c1c80f71ac8e8ac9e8dcf51c0c8479693aa4b375614e6"
+      },
+      {
+        "name": "test.py",
+        "sha256": "096bec94fa4deb3e96d0b44879dd623a696191224f1cdba0563956b362f93afe"
+      }
+    ]
+  },
+  {
+    "case": 46,
+    "source": "NA",
+    "source_directory": "cases/case46",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "44c36be6f22a60432b8f7044598d783c19cc6a463ae396f0f4d2d3e21496559a"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "932edc70811c5ad13c659bf55dd0616d00b571f66823bf13c1a9fd795d2b576a"
+      },
+      {
+        "name": "test.py",
+        "sha256": "5e78db50d0cf72103d644766717ba27d94f728614270a2fb2af9b87517f1b3b5"
+      }
+    ]
+  },
+  {
+    "case": 47,
+    "source": "NA",
+    "source_directory": "cases/case47",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "aca7ce567cd57772effc81398c6f405f274fb04c5ba1900276b901ddd9e16f95"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "6251aed537f29241b6b597d541e45bd257de09a9a433b6c150e889b3c8353542"
+      },
+      {
+        "name": "test.py",
+        "sha256": "3df7849f15ab6dc2323fdb1a00046064ea19e9f377fdbb29fbf61e2e6b409e11"
+      }
+    ]
+  },
+  {
+    "case": 48,
+    "source": "NA",
+    "source_directory": "cases/case48",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "aaf5db081d9b71ed2376b0653b87390a9f6bf1d4c18dd778ab5982b60e30c8fb"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "748f8b7e12bc404a146ae43a42493399386ca8b326d613836a7f65040ef00774"
+      },
+      {
+        "name": "test.py",
+        "sha256": "453b4235149fbd874e6fad09ab3220321ab266fb44bbb32327b81891bddbc804"
+      }
+    ]
+  },
+  {
+    "case": 49,
+    "source": "NA",
+    "source_directory": "cases/case49",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "7f563ebe60a064ac3717b05713ebac3a5ee6fb81fdfe6bf487321879de89f28f"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "9f229efe9443f19a5ad10837ac7a38915662f1db1e64a4e52797a706a6ee44f7"
+      },
+      {
+        "name": "test.py",
+        "sha256": "0207b373519ab6f3a0df0e70457dfe5591d2d4be6c27936ec7687768a2e7985c"
+      }
+    ]
+  },
+  {
+    "case": 50,
+    "source": "NA",
+    "source_directory": "cases/case50",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "044d6dc2bd33288eb7bcf9ea5774b8cc3a7f60a43e8d58fb2812575ba73b28fc"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "1df60d7b017cd60e5786445ed32ee820d62fdad3b9be50c5f45bb5f85a3d9547"
+      },
+      {
+        "name": "test.py",
+        "sha256": "c8acc955ff1dd5c3b54ae2e80c0030916fc48adbeac417e44087a4c3307ba236"
+      }
+    ]
+  },
+  {
+    "case": 51,
+    "source": "NA",
+    "source_directory": "cases/case51",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "28c65025e3236ade37cd74486081f6ff43e39aa8f8ad867e5a2c9ac0ec9c883f"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "237f965d30fb8b9dee5f45e3eca8242e497fdd81987decca31b02d67133c36f0"
+      },
+      {
+        "name": "test.py",
+        "sha256": "ca8827563d5bace76c495519b6cd5706fcb8c63cd9c48a59254f17b29627b9c9"
+      }
+    ]
+  },
+  {
+    "case": 52,
+    "source": "NA",
+    "source_directory": "cases/case52",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "ba6f4edc058e87337b32e13e1eee83f5a89cc9e9c4e11b64cf3d3e10903006da"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "f6257dfd4d4c7ac1dec7a7b6ec15c1bbf4ab81972f5ba59c012392b04badaebe"
+      },
+      {
+        "name": "test.py",
+        "sha256": "b5f951bbb8dabd17bdb1c4b9a586c14263974dc129fbda4726e48c566d0e96eb"
+      }
+    ]
+  },
+  {
+    "case": 53,
+    "source": "NA",
+    "source_directory": "cases/case53",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "b38af95ed1ec05577efe035b76f88d3d6eeb6bb1f33504b7ef1814b03ce1100c"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "d241ab13d6ccc5e9efdab258e018ff76304ef54909092f3d360f9651f3fd2484"
+      },
+      {
+        "name": "test.py",
+        "sha256": "92fc672d9ae3dffba12c73cc9cb37bf093619b64155d8f573031ef95ca3ec759"
+      }
+    ]
+  },
+  {
+    "case": 54,
+    "source": "NA",
+    "source_directory": "cases/case54",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "e1c13259f56958b16c99a33c0e1f20834dbc6f62b333898a6c66c3b765b384a8"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "a95cc5c40f803bfb6ee528d344b62e2aa38bca1682dc241578d555eee704a15a"
+      },
+      {
+        "name": "test.py",
+        "sha256": "016d29d08ea8d5007f56b616aabbe98ec4b4091d563dca95041d5ab8d8ff41ee"
+      }
+    ]
+  },
+  {
+    "case": 55,
+    "source": "NA",
+    "source_directory": "cases/case55",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "de57d70bf7393cc8dc2f80003fa505c3b934506b64e0373445e9d3b75ac62b8e"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "5265d33edbe8db2492f2691cd9047648b7b69777031b782208fc4846ae2546ee"
+      },
+      {
+        "name": "test.py",
+        "sha256": "f4cc3733c9469b0e7b8dfb15c3834a014debc963165134c8bef147ffa8778bd1"
+      }
+    ]
+  },
+  {
+    "case": 56,
+    "source": "NA",
+    "source_directory": "cases/case56",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "e625eaee3b1033543c6e40d2373d88a08f3240a9df055cbfea588a9e064a58b0"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "f37e3ecefcfb1673b62dd10019a512156402c920924c602ffa3974bbdaabc2cd"
+      },
+      {
+        "name": "test.py",
+        "sha256": "cce31bd0c2a4060b0aec80aa02c5eb6c5fc946a1e604342aab1aff8ea0522094"
+      }
+    ]
+  },
+  {
+    "case": 57,
+    "source": "NA",
+    "source_directory": "cases/case57",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "de87acefc79cee31b4c7d6510a4d65e666797a3aff0d530a3cef103de64593d2"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "526b202a7f8f8a8c90035bfaebfed4e0cd18d795ed44c989edce7f451e634556"
+      },
+      {
+        "name": "qpe.qasm",
+        "sha256": "863cf23dbd06268666bd7fa560318cb1843b943dc4211e0ea7032b2b31871b04"
+      },
+      {
+        "name": "test.py",
+        "sha256": "1e572238c61df352ed24aee90afa82eaa3bc78fed5ec23d2787f9470626f9c83"
+      }
+    ]
+  },
+  {
+    "case": 58,
+    "source": "NA",
+    "source_directory": "cases/case58",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "60f7bd5fc3c8c2f2d7d576d2118d68d33453b21fbc5d5607a6b146888f0871ca"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "d18aa954de50c651facc9a6f24b6bfc75564477977fc926ca083c729ba76805f"
+      },
+      {
+        "name": "test.py",
+        "sha256": "27c5bfd34604cf9ab79e406dca97180d832120aeb304359efa9aacb158bfad73"
+      }
+    ]
+  },
+  {
+    "case": 59,
+    "source": "NA",
+    "source_directory": "cases/case59",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "81fae12feea4a5be2d251d0ed61d879fd8ba62f1a49bd6c86da9fc2a256a85db"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "84264158bef4c3e719cc1ab16ee4fe81c969795ccc9ffc9ffc0e27d57baf37a4"
+      },
+      {
+        "name": "test.py",
+        "sha256": "a9d46908b8494c56df3444f39b029d02f17dce2424a4920f9147b44273d29d5a"
+      }
+    ]
+  },
+  {
+    "case": 60,
+    "source": "NA",
+    "source_directory": "cases/case60",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "db50916364415efbefbbb89a93aedb71d7a4cabb16e1a5053bacb0be1b235adb"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "ee5618d975d82f866104f8d6c17f80201bce65269c4a24d5f3e208c037c4384e"
+      },
+      {
+        "name": "test.py",
+        "sha256": "789b6282dde926c366e5e257e8d0e341ecad863706e9e783485a4287d04f9951"
+      }
+    ]
+  },
+  {
+    "case": 61,
+    "source": "NA",
+    "source_directory": "cases/case61",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "da6d704353b74df252b1d8cea194122fa25cbefad0d1746fe998eb218af0c15d"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "1f1f5c37c16291e6bc783321d07fa283169d235c08366cb156395db68fed4290"
+      },
+      {
+        "name": "test.py",
+        "sha256": "a3f416cd0d46ecbe33138a61f922fe57a5bd7eee77d8ee78bbbcafc5266a5f3d"
+      }
+    ]
+  },
+  {
+    "case": 62,
+    "source": "NA",
+    "source_directory": "cases/case62",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "e701fc630cad02c4c437cf669f4a67212b27ed39cc4ef25febcbab4d799dbcdd"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "82eddd573fb6139559e944b53b12835596f66fef1b027ef36fcad2563658070f"
+      },
+      {
+        "name": "test.py",
+        "sha256": "b8996b2d2715e3656e91cbd2c5785a246435b69c12e8f41085bb6921f1330d2b"
+      }
+    ]
+  },
+  {
+    "case": 63,
+    "source": "NA",
+    "source_directory": "cases/case63",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "74e14d2c2402aa5d9fbced4506ca810dd5b5a8015a1c28c32baff9accb2c9847"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "ce4ec37e47c8765dc19652c5cb80a662e5f60715c036b26d466aae7f4b0b309d"
+      },
+      {
+        "name": "test.py",
+        "sha256": "857e411c59d6a602f1d159f150e8ddb77c8b9af5f76428b6df75fdd520187995"
+      }
+    ]
+  },
+  {
+    "case": 64,
+    "source": "NA",
+    "source_directory": "cases/case64",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "cb395b0d3b8926c1df7746ab1de87a2d7010df140eca6d61b396f058d4fbdd2c"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "45bcd6709a5afb8d57278ef706d4592365809e0bc60da5d70d4542a46c76cebf"
+      },
+      {
+        "name": "test.py",
+        "sha256": "f342999c8d567c85746daf3a8b4411c516a4bb8102a61e7affc2481a1234fa42"
+      }
+    ]
+  },
+  {
+    "case": 65,
+    "source": "NA",
+    "source_directory": "cases/case65",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "771e968cb23475901c032b8a3785166b8c3b8eb2651c705145a6782b72b3196e"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "c3be893618feea0ff28c5efec12434f133f2c83fe1b1e0e829acdcd8ddcb7d1d"
+      },
+      {
+        "name": "test.py",
+        "sha256": "355f94f981ea95141c1128d4916f105926fc13ea06d45da0876da1ee30525635"
+      }
+    ]
+  },
+  {
+    "case": 66,
+    "source": "NA",
+    "source_directory": "cases/case66",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "1b0f870c21285247e1334de8d860e1633c67917df4d28eb8e41cf61bda4cb3c6"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "92372e233ae9ae4e4e96f56da07ed9f31779ee2064705bd36339d6f2cd351a82"
+      },
+      {
+        "name": "test.py",
+        "sha256": "a635e8be7d466f46a5887a49fa1bd8b495151b4d2c2557bcaa28612ed9c71af8"
+      }
+    ]
+  },
+  {
+    "case": 67,
+    "source": "NA",
+    "source_directory": "cases/case67",
+    "files": [
+      {
+        "name": "buggy.py",
+        "sha256": "7c059d19b81f114e3d76d10e488d94320c58b5ef3a601400d06d7e8c16e28463"
+      },
+      {
+        "name": "fixed.py",
+        "sha256": "0f0f8322dd6b13858ea5e3ef75ec099d4580189ca208f4a19532b2335f22450a"
+      },
+      {
+        "name": "test.py",
+        "sha256": "097795da3ae57b791d07f53fda3f222ac84afdc4c4f0d61da6b12febef54f544"
+      }
+    ]
+  }
+]

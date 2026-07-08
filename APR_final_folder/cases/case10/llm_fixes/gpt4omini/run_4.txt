@@ -1,0 +1,17 @@
+1. **Root cause**  
+The use of the `u1` gate is obsolete in the latest versions of Qiskit. The `u1` gate has been replaced by the `u` gate, which is a more general case that encompasses `u1`, `u2`, and `u3` gates. As a result, attempting to use `u1` will lead to a `NameError` or similar issues indicating that the gate is not recognized.
+
+2. **Reasoning**  
+In the latest version of Qiskit, the `u` gate is the recommended approach to perform single-qubit rotations. The `u` gate takes three parameters: `theta`, `phi`, and `lambda`. Since `u1(λ)` can be represented as `u(λ, 0, 0)`, we can replace `u1` with `u`.
+
+3. **Corrected solution**  
+```python
+from qiskit import QuantumCircuit
+
+qc = QuantumCircuit(1)
+qc.u(0.24, 0, 0, 0)  # Replacing u1 with u
+print(qc.decompose())
+```
+
+4. **Version-specific notes if relevant**  
+As of Qiskit version 0.23.0 and onwards, the `u1` gate is deprecated. Users should transition to using the `u` gate for any future development to ensure compatibility with the latest features and optimizations in Qiskit.

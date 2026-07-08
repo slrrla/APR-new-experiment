@@ -1,0 +1,64 @@
+1. **Root cause**
+
+`QuantumCircuit.initialize()` does **not** accept the string `'+++'` as a valid state specification.  
+It expects either:
+
+- a statevector/amplitude list of complex numbers, or
+- a proper register/bitstring-related initialization format
+
+The string `'+++'` is interpreted incorrectly and leads to a `QiskitError` during initialization.
+
+2. **Reasoning**
+
+In Qiskit, the `+` state must be constructed explicitly. For a 3-qubit `|+++⟩` state, each qubit should be put into superposition with a Hadamard gate:
+
+- `H |0⟩ = |+⟩`
+- Applying `H` to all three qubits gives `|+++⟩`
+
+Using `initialize()` with a symbolic string is not the right API for this task in Terra 0.19.1.  
+If the goal is to prepare the `|+++⟩` state and inspect the statevector, the correct approach is to use `h()` gates or provide the explicit 8-dimensional statevector.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.providers.aer import AerSimulator
+
+sim = AerSimulator(method='statevector')
+
+circ = QuantumCircuit(3)
+circ.h([0, 1, 2])   # prepares |+++>
+circ.save_statevector()
+
+result = sim.run(circ).result()
+sv = result.get_statevector(circ)
+
+print(sv)
+```
+
+If you specifically want to use `initialize`, provide the explicit statevector:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.providers.aer import AerSimulator
+
+sim = AerSimulator(method='statevector')
+
+plus = [1 / 2**0.5, 1 / 2**0.5]
+state = [a*b*c for a in plus for b in plus for c in plus]
+
+circ = QuantumCircuit(3)
+circ.initialize(state)
+circ.save_statevector()
+
+result = sim.run(circ).result()
+sv = result.get_statevector(circ)
+
+print(sv)
+```
+
+4. **Version-specific notes**
+
+- In **Qiskit Terra 0.19.1**, `initialize()` is strict about input format and does not support shorthand symbolic strings like `'+++'`.
+- `save_statevector()` is an Aer instruction; it works with `AerSimulator`, but the circuit must be valid before simulation.
+- If you upgrade Qiskit, the initialization API remains conceptually the same: use explicit amplitudes or standard gates for basis/superposition preparation.

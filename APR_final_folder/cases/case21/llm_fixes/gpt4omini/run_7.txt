@@ -1,0 +1,47 @@
+1. **Root cause**: The issue arises from the order of operations regarding measurements and the classical control of the quantum circuit. The measurements for qubits are performed after the teleportation steps, which can lead to incorrect results, particularly with the measurement of qubit 2. The measurement of qubit 2 is done after the `execute` function call, which means it will not be part of the job execution.
+
+2. **Reasoning**: In quantum teleportation, after measuring qubits 0 and 1, the results should be used to conditionally apply operations on qubit 2. The measurement of qubit 2 should occur within the same context as the other measurements to ensure that it reflects the correct state based on the teleportation protocol. The `measure(2, 2)` call should be placed before the `execute` function to ensure its state is captured.
+
+3. **Corrected solution**:
+```python
+from qiskit import *
+
+# Create a Quantum Circuit with 3 qubits and 3 classical bits
+qc = QuantumCircuit(3, 3)
+
+# Prepare the state to be teleported
+qc.x(0)  # q -> 1
+qc.barrier()
+
+# Create entanglement between qubits 1 and 2
+qc.h(1)
+qc.cx(1, 2)
+qc.barrier()
+
+# Apply the teleportation protocol
+qc.cx(0, 1)
+qc.h(0)
+qc.barrier()
+
+# Measure qubits 0 and 1
+qc.measure(0, 0)
+qc.measure(1, 1)
+
+# Apply corrections based on measurement results
+qc.cx(1, 2)
+qc.cz(0, 2)
+
+# Measure qubit 2 after corrections
+qc.measure(2, 2)
+
+# Execute the circuit
+backend = Aer.get_backend('qasm_simulator')
+job = execute(qc, backend, shots=1, memory=True).result()
+result = job.get_memory()[0]
+
+# Print results
+print(result)
+qc.draw()
+```
+
+4. **Version-specific notes**: Ensure you are using an appropriate version of Qiskit that supports the methods used in the code. The code provided is compatible with Qiskit versions up to the latest as of October 2023. Always check for any deprecation in methods or APIs when using newer versions.

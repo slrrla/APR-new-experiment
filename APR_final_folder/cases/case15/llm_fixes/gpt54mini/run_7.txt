@@ -1,0 +1,45 @@
+1. **Root cause**
+
+`qiskit.opflow` and its gradient framework (`CircuitStateFn`, `Gradient`) are deprecated/removed in modern Qiskit versions, and `Gradient(method)` is not the correct way to construct a gradient object for a parameterized circuit. The code is also trying to differentiate an ansatz that has no explicit observable/state preparation context in the old opflow sense.
+
+2. **Reasoning**
+
+- `RealAmplitudes` is a parameterized circuit, but `Gradient` from `qiskit.opflow.gradients` expects an OpFlow operator expression, not just a raw circuit wrapped ad hoc.
+- In current Qiskit releases, `opflow` is no longer the recommended API and may not be available at all.
+- Even in older versions, gradient computation typically required a properly formed operator expression and a supported gradient framework; the snippet is incomplete and uses an API pattern that is no longer valid.
+
+3. **Fixed solution**
+
+```python
+from qiskit.circuit.library import RealAmplitudes
+from qiskit.quantum_info import SparsePauliOp
+from qiskit.primitives import StatevectorEstimator
+from qiskit_algorithms.gradients import ParamShiftEstimatorGradient, LinCombEstimatorGradient, FiniteDiffEstimatorGradient
+
+# Parameterized ansatz
+ansatz = RealAmplitudes(num_qubits=1, reps=1)
+
+# Example observable for expectation-value gradients
+observable = SparsePauliOp.from_list([("Z", 1.0)])
+
+# Primitive-backed gradient objects
+estimator = StatevectorEstimator()
+
+gradients = {
+    "param_shift": ParamShiftEstimatorGradient(estimator),
+    "fin_diff": FiniteDiffEstimatorGradient(estimator),
+    "lin_comb": LinCombEstimatorGradient(estimator),
+}
+
+for method, grad in gradients.items():
+    # Compute gradient of <Z> wrt ansatz parameters at a sample point
+    values = [0.1] * ansatz.num_parameters
+    result = grad.run([ansatz], [observable], [values]).result()
+    print(f"{method} is ok, gradient = {result.gradients[0]}")
+```
+
+4. **Version-specific notes**
+
+- **Qiskit 1.x / modern stack**: use `qiskit_algorithms.gradients` with primitives (`Estimator`, `StatevectorEstimator`, etc.). `qiskit.opflow` is deprecated/removed.
+- **Older Qiskit 0.x / early 1.0 migration code**: opflow-based gradient classes existed, but the API was different from the snippet and is not future-proof.
+- If you only want to verify parameterization rather than compute gradients, you can simply inspect `ansatz.parameters` instead of invoking a gradient framework.

@@ -1,0 +1,38 @@
+1. **Root cause**
+
+`EvolvedOp(0.5 * X)` is not a valid unitary evolution operator for conversion into a circuit instruction.  
+`EvolvedOp` represents an operator of the form \(e^{-i H}\), where the input should be a Hermitian generator \(H\). Using `0.5 * X` directly in this context, then calling `.to_instruction()`, triggers an `ExtensionError` in Terra 0.19.1 due to how opflow evolution objects are converted into circuit instructions in that version.
+
+2. **Reasoning**
+
+- `X` from `qiskit.opflow` is a Pauli operator.
+- `EvolvedOp(0.5 * X)` symbolically means evolution under the Hamiltonian \(0.5X\).
+- In older Qiskit Terra/opflow code paths, `.to_instruction()` on `EvolvedOp` was not robust for this case and could fail during conversion to a circuit-level instruction.
+- The reliable way is to use a circuit-native gate for single-qubit Pauli evolution:
+  - \(e^{-i \theta X}\) is implemented by `RX(2θ)`, since
+    \[
+    RX(\phi) = e^{-i \phi X / 2}
+    \]
+    so for \(e^{-i 0.5 X}\), we need `RX(1.0)`.
+
+3. **Corrected solution**
+
+```python
+from qiskit.circuit.library import RXGate
+from qiskit import QuantumCircuit
+
+# EvolvedOp(0.5 * X) corresponds to exp(-i * 0.5 * X)
+# RX(phi) = exp(-i * phi * X / 2), so phi = 1.0
+inst = RXGate(1.0)
+
+qc = QuantumCircuit(1)
+qc.append(inst, [0])
+
+print(qc)
+```
+
+4. **Version-specific notes**
+
+- In **Qiskit Terra 0.19.1**, `opflow` conversion via `EvolvedOp(...).to_instruction()` is known to be fragile for some operators.
+- `opflow` has been deprecated in later Qiskit versions; circuit-native constructions (`RXGate`, `PauliEvolutionGate`, etc.) are preferred.
+- If using a newer Qiskit version and you want general Hamiltonian evolution, use `PauliEvolutionGate` instead of `EvolvedOp.to_instruction()`.

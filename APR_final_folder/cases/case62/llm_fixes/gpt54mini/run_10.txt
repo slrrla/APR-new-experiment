@@ -1,0 +1,26 @@
+1. **Root cause**
+
+`routing_method="a"` is invalid. Qiskit’s preset pass manager only accepts supported routing methods such as `"basic"`, `"stochastic"`, `"sabre"`, `"lookahead"`, `"none"`, etc. `"a"` is not a recognized option.
+
+2. **Reasoning**
+
+`generate_preset_pass_manager(...)` validates the `routing_method` argument when constructing the transpilation pipeline. Since `"a"` is not a legal routing strategy, the call fails before any transpilation occurs. The backend choice (`FakeBelem`) is fine; the issue is solely the invalid routing method string.
+
+3. **Corrected solution**
+
+```python
+from qiskit.providers.fake_provider import FakeBelem
+from qiskit.transpiler.preset_passmanagers import generate_preset_pass_manager
+
+backend = FakeBelem()
+pass_manager = generate_preset_pass_manager(
+    optimization_level=3,
+    backend=backend,
+    routing_method="sabre"
+)
+```
+
+4. **Version-specific notes if relevant**
+
+- The set of accepted `routing_method` values depends on the Qiskit version, but `"a"` is invalid across supported versions.
+- If you do not need to override routing, you can omit `routing_method` entirely and let Qiskit choose the default for the selected optimization level.

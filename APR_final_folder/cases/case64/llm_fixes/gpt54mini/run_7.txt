@@ -1,0 +1,43 @@
+1. **Root cause**
+
+`qc.control(4, ctrl_state=0)` is invalid because `QuantumCircuit` does not have a `control()` method that turns an existing circuit into a controlled version in-place. Also, `ctrl_state=0` is not being applied to any gate here; it only makes sense when creating a controlled gate/operator.
+
+2. **Reasoning**
+
+- `ry(theta1, 4)` applies a parametrized single-qubit rotation on qubit 4.
+- To create a controlled version, you must call `.control()` on a **gate** or **instruction**, not on the circuit object.
+- If the intent is to apply an `RY` gate controlled by 4 qubits with control state `0000`, you need to:
+  1. create the base `RY` gate,
+  2. convert it to a controlled gate,
+  3. append it to the circuit on the chosen control and target qubits.
+- If the intent is simply to draw the circuit, the current code also lacks a meaningful controlled operation to visualize.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit import Parameter
+
+theta1 = Parameter('θ1')
+
+qc = QuantumCircuit(5)
+
+# Base parametrized gate on the target qubit
+ry_gate = QuantumCircuit(1)
+ry_gate.ry(theta1, 0)
+
+# Convert the single-qubit RY instruction into a 4-control gate
+controlled_ry = ry_gate.to_gate().control(num_ctrl_qubits=4, ctrl_state=0)
+
+# Append it to the circuit:
+# qubits 0-3 are controls, qubit 4 is the target
+qc.append(controlled_ry, [0, 1, 2, 3, 4])
+
+qc.draw("mpl")
+```
+
+4. **Version-specific notes if relevant**
+
+- In modern Qiskit versions, controlled operations should be created from `Gate`/`Instruction` objects using `.control(...)`.
+- `ctrl_state=0` is interpreted as the all-zero control pattern for 4 controls; in some versions this may also be written explicitly as `'0000'`.
+- If you only want a controlled `RY` without building a temporary 1-qubit circuit, you can also create the gate from an `RYGate` object directly in newer Qiskit versions.

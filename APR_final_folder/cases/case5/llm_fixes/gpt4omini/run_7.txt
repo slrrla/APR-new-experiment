@@ -1,0 +1,23 @@
+1. **Root cause**  
+The root cause of the issue is that the measurement statement in the QASM code is incorrectly formatted. The correct syntax for measuring a qubit into a classical bit in QASM should use the `measure` instruction with the appropriate parameters. The statement `measure q -> c;` is not valid; it should be `measure q[0] -> c[0];`. 
+
+2. **Reasoning**  
+In Quantum Assembly Language (QASM), when measuring a qubit, you need to specify the indices of the quantum register and the classical register where the measurement result will be stored. The original code attempted to use an incorrect syntax that does not conform to QASM standards. By correcting this, the measurement can be accurately performed and reflected in the classical register.
+
+3. **Corrected solution**  
+```python
+from qiskit import QuantumCircuit
+
+qasm = '''OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[1];
+creg c[1];
+measure q[0] -> c[0];'''  # Corrected measurement syntax
+qc = QuantumCircuit()
+qc.from_qasm_str(qasm)
+
+print(qc.qasm())
+```
+
+4. **Version-specific notes if relevant**  
+This correction is applicable to Qiskit versions that support QASM 2.0, which is the norm in later versions of Qiskit. Ensure you are using a version of Qiskit that supports this QASM format, as earlier versions may not fully support the QASM features being utilized.

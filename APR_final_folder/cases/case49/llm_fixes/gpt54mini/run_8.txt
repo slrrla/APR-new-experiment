@@ -1,0 +1,46 @@
+1. **Root cause**
+
+`execute()` is being called with a `qobj_header` keyword argument, but in this Qiskit Terra version that header is not propagated to the returned job/result the way the code expects. The code then tries to read `test_job.result().header`, but the result object does not expose the custom `qobj_header` there.
+
+2. **Reasoning**
+
+- `qobj_header` is a low-level field intended for the generated Qobj, not for the circuit/result header in the way this code assumes.
+- `execute()` on Terra 0.18.3 does not reliably attach that custom header to `result().header`.
+- The code is therefore logically incorrect: it passes metadata in one place and reads it back from another incompatible place.
+- If the goal is to attach metadata to the circuit/job, the correct approach is to use the circuit’s `header`/metadata mechanisms or inspect the Qobj/job input rather than `result().header`.
+
+3. **Corrected solution**
+
+```python
+from qiskit import IBMQ, execute
+from qiskit.circuit.random import random_circuit
+
+# Load account and backend
+provider = IBMQ.load_account()
+backend = provider.get_backend('ibmq_qasm_simulator')
+
+# Build a random circuit
+qc = random_circuit(3, 3)
+
+# Attach metadata to the circuit itself if you want to preserve custom info
+qc.metadata = {'test_header': 'test'}
+
+# Execute the circuit
+test_job = execute(qc, backend=backend)
+
+# Get the result
+result = test_job.result()
+
+# Access experiment metadata/header from the result correctly
+# (the exact location depends on the backend and Terra version)
+try:
+    print(result.results[0].header.to_dict())
+except Exception:
+    print(result.to_dict())
+```
+
+4. **Version-specific notes**
+
+- In **Qiskit Terra 0.18.3**, `qobj_header` with `execute()` is not a reliable way to retrieve custom metadata from `result().header`.
+- If you need strict control over Qobj construction and headers, use lower-level Qobj generation/transpilation APIs instead of `execute()`.
+- Newer Qiskit versions have significantly changed IBMQ/provider and execution APIs; `IBMQ` and `execute()` are legacy patterns in modern Qiskit.

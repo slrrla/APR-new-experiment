@@ -1,0 +1,97 @@
+1. **Root cause**
+
+The code mixes outdated Qiskit APIs with an incorrect QPE phase-kickback construction:
+
+- `cu1` is deprecated/removed in modern Qiskit; use `cp` instead.
+- `execute(...)` is no longer the preferred path with `AerSimulator`; use `backend.run(...)`.
+- The controlled-unitary for QPE is applied to the wrong qubit direction/order for the intended setup.
+- The inverse QFT implementation is incomplete/legacy and uses `cu1`.
+- There is redundant and inconsistent backend execution:
+  - `backend.run(...)` is called,
+  - then overwritten by `execute(...)`.
+- `shots = 2**17` is unused.
+
+2. **Reasoning**
+
+For phase estimation, the ancilla register must:
+1. be put into superposition with Hadamards,
+2. control powers of the unitary on the eigenstate register,
+3. undergo inverse QFT,
+4. then be measured.
+
+In modern Qiskit:
+- `cp(angle, control, target)` replaces `cu1(angle, ...)`.
+- `AerSimulator` should be used with `backend.run(circuit, shots=...)`.
+- If you want a reliable QPE example, it is better to explicitly implement inverse QFT using `cp` and swap corrections, or use the library QFT circuit.
+
+Also, the current code prepares `s = |1⟩` and applies controlled phase rotations from ancilla to `s[0]`, which is fine for a simple phase-estimation toy model, but the inverse QFT must match that register layout exactly.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
+from qiskit_aer import AerSimulator
+import math
+
+def qft_dagger(circ, q, n):
+    """Inverse QFT on n qubits in register q."""
+    for j in range(n // 2):
+        circ.swap(q[j], q[n - j - 1])
+
+    for j in range(n):
+        for m in range(j):
+            circ.cp(-math.pi / (2 ** (j - m)), q[m], q[j])
+        circ.h(q[j])
+
+def n_hadamard(circ, q, n):
+    """Apply Hadamard on n qubits."""
+    for i in range(n):
+        circ.h(q[i])
+
+def build_state_vector(circ, inp, s):
+    """Prepare computational basis state from a binary string."""
+    for i, bit in enumerate(inp):
+        if bit == '1':
+            circ.x(s[i])
+
+nancilla = 3
+theta = 0.78
+
+q = QuantumRegister(nancilla, 'q')
+s = QuantumRegister(1, 's')
+c = ClassicalRegister(nancilla, 'c')
+
+qpe = QuantumCircuit(q, s, c)
+
+# Prepare eigenstate |1>
+build_state_vector(qpe, '1', s)
+
+# Put ancilla into superposition
+n_hadamard(qpe, q, nancilla)
+
+# Controlled-U^(2^k): phase kickback on the eigenstate qubit
+for i in range(nancilla):
+    power = 2 ** (nancilla - i - 1)
+    qpe.cp(2 * math.pi * theta * power, q[i], s[0])
+
+# Inverse QFT on ancilla
+qft_dagger(qpe, q, nancilla)
+
+# Measure ancilla
+for i in range(nancilla):
+    qpe.measure(q[i], c[i])
+
+backend = AerSimulator()
+result = backend.run(qpe, shots=1000).result()
+counts = result.get_counts()
+
+print(counts)
+```
+
+4. **Version-specific notes**
+
+- In Qiskit 1.x:
+  - `cu1` is no longer the right gate; use `cp`.
+  - Prefer `AerSimulator().run(...)` over `execute(...)`.
+- If you are on older Qiskit versions, `execute` may still work, but it is not the recommended path.
+- The inverse QFT above is written explicitly to avoid relying on version-dependent library helpers.

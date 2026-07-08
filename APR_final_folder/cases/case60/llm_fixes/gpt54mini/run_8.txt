@@ -1,0 +1,44 @@
+1. **Root cause**
+
+- The code uses `cnot`, which is not the standard Qiskit gate method in current versions; use `cx`.
+- The transpilation call is incomplete/incorrect for forcing routing onto the target coupling graph. In particular, the circuit can remain unchanged if the transpiler does not need to insert swaps, and `final_layout` may stay `None`.
+- The expectation `c2.layout.final_layout is None` is not a reliable indicator of successful transpilation/routing.
+
+2. **Reasoning**
+
+- `QuantumCircuit.cnot(...)` is deprecated/unsupported in modern Qiskit APIs; `QuantumCircuit.cx(...)` is the correct controlled-NOT method.
+- A 2-qubit interaction between qubits `0` and `2` on a linear coupling map `0-1-2` requires routing through qubit `1` unless the initial layout already maps logical qubits appropriately.
+- To ensure a routed result, you should provide the coupling map via `coupling_map=` and usually choose a routing/layout method explicitly if you want deterministic behavior.
+- `final_layout` is only populated when the transpiler performs a layout/routing transformation that produces one; it is not guaranteed to be non-`None` in all valid transpiled outputs.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit.transpiler import CouplingMap
+
+# Build a circuit using the current Qiskit API
+c1 = QuantumCircuit(3)
+c1.cx(0, 2)
+
+# Linear device connectivity: 0 -- 1 -- 2
+coupling_map = CouplingMap([[0, 1], [1, 2]])
+
+# Transpile with an explicit optimization level and routing/layout behavior
+c2 = transpile(
+    c1,
+    coupling_map=coupling_map,
+    optimization_level=0,
+    layout_method="trivial",
+    routing_method="sabre",
+)
+
+print(c2)
+print("final_layout:", c2.layout.final_layout if c2.layout is not None else None)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit, prefer `cx` over `cnot`.
+- `transpile(..., coupling_map=...)` is the current form; older code may have used different argument names or behavior.
+- `final_layout` behavior can vary depending on Qiskit version and transpiler passes selected. It should not be used as a universal success check.

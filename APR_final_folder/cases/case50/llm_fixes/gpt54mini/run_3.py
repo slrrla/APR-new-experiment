@@ -1,0 +1,27 @@
+from qiskit.transpiler import PassManager, InstructionDurations
+from qiskit.transpiler.passes import ALAPSchedule, DynamicalDecoupling
+from qiskit.circuit.library import XGate
+from qiskit import QuantumCircuit, execute, IBMQ
+
+IBMQ.load_account()
+provider = IBMQ.get_provider(hub='ibm-q-internal', group='performance', project='demos')
+realbackend = provider.get_backend('ibmq_mumbai')
+
+circ = QuantumCircuit(4)
+circ.cx(0, 1)
+circ.cx(2, 3)
+circ.h(0)
+circ.cx(1, 2)
+circ.measure_all()
+
+durations = InstructionDurations.from_backend(realbackend)
+dd_sequence = [XGate(), XGate()]
+
+pm = PassManager([
+    ALAPSchedule(durations),
+    DynamicalDecoupling(durations, dd_sequence)
+])
+
+circuits = pm.run(circ)
+
+job = execute(circuits, realbackend, shots=10)

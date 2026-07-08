@@ -1,0 +1,67 @@
+1. **Root cause**
+
+`Operator(...)` cannot be constructed from a circuit that still contains an instruction with an unbound parameter in its **global phase**. In this code, the parameter `x` lives inside the `global_phase` of `custom`, which was converted to a gate via `to_gate()`. After appending that gate to `base`, calling `base.assign_parameters({x: math.pi})` does not reliably resolve the parameter inside the embedded gate definition/global phase for `Operator` construction.
+
+2. **Reasoning**
+
+The key issue is where the parameter is stored:
+
+- `custom = QuantumCircuit(1, global_phase=x).to_gate()`
+
+This creates a gate whose definition carries a parameterized global phase.
+
+- `base.append(custom, [0], [])`
+
+Now `base` contains a composite instruction with that internal parameter.
+
+- `base.assign_parameters({x: math.pi})`
+
+This binds parameters at the circuit level, but `Operator` requires a fully numeric unitary description. If the embedded instruction definition still contains symbolic phase information, conversion fails.
+
+A robust fix is to bind the parameter **before** converting the parameterized circuit into a gate, or avoid wrapping the parameterized global phase inside a gate at all.
+
+3. **Corrected solution**
+
+```python
+import math
+
+from qiskit.circuit import Parameter, QuantumCircuit
+from qiskit.quantum_info import Operator
+
+x = Parameter("x")
+
+# Create the parameterized circuit
+custom_circ = QuantumCircuit(1, global_phase=x)
+
+# Bind the parameter before converting to a gate
+bound_custom_gate = custom_circ.assign_parameters({x: math.pi}).to_gate()
+
+base = QuantumCircuit(1)
+base.append(bound_custom_gate, [0])
+
+op = Operator(base)
+print(op)
+```
+
+Alternative direct approach without converting to a gate:
+
+```python
+import math
+
+from qiskit.circuit import Parameter, QuantumCircuit
+from qiskit.quantum_info import Operator
+
+x = Parameter("x")
+
+base = QuantumCircuit(1, global_phase=x)
+bound_base = base.assign_parameters({x: math.pi})
+
+op = Operator(bound_base)
+print(op)
+```
+
+4. **Version-specific notes if relevant**
+
+- Behavior around `assign_parameters`, parameter propagation into composite instructions, and `Operator` conversion has varied across Qiskit versions.
+- In general, for maximum compatibility, ensure all parameters are numerically bound **before** wrapping parameterized circuits as gates if you plan to convert them to `Operator`, `Statevector`, or other numeric representations.
+- If using newer Qiskit versions, `assign_parameters(..., inplace=False)` remains the safe explicit pattern when creating bound copies.

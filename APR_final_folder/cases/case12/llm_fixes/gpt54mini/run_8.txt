@@ -1,0 +1,40 @@
+1. **Root cause**
+
+`qc.measure_all()` adds measurements to **new, automatically created classical bits/registers**, while your circuit already has an explicit 2-bit classical register (`cr`). This can lead to an unexpected circuit layout and count output, and in some Qiskit versions it may also create a mismatch/confusion when you expect the existing `creg` to be used.
+
+2. **Reasoning**
+
+- `qc.h(qr)` is fine: it applies Hadamards to both qubits.
+- The issue is measurement handling:
+  - `measure_all()` measures every qubit into newly added classical bits.
+  - Since you already defined `cr`, it is clearer and safer to explicitly measure `qr -> cr`.
+- For simulator execution:
+  - `backend.run(qc).result()` is valid for Aer backends.
+  - If you want stable, version-friendly behavior, explicitly transpile before running.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, transpile
+from qiskit_aer import Aer
+
+qr = QuantumRegister(2, name='qreg')
+cr = ClassicalRegister(2, name='creg')
+qc = QuantumCircuit(qr, cr)
+
+qc.h(qr)
+qc.measure(qr, cr)
+
+backend = Aer.get_backend('qasm_simulator')
+tqc = transpile(qc, backend)
+result = backend.run(tqc).result()
+
+print(result.get_counts())
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, `execute()` is discouraged/deprecated in favor of `transpile(...)+backend.run(...)` or `Sampler`.
+- `measure_all()` is convenient, but if you already created classical registers, explicit `measure(qr, cr)` is usually the correct choice.
+- If you only want a Bell-like uniform superposition over 2 qubits, the expected counts are approximately:
+  - `00`, `01`, `10`, `11` each around 25% over many shots.

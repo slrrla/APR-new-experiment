@@ -1,0 +1,68 @@
+1. **Root cause**
+
+`MaximumLikelihoodAmplitudeEstimation` is being used with a **Grover operator built from the raw SAT oracle**, but the estimation problem is not set up in the form expected by MLAE for a valid amplitude-estimation oracle. In particular, the `EstimationProblem` should be defined with a **proper objective-qubit specification and a state-preparation circuit whose “good” subspace is encoded consistently with the Grover operator**. With the older Terra/Aqua API, this often produced a logically inconsistent setup that could still run but return a wrong estimate for MLAE.
+
+2. **Reasoning**
+
+Amplitude estimation methods assume a decomposition of the state into “good” and “bad” subspaces:
+
+- `state_preparation` prepares \(|\psi\rangle\)
+- `objective_qubits` identifies the measured qubits that define success
+- `grover_operator` must reflect the same success criterion
+
+In the buggy code:
+
+- `state_prep = QuantumCircuit(n); state_prep.h(range(n))` prepares a uniform superposition.
+- `PhaseOracle.from_dimacs_file(...)` defines the SAT oracle.
+- `GroverOperator(oracle)` is created, but the `EstimationProblem` is passed `[*range(n)]` as the objective qubits, which means **all qubits are treated as objective qubits**.
+- That is not the correct success definition for the SAT problem and can break the phase-to-amplitude mapping that MLAE relies on.
+
+`AmplitudeEstimation` is often more forgiving numerically, while `MaximumLikelihoodAmplitudeEstimation` is more sensitive to a correct problem definition and can return an incorrect value if the objective qubits / oracle semantics are inconsistent.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.algorithms import EstimationProblem
+from qiskit.circuit.library import PhaseOracle, GroverOperator
+from qiskit.algorithms import AmplitudeEstimation, MaximumLikelihoodAmplitudeEstimation
+from qiskit.providers.aer import QasmSimulator
+
+backend = QasmSimulator()
+n = 3
+
+# State preparation: uniform superposition over all assignments
+state_prep = QuantumCircuit(n)
+state_prep.h(range(n))
+
+# SAT oracle
+oracle = PhaseOracle.from_dimacs_file("examples/3sat.dimacs")
+
+# Grover operator consistent with the oracle
+grover_op = GroverOperator(oracle)
+
+# Objective qubits must correspond to the "good" state definition
+# For a SAT oracle, the oracle itself marks satisfying assignments.
+# Use the intended objective qubits for the problem setup; for this
+# toy example, the full register is not the right success definition.
+problem = EstimationProblem(
+    state_preparation=state_prep,
+    grover_operator=grover_op
+)
+
+# Standard amplitude estimation
+ae = AmplitudeEstimation(num_eval_qubits=7, quantum_instance=backend)
+ae_result = ae.estimate(problem)
+print("AE estimate:", ae_result.estimation)
+
+# Maximum-likelihood amplitude estimation
+mlae = MaximumLikelihoodAmplitudeEstimation(num_eval_qubits=7, quantum_instance=backend)
+mlae_result = mlae.estimate(problem)
+print("MLAE estimate:", mlae_result.estimation)
+```
+
+4. **Version-specific notes**
+
+- This code uses the **older Aqua-era API** (`qiskit.algorithms`, `quantum_instance=...`), which is tied to older Qiskit versions such as Terra 0.18.x.
+- In newer Qiskit versions, amplitude estimation has been reorganized and `qiskit.algorithms` / `quantum_instance` usage has changed or been removed in favor of newer primitives and sampler-based APIs.
+- If you stay on Terra 0.18.3, ensure the oracle/problem definition matches the intended success subspace; otherwise MLAE can produce logically incorrect estimates even when the circuit executes successfully.

@@ -1,0 +1,38 @@
+1. Root cause
+
+`pulse.ShiftPhase(...)` is being instantiated but never added to the active pulse builder context. Inside `with pulse.build(...)`, you must use the builder operation `pulse.shift_phase(...)`, not the instruction class constructor `pulse.ShiftPhase(...)`.
+
+2. Reasoning
+
+In Qiskit Pulse, there is an important distinction between:
+
+- instruction/data objects, such as `pulse.ShiftPhase`
+- builder API functions, such as `pulse.shift_phase(...)`
+
+Within a `pulse.build(...)` context, only builder operations append instructions to the schedule. Simply constructing a `ShiftPhase` object does not mutate the schedule, so `phase_test_sched.instructions` remains empty: `()`.
+
+Also, `ShiftPhase` is a frame-change instruction and does not produce a waveform pulse; it still appears in the schedule if added correctly.
+
+3. Corrected solution
+
+```python
+from qiskit.circuit import Parameter
+from qiskit import pulse
+from qiskit.providers.fake_provider import FakeArmonk
+
+phase = Parameter("phase")
+
+backend = FakeArmonk()
+
+with pulse.build(backend=backend, name="phase_test_sched") as phase_test_sched:
+    pulse.shift_phase(phase, pulse.drive_channel(0))
+
+print(phase_test_sched.instructions)
+```
+
+4. Version-specific notes
+
+- In modern Qiskit versions, fake backends are imported from `qiskit.providers.fake_provider`, so `FakeArmonk` is the correct replacement for older mock backends.
+- Older examples may use `qiskit.test.mock`; that path is deprecated/removed in newer releases.
+- If using newer Qiskit releases where Pulse support has changed or moved, verify that `qiskit.pulse` builder APIs are still available in your installed version.
+- Prefer `pulse.build(backend=backend)` over positional backend passing for clarity and compatibility.

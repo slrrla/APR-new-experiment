@@ -1,0 +1,85 @@
+1. **Root cause**
+
+`QuantumCircuit.initialize('+++')` is invalid in the stated Qiskit version.  
+`initialize()` expects either:
+
+- a full statevector / amplitude list, or
+- valid basis-label strings supported by `Statevector.from_label(...)`
+
+The label `'+'` is not accepted there in Terra `0.19.1`, so `'+++'` raises a `QiskitError`.
+
+2. **Reasoning**
+
+`initialize` prepares an arbitrary quantum state. When given a string, Qiskit interprets it as a label for a computational-basis-style state description handled by the quantum info layer. In this version, `'0'`, `'1'`, and some standard single-qubit labels are supported, but `'+++'` is not parsed as a valid multi-qubit initialization label for `initialize()` in this context.
+
+If the goal is to prepare `|+⟩^{\otimes 3}`, the robust way is:
+
+- start from `|000⟩`
+- apply `H` to each qubit
+
+Alternatively, construct the desired statevector explicitly and initialize with that vector.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.providers.aer import AerSimulator
+
+sim = AerSimulator(method="statevector")
+
+# Prepare |+++> by applying H to each qubit
+circ = QuantumCircuit(3)
+circ.h([0, 1, 2])
+circ.save_statevector()
+
+result = sim.run(circ).result()
+sv = result.get_statevector(circ)
+
+print(sv)
+```
+
+Alternative explicit initialization:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.providers.aer import AerSimulator
+from qiskit.quantum_info import Statevector
+
+sim = AerSimulator(method="statevector")
+
+# Explicitly build the |+++> statevector
+target_sv = Statevector.from_label("000").evolve(
+    QuantumCircuit(3).h([0, 1, 2]) if False else None
+)
+```
+
+A cleaner explicit version:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.providers.aer import AerSimulator
+from qiskit.quantum_info import Statevector
+
+sim = AerSimulator(method="statevector")
+
+prep = QuantumCircuit(3)
+prep.h([0, 1, 2])
+target_sv = Statevector.from_instruction(prep)
+
+circ = QuantumCircuit(3)
+circ.initialize(target_sv.data, [0, 1, 2])
+circ.save_statevector()
+
+result = sim.run(circ).result()
+sv = result.get_statevector(circ)
+
+print(sv)
+```
+
+4. **Version-specific notes**
+
+- In **Qiskit Terra 0.19.1**, using `'+++'` directly with `initialize()` is not supported as written and can trigger `QiskitError`.
+- For broad compatibility across Qiskit versions, prefer:
+  - applying `H` gates to create `|+⟩` states, or
+  - passing an explicit amplitude vector to `initialize()`.
+- If you only need the final statevector and not an actual initialization instruction, `Statevector.from_instruction(circ)` is also a useful version-stable approach.

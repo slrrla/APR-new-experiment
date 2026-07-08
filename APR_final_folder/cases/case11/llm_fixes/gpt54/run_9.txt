@@ -1,0 +1,55 @@
+1. **Root cause**
+
+`global_phase` is not reliably treated as a bindable circuit parameter in this usage. Assigning a `Parameter` to `circuit.global_phase` and then calling `assign_parameters(...)` does not properly bind that phase value in many Qiskit versions.
+
+2. **Reasoning**
+
+`assign_parameters` is designed to bind parameters that appear in parameterized circuit instructions, such as rotation angles in gates. While `global_phase` may accept symbolic expressions, support for parameter binding through `assign_parameters` is version-dependent and not consistently handled like ordinary gate parameters.
+
+So in this code:
+
+```python
+circuit.global_phase = x
+circuit.assign_parameters({x: 0.001}, inplace=True)
+```
+
+the parameter `x` in `global_phase` may remain symbolic, or the circuit may not update as expected. The safe fix is to assign a numeric value directly to `global_phase`, or rebuild/set it after choosing the numeric phase.
+
+3. **Corrected solution**
+
+```python
+from qiskit.circuit import Parameter
+from qiskit.circuit.library import EfficientSU2
+
+# Build the circuit
+circuit = EfficientSU2(1)
+
+# If you want a symbolic phase, define it
+x = Parameter("x")
+circuit.global_phase = x
+
+# Bind parameters into a new circuit, then explicitly set the numeric global phase
+bound_circuit = circuit.assign_parameters({}, inplace=False)
+bound_circuit.global_phase = 0.001
+
+print(bound_circuit.parameters)
+print(bound_circuit.global_phase)
+```
+
+If you do not need `global_phase` to be symbolic at all, the simplest fix is:
+
+```python
+from qiskit.circuit.library import EfficientSU2
+
+circuit = EfficientSU2(1)
+circuit.global_phase = 0.001
+
+print(circuit.parameters)
+print(circuit.global_phase)
+```
+
+4. **Version-specific notes**
+
+- In older and some intermediate Qiskit versions, parameter binding for `global_phase` is not handled the same way as gate parameters.
+- In newer versions, symbolic expressions in `global_phase` may be better supported, but behavior can still differ from ordinary instruction parameters.
+- For maximum compatibility, treat `global_phase` as a numeric property and set it explicitly after parameter selection rather than relying on `assign_parameters` to bind it.

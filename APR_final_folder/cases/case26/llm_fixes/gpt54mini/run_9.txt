@@ -1,0 +1,42 @@
+1. **Root cause**
+
+`result_sim.get_counts(circuit)` is using the **wrong circuit object**.  
+After `measure_all()`, Qiskit may internally create/modify the measured circuit used for execution. The result object should be queried with the **executed/transpiled circuit** or simply without passing a circuit.
+
+2. **Reasoning**
+
+- `measure_all()` adds classical bits and measurement operations.
+- `transpile(circuit, backend)` may also return a transformed circuit.
+- `Result.get_counts()` is safest when called as:
+  - `result.get_counts()` if there is only one experiment, or
+  - `result.get_counts(executed_circuit)` using the same circuit that was actually run.
+- Passing the original `circuit` can fail or produce mismatched lookups in some Qiskit versions because the stored experiment name/structure may not match the original object.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import QasmSimulator
+
+circuit = QuantumCircuit(2)
+circuit.h(0)
+circuit.h(1)
+circuit.cx(0, 1)
+circuit.measure_all()
+
+backend = QasmSimulator()
+
+compiled_circuit = transpile(circuit, backend)
+job_sim = backend.run(compiled_circuit, shots=1024)
+result_sim = job_sim.result()
+
+counts = result_sim.get_counts()
+print(counts)
+print(circuit)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit, prefer explicit imports like `from qiskit import QuantumCircuit, transpile` instead of `from qiskit import *`.
+- `qiskit_aer.QasmSimulator` is the correct Aer backend import in newer releases.
+- If you want to retrieve counts for a specific circuit in multi-experiment jobs, use the **transpiled/executed circuit**, not the pre-transpile original.

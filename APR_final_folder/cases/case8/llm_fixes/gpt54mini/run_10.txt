@@ -1,0 +1,73 @@
+1. **Root cause**
+
+`Operator(circ)` is being built from a 3-qubit circuit, but then appended to a 4-qubit circuit using only 3 qubits:
+
+```python
+qc.append(U, [qae[0], reg_b[0], reg_b[1]])
+```
+
+This is not inherently wrong by itself, but the code is conceptually inconsistent: `U` is a 3-qubit unitary, while the target circuit `qc` has 4 qubits. If the intent is to place the 3-qubit unitary on a subset of the 4-qubit circuit, that is fine; however, the code as written is confusing because `qae[1]` is unused and the resulting `Operator(qc)` is a 4-qubit operator, not a 3-qubit one. In many cases this leads to shape/interpretation mistakes when comparing or debugging the unitary.
+
+A more likely practical issue is that `Operator(qc)` on the full 4-qubit circuit yields a 16×16 matrix, while `U` is 8×8, so directly comparing them or expecting the same dimension will fail.
+
+2. **Reasoning**
+
+- `circ` has 3 qubits, so `U = Operator(circ)` is an 8×8 unitary.
+- `qc` has 4 qubits total (`qae` + `reg_b`), so `Operator(qc)` is a 16×16 unitary.
+- Appending a 3-qubit gate to a 4-qubit circuit on only 3 of the 4 qubits is valid, but the unused qubit remains as identity.
+- If the goal was to create a 3-qubit circuit, then the extra register is the problem.
+- If the goal was to embed the 3-qubit unitary into a 4-qubit system, then the code should make that explicit and avoid ambiguity.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister
+from math import pi
+import numpy as np
+from qiskit.quantum_info import Operator
+
+# Build the 3-qubit unitary
+circ = QuantumCircuit(3)
+circ.crz(pi/2, 2, 0)
+circ.crz(pi/4, 2, 1)
+U = Operator(circ)
+
+# Embed it into a 4-qubit circuit explicitly
+qae = QuantumRegister(2, 'qae')
+reg_b = QuantumRegister(2, 'b')
+qc = QuantumCircuit(qae, reg_b)
+
+# Apply the 3-qubit unitary to qubits [qae[0], reg_b[0], reg_b[1]]
+qc.append(U, [qae[0], reg_b[0], reg_b[1]])
+
+# Full 4-qubit unitary of the circuit
+uni = Operator(qc)
+
+print(np.round(uni.data, 1))
+print(qc.draw('mpl'))
+```
+
+If the intent was instead to make a 3-qubit circuit only, use:
+
+```python
+from qiskit import QuantumCircuit
+from math import pi
+import numpy as np
+from qiskit.quantum_info import Operator
+
+circ = QuantumCircuit(3)
+circ.crz(pi/2, 2, 0)
+circ.crz(pi/4, 2, 1)
+
+U = Operator(circ)
+print(np.round(U.data, 1))
+print(circ.draw('mpl'))
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, prefer:
+  - `from qiskit.quantum_info import Operator`
+  - `from qiskit import QuantumCircuit, QuantumRegister`
+- `qc.draw('mpl')` requires a matplotlib-capable environment.
+- If you want to verify equivalence between circuits of different total qubit counts, compare only the relevant embedded subspace or construct both on the same number of qubits.

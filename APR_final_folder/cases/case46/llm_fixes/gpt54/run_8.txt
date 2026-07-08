@@ -1,0 +1,80 @@
+1. **Root cause**
+
+The code mixes outdated Qiskit APIs with incorrect object construction/usage:
+
+- `Aer` is no longer imported from `qiskit` in modern versions.
+- `compile` is not a valid public import here and is obsolete for this use.
+- `QuantumCircuit.from_qasm_str(...)` is being called like an instance method, but it should be used as a class method returning a new circuit.
+- `qc.qasm()` is removed in newer Qiskit versions.
+
+2. **Reasoning**
+
+- `qc = QuantumCircuit()` creates an empty circuit. Calling `qc.from_qasm_str(qasm)` does not populate that instance as intended. The parser returns a circuit object, so you should assign it directly:
+  ```python
+  qc = QuantumCircuit.from_qasm_str(qasm)
+  ```
+- In current Qiskit, OpenQASM 2 parsing is still available through `QuantumCircuit.from_qasm_str`.
+- The old `qc.qasm()` exporter was removed in newer releases. If you want to print the circuit, use `print(qc)` or draw it.
+- Since the snippet does not execute anything, `Aer`, `compile`, and `execute` are unnecessary. If simulation is needed, use `qiskit_aer.AerSimulator` with `transpile`.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+
+qasm = '''OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[1];
+creg c[1];
+measure q -> c;'''
+
+# Parse QASM into a new circuit
+qc = QuantumCircuit.from_qasm_str(qasm)
+
+# Print the circuit
+print(qc)
+
+# Optional: draw text form explicitly
+# print(qc.draw(output="text"))
+```
+
+If you also want to simulate it:
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import AerSimulator
+
+qasm = '''OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[1];
+creg c[1];
+measure q -> c;'''
+
+qc = QuantumCircuit.from_qasm_str(qasm)
+
+backend = AerSimulator()
+tqc = transpile(qc, backend)
+result = backend.run(tqc, shots=1024).result()
+
+print(qc)
+print(result.get_counts())
+```
+
+4. **Version-specific notes**
+
+- **Qiskit >= 1.0**:
+  - `from qiskit import Aer` usually does not work; use:
+    ```python
+    from qiskit_aer import AerSimulator
+    ```
+  - `qc.qasm()` has been removed.
+  - Prefer `transpile(...); backend.run(...)` over old `execute(...)`.
+
+- **Older Qiskit versions**:
+  - `qc.qasm()` may still exist.
+  - `Aer` may be importable from `qiskit`.
+  - Even there, `QuantumCircuit.from_qasm_str` should still be used as:
+    ```python
+    qc = QuantumCircuit.from_qasm_str(qasm)
+    ```
+  not on an already-created empty instance.

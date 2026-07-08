@@ -1,0 +1,33 @@
+1. **Root cause**
+
+- `qr(0)` is incorrect syntax for indexing a `QuantumRegister`.
+- In Qiskit, registers are indexed with square brackets: `qr[0]`, not function-call syntax `qr(0)`.
+
+2. **Reasoning**
+
+- `QuantumRegister` objects are iterable/indexable, and individual qubits are accessed via `[]`.
+- `circuit.h(qr(0))` attempts to call the register as a function, which raises a `TypeError`.
+- The rest of the circuit setup is valid, but the Hadamard gate application fails because of this indexing mistake.
+
+3. **Fixed solution**
+
+```python
+import qiskit
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+
+qr = QuantumRegister(2, name='qr')
+cr = ClassicalRegister(2, name='cr')
+circuit = QuantumCircuit(qr, cr)
+
+circuit.h(qr[0])
+
+# Optional: draw the circuit
+print(circuit.draw())
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, prefer explicit imports:
+  `from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit`
+- `qr[0]` is the correct syntax across current Qiskit releases.
+- If using notebooks, `circuit.draw(output='mpl')` requires matplotlib; otherwise `print(circuit.draw())` is safer and version-agnostic.

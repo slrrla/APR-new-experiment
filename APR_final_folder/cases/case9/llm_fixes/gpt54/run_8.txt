@@ -1,0 +1,73 @@
+1. **Root cause**
+
+`pulse.ShiftPhase(...)` only constructs a pulse instruction object; it does **not** append that instruction to the active pulse builder context. Inside `pulse.build(...)`, you must use the builder operation `pulse.shift_phase(...)` instead.
+
+---
+
+2. **Reasoning**
+
+In Qiskit Pulse, there is an important distinction between:
+
+- **Instruction classes / constructors**, such as `pulse.ShiftPhase(...)`
+- **Builder API functions**, such as `pulse.shift_phase(...)`
+
+Within a `with pulse.build(...)` block, the schedule is populated only by builder operations that explicitly emit instructions into the active context. In the buggy code:
+
+```python
+with pulse.build(FakeArmonk()) as phase_test_sched:
+    pulse.ShiftPhase(phase, pulse.drive_channel(0))
+```
+
+the `ShiftPhase` object is created, but never inserted into the schedule. As a result:
+
+```python
+phase_test_sched.instructions
+```
+
+is empty: `()`.
+
+The correct builder call is:
+
+```python
+pulse.shift_phase(phase, pulse.drive_channel(0))
+```
+
+which appends the phase shift instruction to the schedule being built.
+
+Also, depending on the Qiskit version, fake backends and Pulse support have changed significantly. In newer versions, Pulse APIs may be deprecated, moved, or unsupported for some fake backends.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit.circuit import Parameter
+from qiskit import pulse
+from qiskit.providers.fake_provider import FakeArmonk
+
+phase = Parameter("phase")
+
+backend = FakeArmonk()
+
+with pulse.build(backend=backend) as phase_test_sched:
+    pulse.shift_phase(phase, pulse.drive_channel(0))
+
+print(phase_test_sched.instructions)
+```
+
+---
+
+4. **Version-specific notes**
+
+- **Qiskit Terra 0.45-era behavior**:
+  - `FakeArmonk` is available from `qiskit.providers.fake_provider`.
+  - The builder API form `pulse.shift_phase(...)` is the correct way to add the instruction in a `pulse.build(...)` context.
+  - Using `pulse.ShiftPhase(...)` directly will not populate the schedule unless you explicitly append/play it through the appropriate API.
+
+- **Older Qiskit versions**:
+  - Some fake backends were available under `qiskit.test.mock`.
+  - Backend names/import paths may differ.
+
+- **Newer Qiskit versions**:
+  - Pulse support and fake backend APIs have changed substantially.
+  - If `qiskit.pulse` or certain fake backends are unavailable/deprecated, you may need to pin to a compatible Qiskit version (for example, Terra 0.45.x) for this code pattern.

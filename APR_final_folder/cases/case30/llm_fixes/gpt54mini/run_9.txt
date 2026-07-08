@@ -1,0 +1,90 @@
+1. **Root cause**
+
+The circuit is using **`QuantumRegister` objects directly in `reset()`**, which is not reliably supported across Qiskit versions/backends. `reset` should be applied to **individual qubits** or via a loop over the register.  
+There is also a **register-ordering/measurement mapping issue** risk: the classical register and quantum register order in `QuantumCircuit(...)` can make the printed bitstrings confusing, though the main bug is the register-wide reset usage.
+
+2. **Reasoning**
+
+- `circuit.reset(ancillaries)` is the problematic call. In many Qiskit versions, `reset()` expects a **single qubit** (or a list of qubits handled explicitly), not a whole `QuantumRegister` object.
+- The same pattern appears twice:
+  - after the oracle
+  - after diffusion
+- If the backend accepts the circuit construction but fails later, this is typically due to invalid instruction operands.
+- The rest of the logic is structurally consistent for an oracle + Grover-style diffusion step, assuming the ancilla cleanup is done correctly.
+- Measuring `search_register` into `result_register` is fine, but note that Qiskit bitstring display order is little-endian with respect to register/qubit indexing.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit_aer import Aer
+
+# Initialize circuit
+m_qubit = QuantumRegister(1, name="m")
+search_register = QuantumRegister(4, name="s")
+result_register = ClassicalRegister(4, name="c")
+ancillaries = QuantumRegister(3, name="a")
+
+circuit = QuantumCircuit(search_register, result_register, m_qubit, ancillaries)
+
+# Put M qubit into superposition
+circuit.x(m_qubit[0])
+circuit.h(m_qubit[0])
+
+# Put search qubits into superposition
+circuit.h(search_register)
+
+for _ in range(2):
+    # Encode S1 * !S2 * S3
+    circuit.x(search_register[2])
+    circuit.ccx(search_register[1], search_register[2], ancillaries[0])
+    circuit.ccx(search_register[3], ancillaries[0], ancillaries[1])
+    circuit.x(search_register[2])
+
+    # Encode S0 * S1
+    circuit.ccx(search_register[0], search_register[1], ancillaries[2])
+
+    # Oracle: ((S0 * S1) + (S1 * !S2 * S3))
+    circuit.x(ancillaries)
+    circuit.ccx(ancillaries[1], ancillaries[2], m_qubit[0])
+    circuit.x(ancillaries)
+    circuit.x(m_qubit[0])
+
+    # Reset ancillaries one qubit at a time
+    for q in ancillaries:
+        circuit.reset(q)
+
+    # Diffusion / rotation about the average
+    circuit.h(search_register)
+    circuit.x(search_register)
+
+    circuit.ccx(search_register[0], search_register[1], ancillaries[0])
+    circuit.ccx(search_register[2], ancillaries[0], ancillaries[1])
+    circuit.ccx(search_register[3], ancillaries[1], m_qubit[0])
+
+    circuit.x(search_register)
+    circuit.x(m_qubit[0])
+    circuit.h(search_register)
+
+    # Reset ancillaries one qubit at a time
+    for q in ancillaries:
+        circuit.reset(q)
+
+circuit.measure(search_register, result_register)
+
+# Run the circuit
+backend_sim = Aer.get_backend("qasm_simulator")
+job_sim = backend_sim.run(circuit, shots=1024)
+result_sim = job_sim.result()
+
+print(result_sim.get_counts(circuit))
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit, prefer:
+  - `from qiskit_aer import Aer`
+  - `backend.run(circuit, shots=...)`
+- The old `execute(...)` path is deprecated/removed in newer versions.
+- If you want cleaner output, you may also consider adding explicit register names (done above) and remembering that Qiskit returns count strings in **classical-bit reverse order** relative to qubit indexing.
+- If a backend still rejects `reset` after this fix, the next thing to check is whether the circuit contains unsupported mid-circuit resets on that specific backend; simulators generally support them.

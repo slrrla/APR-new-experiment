@@ -1,0 +1,91 @@
+1. **Root cause**
+
+The `initial_layout` is invalid for the calibration circuits because your layout mapping contains a duplicate physical qubit assignment:
+
+```python
+qreg[0] -> 12
+qreg[5] -> 12
+```
+
+A transpiler layout must be one-to-one: each virtual qubit can map to only one unique physical qubit.
+
+There is also a second issue: the measurement calibration circuits created by `complete_meas_cal(qubit_list=[0,1,2], qr=qreg, ...)` only involve qubits `qreg[0]`, `qreg[1]`, and `qreg[2]`. Passing a full 7-qubit layout is unnecessary and can cause confusion if it is inconsistent.
+
+---
+
+2. **Reasoning**
+
+- `complete_meas_cal(qubit_list=[0,1,2], qr=qreg, ...)` generates calibration circuits for only those three logical qubits.
+- When `transpile(..., initial_layout=layout)` is called, Qiskit checks whether the layout is valid.
+- A valid layout must assign each virtual qubit to a distinct backend qubit.
+- Your dictionary violates that constraint because both `qreg[0]` and `qreg[5]` map to physical qubit `12`.
+- Even though `qreg[5]` is not used by the calibration circuits, supplying an invalid full-register layout can still fail validation depending on Qiskit version and transpiler path.
+- Also, if you provide `initial_layout` in both `transpile` and `execute`, that is redundant and can lead to argument conflicts or unexpected behavior. Use it in one place only, preferably in `transpile`.
+
+---
+
+3. **Corrected solution**
+
+```python
+import qiskit as qk
+
+# For older Qiskit versions with Ignis
+from qiskit.ignis.mitigation.measurement import complete_meas_cal
+
+# Quantum register
+qreg = qk.QuantumRegister(7, "q")
+
+# Measurement calibration circuits only for qubits 0, 1, 2
+meas_calibs, state_labels = complete_meas_cal(
+    qubit_list=[0, 1, 2],
+    qr=qreg,
+    circlabel="mcal"
+)
+
+print(meas_calibs[0])
+
+# Use a valid one-to-one layout only for the qubits actually used
+# Map qreg[0], qreg[1], qreg[2] to distinct physical qubits
+initial_layout = {
+    qreg[0]: 12,
+    qreg[1]: 11,
+    qreg[2]: 13,
+}
+
+# Transpile once with initial_layout
+transpiled_calibs = qk.compiler.transpile(
+    meas_calibs,
+    initial_layout=initial_layout
+)
+
+# If running on a backend, do NOT also pass initial_layout again to execute/run
+# Example:
+# backend = provider.get_backend("your_backend_name")
+# job = backend.run(transpiled_calibs)
+# result = job.result()
+```
+
+If you really need a full 7-qubit layout elsewhere, make sure all physical qubits are unique, e.g.:
+
+```python
+full_layout = {
+    qreg[0]: 12,
+    qreg[1]: 11,
+    qreg[2]: 13,
+    qreg[3]: 17,
+    qreg[4]: 14,
+    qreg[5]: 15,   # changed from 12 to unique value
+    qreg[6]: 6,
+}
+```
+
+---
+
+4. **Version-specific notes**
+
+- **Ignis is deprecated** in newer Qiskit versions. `qiskit.ignis.mitigation` may be unavailable or discouraged.
+- In modern Qiskit, measurement mitigation tools moved away from Ignis; depending on your stack, you may need `qiskit-experiments` or `mthree`.
+- Older Qiskit versions allowed `execute(...)`, but newer workflows prefer:
+  - `transpile(circuits, backend=backend, ...)`
+  - `backend.run(transpiled_circuits)`
+- Avoid passing `initial_layout` to both `transpile` and `execute/run`; specify it during transpilation only.

@@ -1,0 +1,37 @@
+1. **Root cause**  
+The code attempts to use the `CDKMRippleCarryAdder` from Qiskit's library with incorrect qubit indices for the composition of the quantum circuits `p` and `q`. The qubit indices specified in the `compose` method are out of range given that the `QuantumCircuit` has only 8 qubits indexed from 0 to 7. Additionally, the `compose` method is incorrectly called because both circuits should be composed in the context of the adder circuit, which should have been initialized properly.
+
+2. **Reasoning**  
+The qubit indices provided for the `compose` method exceed the bounds of the defined qubits in both the `p` and `q` circuits. In Qiskit, the qubit indices for a circuit of size 8 should only range from 0 to 7. Additionally, the `CDKMRippleCarryAdder` requires a specific configuration, and the circuits should be composed correctly within the context of the adder circuit.
+
+3. **Fixed solution**  
+```python
+from qiskit import QuantumCircuit, Aer, transpile
+from qiskit.circuit.library import CDKMRippleCarryAdder
+
+# Create a quantum circuit for the adder with 8 qubits
+adder = CDKMRippleCarryAdder(8)
+
+# Create two separate quantum circuits p and q that will be added
+p = QuantumCircuit(8)
+p.x(0)  # Apply X gate on qubit 0
+
+q = QuantumCircuit(8)
+q.x(1)  # Apply X gate on qubit 1 (within range)
+
+# Compose p and q into the adder circuit
+adder.compose(p, inplace=True, front=True)
+adder.compose(q, inplace=True, front=True)
+
+# Simulate the circuit
+backend = Aer.get_backend('statevector_simulator')
+job = backend.run(transpile(adder, backend))
+
+# Optionally, retrieve the result
+result = job.result()
+statevector = result.get_statevector()
+print(statevector)
+```
+
+4. **Version-specific notes if relevant**  
+This code assumes you are using Qiskit version 0.23.0 or later, where the `CDKMRippleCarryAdder` is available and the structure of the library allows for direct composition of circuits. If using a version prior to this, ensure that the library structure and method names are compatible. Additionally, always check for the latest updates in the Qiskit documentation for any changes in library organization or methods.

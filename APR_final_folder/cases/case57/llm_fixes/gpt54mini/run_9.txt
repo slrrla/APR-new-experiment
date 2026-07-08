@@ -1,0 +1,49 @@
+1. **Root cause**
+
+The bug is caused by an incorrect construction and use of the controlled phase gate:
+
+- `CPhase()` returns a **tuple** `(phase_gate, qc)`, but the caller unpacks it as `cu, Pgate = CPhase(...)` and only uses `cu`.
+- The custom gate is created via `qc.to_gate().control(1)`, which in older Terra versions can be fragile when combined with a gate name containing `^` and when appending to a circuit.
+- The `QuantumCircuit.qasm(filename=...)` call is also version-sensitive; in Terra 0.19, exporting QASM should typically be done via `qasm()` returning a string, then written to a file manually if needed.
+
+2. **Reasoning**
+
+For QPE-style circuits, you want a controlled phase rotation of the form `cp(θ)` applied with increasing powers of two. Qiskit already provides a native controlled-phase gate, so there is no need to build a 1-qubit circuit, convert it to a gate, and then control it.
+
+Using the built-in `QuantumCircuit.cp()` is more robust and avoids:
+- gate conversion issues,
+- custom gate naming problems,
+- compatibility issues in Terra 0.19.
+
+Also, `qc.qasm(filename=...)` is not the safest API across versions. Generating the QASM string and writing it yourself is more portable.
+
+3. **Corrected solution**
+
+```python
+import math
+from qiskit import QuantumCircuit
+
+# Build a 4-qubit circuit
+qc = QuantumCircuit(4)
+
+repetition = 1
+theta = 2 * math.pi * (1 / 8)
+
+# Apply controlled phase rotations from qubits 0,1,2 onto target qubit 3
+for j in range(3):
+    qc.cp(theta * repetition, j, 3)
+    repetition *= 2
+
+# Export QASM in a version-safe way
+qasm_str = qc.qasm()
+with open("qpe.qasm", "w") as f:
+    f.write(qasm_str)
+
+print(qc)
+```
+
+4. **Version-specific notes**
+
+- **Qiskit Terra 0.19.0**: `QuantumCircuit.cp()` is the preferred way to add controlled phase rotations.
+- `QuantumCircuit.qasm(filename=...)` is not consistently supported across older versions; using `qasm()` and writing to a file manually is safer.
+- If you need a named custom gate for reuse, create it with `PhaseGate`/`cp` directly rather than building a 1-qubit circuit and controlling it manually.

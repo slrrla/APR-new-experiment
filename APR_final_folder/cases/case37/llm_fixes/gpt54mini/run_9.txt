@@ -1,0 +1,49 @@
+1. **Root cause**
+
+The code uses several deprecated/removed Qiskit APIs and has a fragile job-polling loop:
+
+- `compile` is deprecated/removed in modern Qiskit; use `transpile` instead.
+- `Aer` import location has changed in newer versions (`qiskit_aer` is preferred).
+- `JOB_FINAL_STATES` import path is outdated and not needed for the simple case.
+- Removing elements from `job_list` while iterating over it can skip jobs or behave unpredictably.
+
+2. **Reasoning**
+
+- In current Qiskit versions, circuits should be compiled for a backend with `transpile(circuit, backend)`, not `compile(...)`.
+- The simulator backend is typically obtained from `qiskit_aer.Aer`.
+- Polling jobs is unnecessary here because `backend.run(...)` on the simulator is usually fast; if you do poll, iterate over a copy or use `job.done()`.
+- The current code creates a new `QuantumRegister` and `ClassicalRegister` inside each loop iteration, which is fine, but it is cleaner to create one pair per circuit explicitly.
+- Since each circuit prepares a different basis state with one `X` gate, the expected measurement result should be a bitstring with a single `1` at the corresponding position.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import Aer
+
+n_qubits = 5
+backend = Aer.get_backend("qasm_simulator")
+
+qc_list = []
+for i in range(n_qubits):
+    qc = QuantumCircuit(n_qubits, n_qubits)
+    qc.x(i)
+    qc.measure(range(n_qubits), range(n_qubits))
+    qc_list.append(qc)
+
+transpiled_circuits = transpile(qc_list, backend=backend)
+jobs = [backend.run(circuit) for circuit in transpiled_circuits]
+
+for job in jobs:
+    result = job.result()
+    print(result.get_counts())
+```
+
+4. **Version-specific notes**
+
+- **Qiskit 0.45+ / 1.x**:
+  - Prefer `from qiskit_aer import Aer`
+  - Use `transpile`, not `compile`
+  - `JOB_FINAL_STATES` is unnecessary for this example
+- **Older Qiskit versions** may still accept `Aer` from `qiskit` and `compile`, but those APIs are deprecated and should be avoided in new code.
+

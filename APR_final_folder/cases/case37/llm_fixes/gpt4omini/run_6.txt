@@ -1,0 +1,43 @@
+1. **Root cause**  
+   The main issue in the code is the usage of `QuantumRegister` and `ClassicalRegister` inside the loop, leading to multiple instances of registers that are not properly isolated. This causes the measurement to overwrite the results of previous measurements, and the `job_list` is modified while iterating over it, which can lead to unpredictable behavior.
+
+2. **Reasoning**  
+   Each quantum circuit should have its own distinct quantum and classical registers. Creating registers inside the loop leads to confusion when measuring them, as all circuits end up measuring the same registers. Additionally, modifying the `job_list` during iteration can raise a `RuntimeError`. The `compile` function also needs to be updated to `transpile`, depending on the version of Qiskit being used.
+
+3. **Corrected solution**  
+   Here’s the corrected code with proper register handling and a fixed iteration over jobs:
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit import Aer, transpile
+from qiskit.providers.aer import AerSimulator
+from qiskit.providers.jobstatus import JOB_FINAL_STATES
+
+n_qubits = 5
+qc_list = []
+
+# Create a single QuantumRegister and ClassicalRegister for all circuits
+qr = QuantumRegister(n_qubits)
+cr = ClassicalRegister(n_qubits)
+
+for i in range(n_qubits):
+    qc = QuantumCircuit(qr, cr)
+    qc.x(qr[i])
+    qc.measure(qr, cr)
+    qc_list.append(qc)
+
+backend = AerSimulator()  # Use AerSimulator instead of using Aer.get_backend('qasm_simulator')
+qobj_list = [transpile(qc, backend) for qc in qc_list]
+job_list = [backend.run(qobj) for qobj in qobj_list]
+
+# Using a while loop to check job status
+while job_list:
+    for job in job_list[:]:  # Iterate over a copy of job_list
+        if job.status() in JOB_FINAL_STATES:
+            job_list.remove(job)
+            print(job.result().get_counts())
+```
+
+4. **Version-specific notes**  
+   - Make sure to use `AerSimulator` instead of `Aer.get_backend('qasm_simulator')` as the latter may be deprecated or modified in newer versions of Qiskit.
+   - The function `compile` has been updated to `transpile` in newer versions of Qiskit, ensuring compatibility with the latest API changes.

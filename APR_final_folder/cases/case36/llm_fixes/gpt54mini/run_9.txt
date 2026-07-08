@@ -1,0 +1,42 @@
+1. **Root cause**
+
+- The code uses **deprecated/removed Qiskit APIs**:
+  - `from qiskit.extensions.simulator import *` and `circuit.wait(...)` are from old Qiskit versions and are no longer valid in modern Qiskit.
+- `circuit.x(qubit)` and `circuit.rx(..., qubit)` are being called with a **QuantumRegister object** instead of a **qubit index or Qubit object**.
+- `wait` is not a standard gate for statevector simulation; if the intent is to model idle time, it must be represented differently (or omitted in ideal statevector simulation).
+
+2. **Reasoning**
+
+- In current Qiskit, gate methods expect a qubit reference such as `0` or `qubit[0]`, not the whole register.
+- `wait` was part of older extensions and is not supported in modern circuit construction. Even in older simulators, it would not change the ideal statevector unless a noise/delay model is involved.
+- For a statevector simulator, the circuit should contain only supported unitary operations. If you want the final state after `X` followed by `RX(pi)`, you can simulate that directly.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import Statevector
+import numpy as np
+
+# Build the circuit
+circuit = QuantumCircuit(1)
+circuit.x(0)
+circuit.rx(np.pi, 0)
+
+# Simulate the final statevector
+state = Statevector.from_instruction(circuit)
+
+print(state.data.round(3))
+```
+
+4. **Version-specific notes**
+
+- **Old Qiskit versions** used `BasicAer`, `Aer`, `execute`, and some `qiskit.extensions.*` modules. These are deprecated or removed in modern releases.
+- In **modern Qiskit**, prefer:
+  - `QuantumCircuit(1)` instead of explicit register objects unless needed,
+  - `qubit index` access like `0` or `qubit[0]`,
+  - `Statevector.from_instruction(...)` for simple ideal-state simulation.
+- If you specifically need backend execution instead of direct statevector construction, use:
+  - `from qiskit_aer import Aer`
+  - `from qiskit import transpile`
+  - then run the transpiled circuit on `AerSimulator`.

@@ -1,0 +1,39 @@
+1. **Root cause**
+
+`custom` is created from a circuit whose `global_phase` is a symbolic `Parameter`. That parameter is then embedded into a gate and appended to `base`, but `base.assign_parameters(...)` does not reliably propagate parameter binding through a gate’s internal `global_phase` in this form. As a result, `Operator(...)` sees an unbound parameter and fails.
+
+2. **Reasoning**
+
+- `QuantumCircuit(1, global_phase=x).to_gate()` produces a gate whose phase depends on `x`.
+- When that gate is appended to another circuit, the parameter is not always exposed in a way that `assign_parameters` on the outer circuit can bind it.
+- `Operator` requires a fully bound, numeric circuit.
+- The fix is to bind parameters on the circuit/gate before conversion to an operator, or avoid parameterizing the gate’s `global_phase` in this indirect way.
+
+3. **Corrected solution**
+
+```python
+import math
+
+from qiskit.circuit import Parameter, QuantumCircuit
+from qiskit.quantum_info import Operator
+
+x = Parameter("x")
+
+# Keep the parameterized circuit explicit
+custom_circuit = QuantumCircuit(1, global_phase=x)
+custom_gate = custom_circuit.to_gate()
+
+base = QuantumCircuit(1)
+base.append(custom_gate, [0], [])
+
+# Bind the parameter before constructing the Operator
+bound_base = base.assign_parameters({x: math.pi})
+
+op = Operator(bound_base)
+print(op)
+```
+
+4. **Version-specific notes if relevant**
+
+- In newer Qiskit versions, parameter handling around `global_phase` and gate conversion can be stricter than in older releases.
+- If you still encounter binding issues, a more robust pattern is to avoid parameterized `global_phase` inside a gate and instead apply the phase at the circuit level after binding, or keep the circuit parameterized until just before operator construction.

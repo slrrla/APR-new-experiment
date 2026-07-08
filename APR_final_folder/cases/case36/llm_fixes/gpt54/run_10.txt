@@ -1,0 +1,55 @@
+1. **Root cause**
+
+The code relies on deprecated/removed Qiskit APIs:
+
+- `qiskit.extensions.simulator` no longer exists in modern Qiskit.
+- `circuit.wait(...)` is obsolete; the supported instruction is `delay(...)`.
+- `BasicAer`, top-level `execute`, and some legacy import patterns are outdated depending on Qiskit version.
+- `Aer` may need to be imported from `qiskit_aer`, not `qiskit`.
+
+2. **Reasoning**
+
+This code was written against an older Qiskit API where simulator-specific extension instructions like `wait` were exposed under `qiskit.extensions.simulator`. In current Qiskit:
+
+- timing instructions are represented with `Delay`, typically added via `QuantumCircuit.delay(duration, qubit, unit=...)`
+- simulator backends are provided by `qiskit-aer`
+- execution is commonly done with `backend.run(...)` after transpilation, or with newer primitives in some workflows
+
+Also, `wait(1e-6, qubit)` used a floating-point time value with implicit units. Modern Qiskit requires explicit timing units for `delay`, such as seconds (`'s'`) or backend-specific discrete units (`'dt'`).
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, QuantumCircuit, transpile
+from qiskit_aer import Aer
+
+qubit = QuantumRegister(1, "qubit")
+circuit = QuantumCircuit(qubit)
+
+circuit.x(qubit[0])
+circuit.delay(1e-6, qubit[0], unit="s")
+circuit.rx(3.1416, qubit[0])
+
+backend = Aer.get_backend("statevector_simulator")
+compiled = transpile(circuit, backend)
+job = backend.run(compiled)
+result = job.result()
+
+outputstate = result.get_statevector(compiled, decimals=3)
+print(outputstate)
+```
+
+4. **Version-specific notes**
+
+- **Modern Qiskit**: use `from qiskit_aer import Aer`, not `from qiskit import Aer`.
+- **`wait` vs `delay`**:
+  - Old: `circuit.wait(...)`
+  - New: `circuit.delay(duration, qubit, unit="s")`
+- **Execution API**:
+  - Older code often used `execute(circuit, backend)`.
+  - Current code more reliably uses `transpile(...)` + `backend.run(...)`.
+- If `qiskit_aer` is not installed, install it with:
+  ```bash
+  pip install qiskit-aer
+  ```
+- If you are on a very old Qiskit version, `delay` may not be available; in that case, upgrading Qiskit is the correct fix rather than trying to preserve `qiskit.extensions.simulator`.

@@ -1,0 +1,50 @@
+1. **Root cause**
+
+`Operator(base.assign_parameters({x: math.pi}))` fails because the circuit contains a **gate whose definition has a symbolic `global_phase` parameter**. `assign_parameters` on the outer circuit does not reliably propagate that parameter binding into the embedded gate definition in a way `Operator` can evaluate. As a result, `Operator` encounters a non-numeric phase inside the gate/circuit structure.
+
+2. **Reasoning**
+
+- `custom` is created from:
+  ```python
+  QuantumCircuit(1, global_phase=x).to_gate()
+  ```
+  so the gate’s behavior is encoded via its definition’s `global_phase`, not via standard unitary instructions like `rz`, `p`, etc.
+
+- That gate is appended to `base`, making `base` depend on `x` indirectly through the gate definition.
+
+- Even after:
+  ```python
+  base.assign_parameters({x: math.pi})
+  ```
+  the parameter may remain unresolved inside the nested gate definition, depending on Qiskit’s parameter-binding behavior for gate definitions in that version/path.
+
+- `Operator(...)` requires a fully numeric circuit/gate representation. A symbolic global phase inside a nested definition is enough to break conversion.
+
+- The robust fix is to **bind before converting to a gate**, or avoid relying on a parameterized `global_phase` in a nested gate at all.
+
+3. **Corrected solution**
+
+```python
+import math
+
+from qiskit.circuit import Parameter, QuantumCircuit
+from qiskit.quantum_info import Operator
+
+x = Parameter("x")
+
+# Bind the parameter before converting the circuit to a gate
+custom_circ = QuantumCircuit(1, global_phase=x)
+bound_custom = custom_circ.assign_parameters({x: math.pi}).to_gate()
+
+base = QuantumCircuit(1)
+base.append(bound_custom, [0])
+
+op = Operator(base)
+print(op)
+```
+
+4. **Version-specific notes**
+
+- Parameter handling for nested gate definitions and circuit `global_phase` has varied across Qiskit versions.
+- In general, `Operator` works best when all parameters are already numerically resolved before conversion.
+- If you need symbolic workflows, prefer binding parameters on the circuit/gate **before** embedding it, especially when the parameter appears in `global_phase`.

@@ -1,0 +1,41 @@
+1. **Root cause**: The primary issue in the provided code is the use of the deprecated `cu1` gate, which has been replaced by the `cp` gate in recent versions of Qiskit. Additionally, the `h(qin)` method is incorrectly applied as it should be applied to the individual qubits rather than the entire register.
+
+2. **Reasoning**: The `cu1` gate is meant to perform controlled phase shifts, but since it has been deprecated, using it will raise an error or warning in the current Qiskit versions. The correct gate to use is `cp`, which performs the same functionality but is the updated implementation. Furthermore, the `h(qin)` function needs to be replaced with a loop that applies the Hadamard gate to each individual qubit.
+
+3. **Corrected solution**: Here is the revised code that addresses the issues:
+
+```python
+from math import pi, pow
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, BasicAer, execute
+
+def IQFT(circuit, qin, n):
+    for i in range(int(n / 2)):
+        circuit.swap(qin[i], qin[n - 1 - i])
+    for i in range(n):
+        circuit.h(qin[i])
+        for j in range(i + 1, n):
+            circuit.cp(-pi / pow(2, j - i), qin[i], qin[j])  # Use cp instead of cu1
+
+n = 3
+qin = QuantumRegister(n)
+cr = ClassicalRegister(n)
+circuit = QuantumCircuit(qin, cr, name="Inverse_Quantum_Fourier_Transform")
+
+circuit.h(qin[0])  # Apply H gate to individual qubits
+circuit.h(qin[1])
+circuit.h(qin[2])
+circuit.z(qin[2])
+circuit.s(qin[1])
+circuit.z(qin[0])
+circuit.t(qin[0])
+
+IQFT(circuit, qin, n)
+circuit.measure(qin, cr)
+
+backend = BasicAer.get_backend("qasm_simulator")
+result = execute(circuit, backend, shots=500).result()
+counts = result.get_counts(circuit)
+print(counts)
+```
+
+4. **Version-specific notes**: The changes made are relevant for Qiskit versions 0.24 and later, where `cu1` has been deprecated in favor of `cp`. Users working with older versions might not encounter this issue; however, it is highly recommended to update to the latest version for better functionality and support.

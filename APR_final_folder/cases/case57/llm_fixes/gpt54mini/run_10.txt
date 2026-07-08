@@ -1,0 +1,61 @@
+1. **Root cause**
+
+The code is using an incorrect gate-construction pattern for a controlled phase operation in Qiskit Terra 0.19.0. In particular:
+
+- `QuantumCircuit.to_gate().control(1)` is being used on a 1-qubit circuit that contains a `p(...)` phase gate.
+- The returned object is a **controlled gate**, but the naming and unpacking logic is confusing and error-prone.
+- The function returns **two values** `(phase_gate, qc)`, and the caller unpacks them as `cu, Pgate`, but only `cu` is used. This is not the direct error, but it indicates the function is structured unnecessarily.
+- In Terra 0.19.0, `qc.qasm(filename="qpe.qasm")` can also be problematic depending on the installed version because the API around QASM export changed over time.
+
+The main issue behind the `TypeError` is the controlled-gate construction and/or appending a gate object that is not being created in the most compatible way for that Terra version.
+
+---
+
+2. **Reasoning**
+
+For QPE-style circuits, you want a controlled unitary of the form:
+
+\[
+CU^{2^j} = \text{controlled-}P(2\pi/8 \cdot 2^j)
+\]
+
+In Qiskit, the cleanest and most version-compatible way is to directly create a phase gate and control it, rather than building a 1-qubit circuit, converting it to a gate, and then controlling that gate.
+
+Also, the loop variable `repetition` is used as the exponent and doubled each iteration, which is fine, but the helper function should return only the controlled gate if that is all that is needed.
+
+---
+
+3. **Fixed solution**
+
+```python
+import math
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import PhaseGate
+
+def cphase(angle, exponent):
+    # Build the phase gate directly and make it controlled
+    return PhaseGate(angle * exponent).control(1)
+
+qc = QuantumCircuit(4)
+repetition = 1
+
+for j in range(3):
+    cu = cphase(2 * math.pi * (1 / 8), repetition)
+    qc.append(cu, [j, 3])
+    repetition *= 2
+
+# Save QASM in a version-compatible way
+qasm_str = qc.qasm()
+with open("qpe.qasm", "w") as f:
+    f.write(qasm_str)
+
+print(qc)
+```
+
+---
+
+4. **Version-specific notes**
+
+- **Qiskit Terra 0.19.0**: `PhaseGate(...).control(1)` is generally more robust than building a small circuit and converting it with `to_gate().control(...)`.
+- `qc.qasm(filename=...)` is not consistently supported across versions. Writing `qc.qasm()` output to a file manually is safer.
+- If you are using newer Qiskit versions, the circuit export APIs may differ further, so the manual file write remains the most portable option.

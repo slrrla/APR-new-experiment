@@ -1,0 +1,33 @@
+1. **Root cause**  
+The issue in the provided code is related to the measurement operation. The `measure` method is incorrectly attempting to measure the quantum register `qr` into the classical register `cr` without specifying the correct measurement mapping. Additionally, the `execute` function should specify the number of shots in the execution parameters, which is currently omitted.
+
+2. **Reasoning**  
+In Qiskit, when measuring a quantum register, you need to explicitly specify which qubits are to be measured and where the results should be stored in the classical register. The `measure` function should take each qubit from `qr` and map it to the corresponding bit in `cr`. Furthermore, when executing the circuit, it's good practice to include the `shots` parameter to determine how many times the circuit should be run. 
+
+3. **Corrected solution**  
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, Aer, execute
+
+qr = QuantumRegister(5, 'qr')
+cr = ClassicalRegister(5, 'cr')
+ghz = QuantumCircuit(qr, cr)
+
+ghz.h(qr[0])
+ghz.cx(qr[0], qr[1])
+ghz.cx(qr[1], qr[2])
+ghz.cx(qr[2], qr[3])
+ghz.cx(qr[3], qr[4])
+ghz.barrier(qr)
+ghz.measure(qr, cr)
+
+# Draw the circuit
+print(ghz.draw())
+
+# Use the statevector simulator
+sim_backend = Aer.get_backend('statevector_simulator')
+sim_result = execute(ghz, sim_backend, shots=1024).result()
+print(sim_result.get_statevector())
+```
+
+4. **Version-specific notes**  
+This code is compatible with Qiskit versions up to 0.25.0, where the usage of `Aer.get_backend` and `execute` remains consistent. Ensure that you have the latest version of Qiskit installed, as older versions might not support some functionalities or have different APIs.

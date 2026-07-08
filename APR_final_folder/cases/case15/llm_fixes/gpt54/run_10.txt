@@ -1,0 +1,41 @@
+1. **Root cause**
+
+`Gradient(method).convert(CircuitStateFn(ansatz))` is invalid because `Gradient` in Qiskit Opflow differentiates an **expectation/value expression**, not a bare quantum state/circuit. A `CircuitStateFn(ansatz)` has no scalar objective to differentiate. Also, some gradient methods have operator/support constraints and Opflow itself is deprecated in newer Qiskit versions.
+
+2. **Reasoning**
+
+A gradient must be taken with respect to a scalar quantity such as:
+
+- an expectation value: `⟨ψ(θ)| O |ψ(θ)⟩`
+- or another valid Opflow expression
+
+Here, `ansatz` is only a parameterized circuit. Wrapping it in `CircuitStateFn` produces a state function, but not a measurable scalar objective. The gradient framework expects an operator expression involving both the state and an observable.
+
+For a 1-qubit `RealAmplitudes`, a minimal valid example is to define an observable, e.g. `Z`, and build:
+`~StateFn(Z) @ CircuitStateFn(ansatz)`
+
+Then `Gradient(method).convert(...)` can act on that expression.
+
+3. **Corrected solution**
+
+```python
+from qiskit.circuit.library import RealAmplitudes
+from qiskit.opflow import CircuitStateFn, StateFn, Z
+from qiskit.opflow.gradients import Gradient
+
+# Parameterized ansatz
+ansatz = RealAmplitudes(num_qubits=1, reps=1)
+
+# Define a scalar objective: <psi(theta)| Z |psi(theta)>
+expr = StateFn(Z, is_measurement=True) @ CircuitStateFn(ansatz)
+
+for method in ["param_shift", "fin_diff", "lin_comb"]:
+    grad_expr = Gradient(method).convert(expr)
+    print(f"{method} is ok: {grad_expr}")
+```
+
+4. **Version-specific notes**
+
+- **Qiskit Terra / Opflow older versions**: the above pattern is the correct Opflow-style usage.
+- **Newer Qiskit versions**: `qiskit.opflow` is deprecated/removed. Prefer newer primitives-based workflows (`Estimator`, gradient utilities in `qiskit_algorithms` or framework-specific gradient tools).
+- If you are on a recent Qiskit release and `qiskit.opflow` import fails, the fix is not just syntactic—you should migrate away from Opflow entirely.

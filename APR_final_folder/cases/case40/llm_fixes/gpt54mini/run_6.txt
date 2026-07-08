@@ -1,0 +1,60 @@
+1. **Root cause**
+
+- The circuit is meant to initialize qubits to \(|0\rangle\) and \(|1\rangle\), but the code uses `qc.initialize(0, 0)` twice.
+- `initialize(0, 0)` does **not** set a qubit to \(|1\rangle\); it attempts to initialize a qubit to the scalar `0`, which is not a valid 1-qubit statevector.
+- The code also uses the old `assemble()` / `Aer.get_backend('unitary_simulator')` pattern, which may fail depending on the Qiskit version.
+- If the goal is to compute the unitary of the circuit, explicit state initialization is unnecessary and can be misleading, because initialization is a non-unitary operation and is generally not suitable for unitary simulation.
+
+2. **Reasoning**
+
+- A quantum circuit’s unitary should be built from unitary gates only.  
+- `initialize` is a state-preparation instruction, not a unitary gate, so it is not appropriate when the goal is to inspect the circuit’s unitary matrix.
+- To prepare \(|0\rangle\) and \(|1\rangle\), use either:
+  - no operation for \(|0\rangle\), and `x(1)` for \(|1\rangle\), or
+  - reset followed by `x(1)` if you want to force the state.
+- The rest of the circuit (`h`, `cx`, `h`) is valid.
+- For modern Qiskit versions, use `qiskit_aer.AerSimulator(method="unitary")` or `Operator(qc)` instead of the older `assemble()` workflow.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import Operator
+
+# Create a 2-qubit circuit
+qc = QuantumCircuit(2)
+
+# Prepare |0> on qubit 0 (default state) and |1> on qubit 1
+qc.x(1)
+
+# Apply Hadamard to both qubits
+qc.h(0)
+qc.h(1)
+
+# Apply CNOT with qubit 0 as control and qubit 1 as target
+qc.cx(0, 1)
+
+# Apply Hadamard to both qubits again
+qc.h(0)
+qc.h(1)
+
+# Get the unitary matrix directly
+unitary = Operator(qc).data
+
+print(qc.draw())
+print(unitary)
+```
+
+4. **Version-specific notes**
+
+- **Modern Qiskit (Terra 1.x / Qiskit 1.x):**
+  - Prefer `Operator(qc).data` for unitary extraction.
+  - Avoid `assemble()`; it is part of older execution patterns and may not be available or recommended.
+  - If using Aer explicitly, import from `qiskit_aer`, not `qiskit`:
+    ```python
+    from qiskit_aer import AerSimulator
+    ```
+- **If you want to simulate state evolution instead of unitary:**
+  - Use `Statevector.from_instruction(qc)` or an Aer statevector simulator.
+- **If you truly need initialization:**
+  - Use a valid statevector, e.g. `qc.initialize([1, 0], 0)` for \(|0\rangle\), but avoid `initialize` when computing a circuit unitary.

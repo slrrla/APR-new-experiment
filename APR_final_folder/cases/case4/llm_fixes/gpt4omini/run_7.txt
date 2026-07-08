@@ -1,0 +1,30 @@
+1. **Root cause**: The main issue is that the indices used in the `compose` method of the `CDKMRippleCarryAdder` are incorrect. The quantum circuits `p` and `q` both have only 8 qubits (indexed from 0 to 7), but the code attempts to compose them with qubit indices 9 to 16, which are out of bounds.
+
+2. **Reasoning**: When composing quantum circuits, the indices specified for the target qubits must correspond to valid qubit indices in the base circuit. Since both `p` and `q` only have qubits indexed from 0 to 7, using indices 9 to 16 will raise an `IndexError`. The indices for the composition must fit within the range of the qubits available in the `adder` circuit which is derived from the 8 qubits.
+
+3. **Corrected solution**:
+```python
+from qiskit import Aer
+from qiskit.circuit import QuantumCircuit
+from qiskit.circuit.library.arithmetic.adders import CDKMRippleCarryAdder
+
+# Initialize two quantum circuits
+p = QuantumCircuit(8)
+p.x(0)  # Apply X gate to the first qubit
+
+q = QuantumCircuit(8)
+q.x(0)  # Apply X gate to the first qubit
+
+# Create a ripple carry adder with 8 qubits
+adder = CDKMRippleCarryAdder(8)
+
+# Compose the circuits p and q into the adder circuit
+adder.compose(p, [0, 1, 2, 3, 4, 5, 6, 7], inplace=True, front=True)  # Use valid indices
+adder.compose(q, [0, 1, 2, 3, 4, 5, 6, 7], inplace=True, front=True)  # Use valid indices
+
+# Run the adder circuit on the statevector simulator backend
+backend = Aer.get_backend('statevector_simulator')
+job = backend.run(adder)
+```
+
+4. **Version-specific notes**: This code is designed to be compatible with Qiskit version 0.25.0 and later, where the `CDKMRippleCarryAdder` and `compose` methods are available with the described functionality. Ensure that the Qiskit installation is up to date to avoid any compatibility issues.

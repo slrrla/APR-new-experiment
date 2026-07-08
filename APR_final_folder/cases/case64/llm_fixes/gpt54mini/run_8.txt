@@ -1,0 +1,42 @@
+1. **Root cause**
+
+`QuantumCircuit.control()` is being called on the **whole circuit** instead of on a **gate/instruction**. In Qiskit, `control()` creates a controlled version of an instruction, but `QuantumCircuit` does not support `qc.control(4, ctrl_state=0)` in this context. Also, the `ry` rotation is applied to qubit 4, but if the intent is to create a multi-controlled `RY`, you need to convert the `RY` gate itself into a controlled gate and append it to the circuit.
+
+2. **Reasoning**
+
+- `qc.ry(theta1, 4)` adds a parameterized `RY` gate to qubit 4.
+- `qc.control(...)` is invalid here because the circuit object is not the target of control creation.
+- To build a controlled rotation, you should:
+  1. Create the `RY` gate,
+  2. Call `.control(num_ctrl_qubits, ctrl_state=...)` on that gate,
+  3. Append the controlled gate to the circuit with the correct number of qubits.
+- Since `ctrl_state=0` means an open control, the control qubits must be in the \|0⟩ state for the operation to activate.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit import Parameter
+
+theta1 = Parameter('θ1')
+
+# 4 control qubits + 1 target qubit = 5 qubits total
+qc = QuantumCircuit(5)
+
+# Build a controlled-RY gate with 4 controls and open नियंत्रण state 0000
+cry = QuantumCircuit(1)
+cry.ry(theta1, 0)
+
+controlled_ry = cry.to_gate().control(4, ctrl_state=0)
+
+# Append to all 5 qubits: qubits 0-3 are controls, qubit 4 is target
+qc.append(controlled_ry, [0, 1, 2, 3, 4])
+
+qc.draw("mpl")
+```
+
+4. **Version-specific notes if relevant**
+
+- In modern Qiskit, the safe pattern is to call `.control()` on a **gate** or **instruction**, not on a `QuantumCircuit`.
+- If you only want a standard controlled-`RY` with one control, Qiskit also supports `qc.cry(theta1, control, target)`, but that does not directly cover a 4-control gate with open controls.
+- For parameterized gates, ensure the backend/transpiler version supports parameterized controlled gates; most current Qiskit versions do.

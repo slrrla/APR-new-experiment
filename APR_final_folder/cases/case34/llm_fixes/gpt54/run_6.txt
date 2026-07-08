@@ -1,0 +1,41 @@
+1. **Root cause**
+
+`plot_state_qsphere` expects a quantum state object or a valid state representation in the expected format for the installed Qiskit version. Passing `new_sv.data` can break because `.data` is just the raw NumPy array, while the visualization function is typically designed to work directly with a `Statevector`.
+
+2. **Reasoning**
+
+- `Statevector.from_label('01')` correctly creates the 2-qubit state \(|01\rangle\).
+- The circuit:
+  - applies `H` on qubit 0
+  - then `CX(0,1)`
+- `sv.evolve(mycircuit)` correctly returns a new `Statevector`.
+- The bug is in the visualization call:
+  ```python
+  plot_state_qsphere(new_sv.data)
+  ```
+  In Qiskit, visualization utilities commonly accept the `Statevector` object directly. Using `.data` may cause type/shape handling issues depending on version.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import Statevector
+from qiskit.visualization import plot_state_qsphere
+
+sv = Statevector.from_label('01')
+
+mycircuit = QuantumCircuit(2)
+mycircuit.h(0)
+mycircuit.cx(0, 1)
+
+new_sv = sv.evolve(mycircuit)
+
+fig = plot_state_qsphere(new_sv)
+fig.show()
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, avoiding `from qiskit import *` is recommended because wildcard imports are less stable and less clear.
+- In notebook environments, `plot_state_qsphere(new_sv)` may display automatically without `fig.show()`.
+- If visualization does not render, ensure Matplotlib support is installed and the environment supports graphical output.

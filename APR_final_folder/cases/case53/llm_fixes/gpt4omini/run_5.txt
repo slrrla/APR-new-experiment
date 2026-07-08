@@ -1,0 +1,35 @@
+1. **Root cause**  
+The code is using the `bind_parameters` method incorrectly. In Qiskit, the `bind_parameters` method should be called on a `QuantumCircuit` object with a dictionary mapping parameter names to values, not a list.
+
+2. **Reasoning**  
+The method `bind_parameters` expects a dictionary where keys are the parameter objects (e.g., `time` in this case) and the values are the corresponding numerical values to bind to those parameters. The original code incorrectly uses a list, which results in a `RuntimeError`.
+
+3. **Corrected solution**  
+```python
+from qiskit.circuit import QuantumCircuit, Parameter
+from qiskit.circuit.library import PauliEvolutionGate
+from qiskit.synthesis import MatrixExponential
+from qiskit.opflow import I, X, Y, Z
+
+# evolution time and operator we evolve
+time = Parameter("t")
+op = (I ^ X ^ Y) + (I ^ Y ^ X) - (Z ^ Z ^ I)
+
+# evolution gate
+synth = MatrixExponential()
+evo = PauliEvolutionGate(op, time=time, synthesis=synth)
+
+# plug into circuit
+circuit = QuantumCircuit(op.num_qubits)
+circuit.append(evo, range(op.num_qubits))
+print(circuit.draw())
+
+# bind time to some value and obtain matrix
+value = 0.23
+bound = circuit.bind_parameters({time: value})  # Corrected to use a dictionary
+
+print(bound.decompose())
+```
+
+4. **Version-specific notes**  
+This bug is relevant for Qiskit Terra version 0.19.0, where the method signature for `bind_parameters` was updated to require a dictionary instead of a list. Users should ensure they are using the correct format to avoid similar issues in future versions.

@@ -1,0 +1,35 @@
+1. **Root cause**  
+   The code mixes outdated / incorrect Qiskit APIs and uses an invalid backend name:
+   - `Aer.get_backend('qasm_simulator_py')` is not a valid Aer backend name.
+   - `QuantumCircuit()` creates an empty circuit, but `from_qasm_str()` is not used correctly as an instance method in current Qiskit versions.
+   - `compile` is deprecated/removed in modern Qiskit.
+   - The circuit is never actually assigned from the QASM import result.
+
+2. **Reasoning**  
+   In Qiskit, QASM import is typically done via the class method `QuantumCircuit.from_qasm_str(...)`, which returns a new `QuantumCircuit`.  
+   Also, Aer simulators use backend names like `qasm_simulator` (older Aer) or are accessed through `AerSimulator` in newer releases.  
+   Since the code only wants to parse and print the circuit, the backend/execute parts are unnecessary.
+
+3. **Corrected solution**
+```python
+from qiskit import QuantumCircuit
+
+qasm = '''OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[1];
+creg c[1];
+measure q -> c;'''
+
+qc = QuantumCircuit.from_qasm_str(qasm)
+
+print(qc.qasm())
+```
+
+4. **Version-specific notes if relevant**  
+   - In modern Qiskit versions, `compile` is deprecated and should not be used.
+   - If you want a simulator backend, prefer:
+     ```python
+     from qiskit_aer import AerSimulator
+     backend = AerSimulator()
+     ```
+   - If you need to run the circuit, use `transpile` + `backend.run(...)` rather than `execute` in newer Qiskit workflows.

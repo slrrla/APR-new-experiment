@@ -1,0 +1,43 @@
+1. **Root cause**
+
+`outer_level.control()` creates a **controlled 2-qubit circuit**, which requires **3 qubits total**: 1 control qubit + 2 target qubits.  
+However, the code appends it to `qc` using `[0, 1, 2]`, which is correct in size, but the underlying issue is that the subcircuit being controlled is built from an `append(inner_level, [0,1])` call without ensuring the circuit is converted to a valid instruction in the intended way for the Qiskit version in use. In many versions, controlling a circuit directly can be problematic unless it is first converted to an instruction or gate, and nested circuit control may not behave as expected.
+
+2. **Reasoning**
+
+- `inner_level` is a 2-qubit circuit with an `X` on qubit 0.
+- `outer_level` appends `inner_level` to its own 2 qubits.
+- Calling `.control()` on a `QuantumCircuit` is version-sensitive; in some Qiskit versions, it is not supported directly or produces an instruction that cannot be appended as intended.
+- The safer and more portable pattern is:
+  1. Convert the subcircuit to an instruction or gate.
+  2. Create the controlled version from that instruction/gate.
+  3. Append it to a circuit with the correct number of qubits.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+
+# Build the inner 2-qubit circuit
+inner_level = QuantumCircuit(2, name='inner')
+inner_level.x(0)
+
+# Convert inner circuit to an instruction and control it
+controlled_inner = inner_level.to_instruction().control()
+
+# Create a circuit with 3 qubits: 1 control + 2 target qubits
+qc = QuantumCircuit(3)
+qc.append(controlled_inner, [0, 1, 2])
+
+print(qc)
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, `QuantumCircuit.control()` may work in some cases, but using `.to_instruction().control()` is generally more robust for nested subcircuits.
+- If you specifically want to control the entire `outer_level` circuit, ensure it is first converted appropriately:
+  ```python
+  outer_inst = outer_level.to_instruction()
+  controlled_outer = outer_inst.control()
+  ```
+- If your goal is to control only the `X` operation, directly building the controlled gate is usually simpler and less error-prone.

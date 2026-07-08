@@ -1,0 +1,37 @@
+1. **Root cause**
+
+`FakeArmonk()` is a **single-qubit backend**, but the pulse program is being built against a backend-dependent drive channel that may not support the intended schedule semantics for this example. More importantly, the code is relying on `pulse.build(FakeArmonk())` to infer a valid pulse context, but the resulting schedule can be empty if the backend/channel setup is incompatible with the operation being constructed or if the builder context is not being used with a valid backend configuration for the pulse instruction.
+
+2. **Reasoning**
+
+`pulse.ShiftPhase(phase, pulse.drive_channel(0))` is a valid pulse instruction only when the backend exposes a valid drive channel for qubit 0 in the pulse configuration. In newer Qiskit versions, fake backends and pulse APIs have changed significantly:
+
+- Some fake backends no longer provide the same pulse capabilities as older ones.
+- `pulse.build(...)` can produce an empty schedule if the backend does not support the expected pulse channel setup.
+- For a parameterized pulse instruction, it is safer to explicitly build against a backend known to support pulse channels and verify the schedule content.
+
+A robust fix is to use a backend compatible with pulse schedules and ensure the channel exists before building the phase shift.
+
+3. **Fixed solution**
+
+```python
+from qiskit.circuit import Parameter
+from qiskit import pulse
+from qiskit.providers.fake_provider import FakeAlmaden
+
+phase = Parameter("phase")
+
+backend = FakeAlmaden()
+
+with pulse.build(backend) as phase_test_sched:
+    ch0 = pulse.drive_channel(0)
+    pulse.shift_phase(phase, ch0)
+
+print(phase_test_sched.instructions)
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit releases, pulse functionality and fake backend support have changed; some fake backends are not ideal for pulse examples.
+- `pulse.shift_phase(...)` is the preferred lowercase builder-style API in modern Qiskit versions.
+- If you are using Qiskit 0.45+ / 1.x, verify that the chosen fake backend still exposes pulse channels; otherwise use a backend explicitly known to support pulse scheduling.

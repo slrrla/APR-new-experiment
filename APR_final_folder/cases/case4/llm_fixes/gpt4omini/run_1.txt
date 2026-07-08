@@ -1,0 +1,33 @@
+1. **Root cause**  
+The issue arises from attempting to compose the `p` and `q` circuits onto the `CDKMRippleCarryAdder` using invalid qubit indices. The indices provided for the `compose` method are out of range for the 8 qubits in the `adder`, which leads to an `IndexError`.
+
+2. **Reasoning**  
+The `CDKMRippleCarryAdder` is instantiated with 8 qubits, which means valid qubit indices range from 0 to 7. The indices used in `adder.compose(p, [1,2,3,4,5,6,7,8], inplace=True, front=True)` and `adder.compose(q, [9,10,11,12,13,14,15,16], inplace=True, front=True)` include indices that exceed this range, specifically 8 for `p` and 9-16 for `q`. This results in an attempt to access non-existing qubits, causing an error when executing the circuit.
+
+3. **Corrected solution**  
+Here is the corrected code that ensures all qubit indices are valid:
+
+```python
+from qiskit import QuantumCircuit, Aer
+
+# Create two quantum circuits
+p = QuantumCircuit(8)
+p.x(0)
+
+q = QuantumCircuit(8)
+q.x(1)  # Changing index to a valid range
+
+# Instantiate the CDKMRippleCarryAdder with 8 qubits
+adder = circuit.library.arithmetic.adders.CDKMRippleCarryAdder(8)
+
+# Compose the circuits with valid indices
+adder.compose(p, [0, 1, 2, 3, 4, 5, 6, 7], inplace=True, front=True)  # Using all 8 qubits
+adder.compose(q, [0, 1, 2, 3, 4, 5, 6, 7], inplace=True, front=True)  # Using the same range of qubits
+
+# Execute the circuit on the statevector simulator
+backend = Aer.get_backend('statevector_simulator')
+job = backend.run(adder)
+```
+
+4. **Version-specific notes if relevant**  
+This code assumes that you are using a compatible version of Qiskit where the `CDKMRippleCarryAdder` class is defined as expected. Ensure that you have the appropriate library imports for `circuit.library` and that your Qiskit installation is updated to include any recent changes or bug fixes that might affect the functionality of the `CDKMRippleCarryAdder`. If any new changes or deprecations have occurred in the latest versions, please refer to the Qiskit documentation for the most accurate details.

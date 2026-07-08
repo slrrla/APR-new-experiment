@@ -1,0 +1,76 @@
+1. **Root cause**
+
+The code mixes outdated Qiskit APIs with incorrect object construction:
+
+- `Aer` is no longer imported from `qiskit` in modern versions; it typically comes from `qiskit_aer`.
+- `compile` is not a valid public import here and is obsolete for this use.
+- `QuantumCircuit.from_qasm_str(...)` is being called like an instance method, but it is a class method that returns a new circuit.
+- `qc.qasm()` is removed in newer Qiskit versions.
+
+2. **Reasoning**
+
+- `qc = QuantumCircuit()` creates an empty circuit.  
+  Then `qc.from_qasm_str(qasm)` does **not** populate that instance in place. The correct usage is:
+  ```python
+  qc = QuantumCircuit.from_qasm_str(qasm)
+  ```
+- In current Qiskit releases, OpenQASM 2 parsing still works via `QuantumCircuit.from_qasm_str`.
+- If you want to print the circuit, use `print(qc)` or `print(qc.draw())` instead of `qc.qasm()`, since `qasm()` was removed from newer Terra versions.
+- Since the snippet does not actually execute anything, `Aer`, `execute`, and `compile` are unnecessary. If simulation is desired, use `transpile` plus `backend.run(...)`.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+
+qasm = """OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[1];
+creg c[1];
+measure q -> c;"""
+
+# Correct: from_qasm_str is a class method returning a new circuit
+qc = QuantumCircuit.from_qasm_str(qasm)
+
+# Print the parsed circuit
+print(qc)
+# or:
+# print(qc.draw())
+```
+
+If you also want to simulate it:
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import Aer
+
+qasm = """OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[1];
+creg c[1];
+measure q -> c;"""
+
+qc = QuantumCircuit.from_qasm_str(qasm)
+
+backend = Aer.get_backend("aer_simulator")
+tqc = transpile(qc, backend)
+result = backend.run(tqc, shots=1024).result()
+
+print(qc)
+print(result.get_counts())
+```
+
+4. **Version-specific notes**
+
+- **Modern Qiskit**:
+  - Use `from qiskit_aer import Aer`
+  - Use `transpile(...)` and `backend.run(...)`
+  - `QuantumCircuit.qasm()` is not available
+- **Older Qiskit**:
+  - `from qiskit import Aer, execute` may still work
+  - `qc.qasm()` may exist
+- The safest cross-version fix for your parsing bug is:
+  ```python
+  qc = QuantumCircuit.from_qasm_str(qasm)
+  ```
+  because that addresses the main logic error directly.

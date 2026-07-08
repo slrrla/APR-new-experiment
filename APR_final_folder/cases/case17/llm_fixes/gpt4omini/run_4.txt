@@ -1,0 +1,23 @@
+1. **Root cause**: The issue arises from the use of `QasmSimulator()` instead of the `StatevectorSimulator()` for executing a circuit that is attempting to get statevector results. Additionally, the measurement operation is incorrectly specified in the context of the chosen backend.
+
+2. **Reasoning**: In the buggy code, the `QasmSimulator()` is intended for simulating quantum circuits that produce counts from measurements, but the `backend_options` specify `{"method": "statevector"}` which is not applicable for this backend. If you intend to use the statevector method, you should use `StatevectorSimulator()`. Furthermore, measurements should be performed correctly according to how the backends handle the output.
+
+3. **Corrected solution**:
+```python
+from qiskit import *
+from qiskit.providers.aer import Aer
+
+n = 3
+q = QuantumRegister(n)
+c = ClassicalRegister(n)
+qc = QuantumCircuit(q, c, name="circuit")
+qc.x(0)
+qc.measure([1, 0, 2], [1, 0, 2])
+
+# Use StatevectorSimulator for statevector results
+backend = Aer.get_backend('statevector_simulator')
+res_SV = execute(qc, backend, shots=1).result()
+print("statevector = " + str(res_SV.get_statevector()))
+```
+
+4. **Version-specific notes**: The code assumes you are using a version of Qiskit where the `Aer` module is correctly structured. Ensure you have the latest version of Qiskit to avoid compatibility issues, especially with the backend names and methods, as these can change with updates in the framework.

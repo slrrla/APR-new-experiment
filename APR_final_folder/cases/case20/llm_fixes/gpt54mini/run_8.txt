@@ -1,0 +1,58 @@
+1. **Root cause**
+
+- `qasm_simulator` is being used with `backend='my_backend'` as a **keyword argument**, but `AerBackend.run()` does not take a `backend` parameter.
+- `measure_X` is never prepared in the X basis. It is just an empty circuit, so `test_X` is identical to `qc` followed by no basis-change gates.
+- `print(qc.h(qr[0]))` and `print(measure_Z.measure(qr,cr))` print `InstructionSet` objects unnecessarily; not a bug, but misleading.
+- `result_1.get_counts(test_Z)` is called but its output is not stored or printed, so nothing is shown.
+
+2. **Reasoning**
+
+- In Qiskit Aer, you create a backend object with `Aer.get_backend(...)`, then call `backend.run(circuits, shots=...)`.
+- The `run()` method expects circuits and execution options like `shots`, not a `backend=` keyword.
+- If you want to measure in the X basis, you must apply a Hadamard gate before measurement, because measuring in X basis is implemented by rotating X to Z with `H`.
+- `compose()` is fine here, but both circuits should be built explicitly and consistently.
+
+3. **Fixed solution**
+
+```python
+import qiskit as qk
+from qiskit_aer import Aer
+
+# Backend
+backend = Aer.get_backend("qasm_simulator")
+
+# Registers and base circuit
+qr = qk.QuantumRegister(2, "q")
+cr = qk.ClassicalRegister(2, "c")
+qc = qk.QuantumCircuit(qr, cr)
+
+# Prepare a state: example puts qubit 0 into |+>
+qc.h(qr[0])
+
+# Z-basis measurement circuit
+measure_z = qk.QuantumCircuit(qr, cr)
+measure_z.measure(qr, cr)
+
+# X-basis measurement circuit: apply H before measuring in Z
+measure_x = qk.QuantumCircuit(qr, cr)
+measure_x.h(qr)
+measure_x.measure(qr, cr)
+
+# Compose full experiments
+test_z = qc.compose(measure_z)
+test_x = qc.compose(measure_x)
+
+# Run both circuits
+job = backend.run([test_z, test_x], shots=1000)
+result = job.result()
+
+# Print counts
+print("Z-basis counts:", result.get_counts(test_z))
+print("X-basis counts:", result.get_counts(test_x))
+```
+
+4. **Version-specific notes**
+
+- **Qiskit Aer 0.12+ / Qiskit 1.x**: prefer `backend.run(circuits, shots=...)` over deprecated `execute(...)`.
+- `Aer.get_backend("qasm_simulator")` is still valid in many environments, but newer setups may also use `AerSimulator`.
+- If using an older Qiskit version, `compose()` behavior and register handling can differ slightly; the above code is compatible with modern Qiskit/Aer APIs.

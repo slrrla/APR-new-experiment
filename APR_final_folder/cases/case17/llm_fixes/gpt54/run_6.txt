@@ -1,0 +1,60 @@
+1. **Root cause**
+
+`QasmSimulator(method='statevector')` is the wrong tool for what the code is trying to do. A `QasmSimulator` is a sampling backend for measurement outcomes, while `"statevector"` is a simulation method better matched to `AerSimulator` or `StatevectorSimulator`. Using `QasmSimulator` this way is version-fragile and can break depending on the installed Qiskit/Aer version.
+
+2. **Reasoning**
+
+- The circuit itself is valid:
+  - 3 qubits, 3 classical bits
+  - `qc.x(0)` flips qubit 0 to `|1⟩`
+  - `qc.measure([1, 0, 2], [1, 0, 2])` measures:
+    - qubit 1 → classical bit 1
+    - qubit 0 → classical bit 0
+    - qubit 2 → classical bit 2
+- Since only qubit 0 is flipped, the measured classical output should correspond to only classical bit 0 being `1`.
+- The bug is not the measurement mapping; it is the simulator/backend choice and outdated API pattern.
+- In modern Qiskit:
+  - `execute(...)` is deprecated/removed from common workflows.
+  - Prefer `backend.run(...)`.
+  - Prefer `AerSimulator()` for circuit simulation.
+- If you want counts from measured circuits, use `AerSimulator()`.
+- If you want the actual statevector, use `StatevectorSimulator` or `save_statevector()` with `AerSimulator(method="statevector")`.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
+from qiskit_aer import AerSimulator
+
+n = 3
+q = QuantumRegister(n, "q")
+c = ClassicalRegister(n, "c")
+qc = QuantumCircuit(q, c, name="circuit")
+
+qc.x(q[0])
+qc.measure([q[1], q[0], q[2]], [c[1], c[0], c[2]])
+
+# Use AerSimulator for sampled measurement counts
+backend = AerSimulator()
+result = backend.run(qc, shots=1).result()
+
+print("counts =", result.get_counts(qc))
+```
+
+4. **Version-specific notes**
+
+- **Qiskit >= 0.45 / newer APIs**
+  - Prefer `backend.run(...)` instead of `execute(...)`.
+  - `from qiskit import *` is discouraged; explicit imports are more robust.
+- **Aer backend choice**
+  - Use `AerSimulator()` for measurement/counts.
+  - Use `AerSimulator(method="statevector")` only if you explicitly need statevector simulation features.
+  - If using `method="statevector"` and also measuring, counts may still work in some versions, but this is unnecessary and less portable.
+- **If you actually want the statevector**
+  - Remove measurements and use:
+    ```python
+    from qiskit_aer import StatevectorSimulator
+    backend = StatevectorSimulator()
+    result = backend.run(qc_without_measurements).result()
+    state = result.get_statevector()
+    ```

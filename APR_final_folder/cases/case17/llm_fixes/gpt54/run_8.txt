@@ -1,0 +1,52 @@
+1. **Root cause**
+
+The code mixes an old execution style with Aer simulator behavior in a way that is version-sensitive. The main issue is using `QasmSimulator(method='statevector')` to run a circuit with measurements and then expecting stable `get_counts()` behavior across Qiskit/Aer versions. This is unnecessary and can be confusing or incompatible depending on the installed versions.
+
+2. **Reasoning**
+
+- `QasmSimulator` is a shot-based simulator intended to return measurement counts.
+- The `"statevector"` simulation method is an internal simulation method choice, but for a circuit that already contains measurements and only needs counts, the plain qasm simulation path is sufficient.
+- In newer Qiskit versions, the old `execute(...)` pattern is discouraged/removed from common usage, and the preferred pattern is:
+  - build circuit
+  - choose backend
+  - call `backend.run(...)`
+- Your circuit itself is valid:
+  - 3 qubits, 3 classical bits
+  - `qc.x(0)` flips qubit 0 to `|1>`
+  - `qc.measure([1, 0, 2], [1, 0, 2])` maps:
+    - qubit 1 -> classical bit 1
+    - qubit 0 -> classical bit 0
+    - qubit 2 -> classical bit 2
+  - Therefore the expected classical result is deterministic, with only classical bit 0 set.
+- The safest fix is to use `AerSimulator()` or `QasmSimulator()` without forcing the statevector method when you want counts.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit_aer import AerSimulator
+
+n = 3
+q = QuantumRegister(n, "q")
+c = ClassicalRegister(n, "c")
+qc = QuantumCircuit(q, c, name="circuit")
+
+qc.x(q[0])
+qc.measure([q[1], q[0], q[2]], [c[1], c[0], c[2]])
+
+backend = AerSimulator()
+result = backend.run(qc, shots=1).result()
+
+print("counts =", result.get_counts(qc))
+```
+
+4. **Version-specific notes**
+
+- **Qiskit 0.45+/1.x style**:
+  - Prefer `backend.run(...)` instead of `execute(...)`.
+  - `AerSimulator` is the recommended Aer backend interface.
+- **If using older codebases**:
+  - `execute(...)` may still appear in examples, but it is not the best choice for newer versions.
+- **If you actually want a statevector**:
+  - Use `StatevectorSimulator` or `AerSimulator(method="statevector")`, but then typically inspect the statevector rather than measurement counts.
+  - For counts from measured circuits, plain `AerSimulator()` is the correct tool.

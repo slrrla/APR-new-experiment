@@ -1,0 +1,30 @@
+1. **Root Cause**: The code is attempting to compose two quantum circuits (`p` and `q`) onto an adder circuit (`adder`) with incorrect qubit indices. The indices provided for the second circuit `q` (9-16) exceed the number of qubits in the `adder`, which has only 8 qubits (indexed from 0 to 7).
+
+2. **Reasoning**: In Qiskit, qubit indexing starts at 0, and the maximum index for an 8-qubit circuit is 7. Attempting to use indices 9-16 will result in an out-of-bounds error when trying to compose the circuit. The correct indices should match the number of qubits available in the `adder`.
+
+3. **Corrected Solution**:
+```python
+from qiskit import QuantumCircuit, Aer
+
+# Initialize two quantum circuits with 8 qubits each
+p = QuantumCircuit(8)
+p.x(0)  # Apply X gate to qubit 0
+
+q = QuantumCircuit(8)
+q.x(0)  # Apply X gate to qubit 0
+
+# Create a CDKM Ripple Carry Adder with 8 qubits
+adder = circuit.library.arithmetic.adders.CDKMRippleCarryAdder(8)
+
+# Compose p into the adder on qubits 1 to 7
+adder.compose(p, [1, 2, 3, 4, 5, 6, 7], inplace=True, front=True)
+
+# Compose q into the adder on qubits 0 to 6
+adder.compose(q, [0, 1, 2, 3, 4, 5, 6], inplace=True, front=True)
+
+# Run the circuit using the statevector simulator backend
+backend = Aer.get_backend('statevector_simulator')
+job = backend.run(adder)
+```
+
+4. **Version-specific notes**: The provided code is based on Qiskit 0.29.0 and later where the `CDKMRippleCarryAdder` is located in `circuit.library.arithmetic.adders`. Ensure that the correct library path is used if there are any changes in future versions. Always check the latest documentation for updates on circuit composition and library structures.

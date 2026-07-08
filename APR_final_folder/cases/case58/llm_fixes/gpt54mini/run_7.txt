@@ -1,0 +1,41 @@
+1. **Root cause**
+
+`Diagonal` in Qiskit Terra 0.21.2 is being appended with an incorrect parameter length / malformed diagonal specification for a 3-qubit gate.  
+A 3-qubit diagonal gate must have **exactly 2^3 = 8** diagonal entries, and the circuit should be run on a backend API that matches the installed Qiskit/Aer version.
+
+2. **Reasoning**
+
+- `Diagonal([1,1,-1,1,1,1,1,1])` is structurally valid for 3 qubits because it has 8 entries.
+- The issue in this Qiskit version is more likely triggered by the **legacy Aer import/API combination** and the way the unitary is requested:
+  - `from qiskit import Aer` is version-sensitive and often problematic in older/newer mixed installs.
+  - `get_unitary(qc, decimals=3)` is not the standard usage pattern for the unitary simulator result object in Terra/Aer 0.21-era code.
+- For a unitary simulation, the circuit should be transpiled into a form the backend supports, and the unitary should be retrieved directly from the result object.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit.circuit.library import Diagonal
+from qiskit_aer import AerSimulator
+
+# 3-qubit diagonal gate => 2^3 = 8 diagonal entries
+qc = QuantumCircuit(3)
+qc.append(Diagonal([1, 1, -1, 1, 1, 1, 1, 1]), [0, 1, 2])
+
+backend = AerSimulator(method="unitary")
+tqc = transpile(qc, backend)
+
+result = backend.run(tqc).result()
+unitary = result.get_unitary(tqc)
+
+print(unitary)
+```
+
+4. **Version-specific notes if relevant**
+
+- In **Qiskit Terra 0.21.2 / older Aer setups**, prefer `qiskit_aer.AerSimulator` over `from qiskit import Aer`.
+- `Diagonal` is supported, but if you encounter synthesis/transpilation issues, transpiling before execution is important.
+- If your environment has an older Aer package, the exact backend method name or result accessor may differ slightly; the safest modern pattern is:
+  - `backend = AerSimulator(method="unitary")`
+  - `tqc = transpile(qc, backend)`
+  - `result.get_unitary(tqc)`

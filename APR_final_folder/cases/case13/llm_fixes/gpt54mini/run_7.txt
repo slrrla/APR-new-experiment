@@ -1,0 +1,35 @@
+1. **Root cause**
+
+`outer_level.control()` is being called on a circuit that contains an appended subcircuit, but the control conversion is not handled correctly for this construction in many Qiskit versions. More importantly, the code builds a 2-qubit circuit (`outer_level`) and then tries to append its controlled version onto 3 qubits without explicitly defining/validating the controlled gate’s expected qubit count. This can lead to circuit-object incompatibility or unexpected behavior when composing nested circuits and controls.
+
+2. **Reasoning**
+
+- `inner_level` is a 2-qubit circuit, but only `x(0)` acts on one qubit.
+- `outer_level.append(inner_level, [0,1])` nests a circuit inside another circuit.
+- Calling `.control()` on a circuit with nested circuit structure is not always the safest path; Qiskit generally expects a gate/instruction to be controlled, not an arbitrarily nested circuit object in all versions.
+- The robust approach is to first convert the subcircuit to an instruction/gate, then apply control, then append it with the correct number of qubits.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+
+# Build the inner circuit
+inner_level = QuantumCircuit(2, name="inner")
+inner_level.x(0)
+
+# Convert inner circuit to a gate and make it controlled
+controlled_inner = inner_level.to_gate().control(1)
+
+# Create a 3-qubit circuit: 1 control qubit + 2 target qubits
+qc = QuantumCircuit(3)
+qc.append(controlled_inner, [0, 1, 2])
+
+print(qc)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit, using `to_gate().control(n)` is the preferred and most reliable way to create controlled versions of custom subcircuits.
+- Directly calling `.control()` on a `QuantumCircuit` may work in some versions, but becomes fragile when the circuit contains appended subcircuits or when transpilation/instruction decomposition is involved.
+- If you need the controlled operation to be reusable, keep the subcircuit as a gate/instruction rather than nesting circuits repeatedly.

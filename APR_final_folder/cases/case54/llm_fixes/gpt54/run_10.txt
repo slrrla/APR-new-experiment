@@ -1,0 +1,80 @@
+1. **Root cause**
+
+`QuantumCircuit.initialize('+++')` is invalid in the Qiskit version shown.  
+`initialize()` expects either:
+
+- a full statevector / amplitude list, or
+- valid basis-label strings supported by the initializer
+
+but `'+'` repeated as `'+++'` is not accepted here as a valid initialization input, which leads to the `QiskitError`.
+
+---
+
+2. **Reasoning**
+
+In Terra `0.19.1`, `initialize()` is stricter about accepted input formats. The string `'+++'` is intended to represent three qubits in the `|+⟩` state, but this shorthand is not handled correctly by `initialize()` in that version.
+
+To prepare `|+⟩^{\otimes 3}`, the most reliable approach is to build it explicitly:
+
+- start from `|000⟩`
+- apply `H` to each qubit
+
+This produces the same state:
+\[
+|+\rangle^{\otimes 3}
+\]
+
+If you specifically want to initialize from a state object, you can also construct the statevector explicitly and use that.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.providers.aer import AerSimulator
+
+sim = AerSimulator(method='statevector')
+
+circ = QuantumCircuit(3)
+
+# Prepare |+++> explicitly
+circ.h([0, 1, 2])
+
+circ.save_statevector()
+
+result = sim.run(circ).result()
+sv = result.get_statevector(circ)
+
+print(sv)
+```
+
+Alternative using an explicit statevector:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.providers.aer import AerSimulator
+from qiskit.quantum_info import Statevector
+
+sim = AerSimulator(method='statevector')
+
+# Build |+++> as a Statevector
+sv_init = Statevector.from_label('+++')
+
+circ = QuantumCircuit(3)
+circ.initialize(sv_init.data, [0, 1, 2])
+circ.save_statevector()
+
+result = sim.run(circ).result()
+sv = result.get_statevector(circ)
+
+print(sv)
+```
+
+---
+
+4. **Version-specific notes**
+
+- In **Qiskit Terra 0.19.1**, string-based `initialize('+++')` is problematic and can raise `QiskitError`.
+- The most version-robust fix is to avoid this shorthand and use gates (`h` on each qubit) or pass an explicit amplitude vector / `Statevector`.
+- If using newer Qiskit releases, APIs around Aer import paths and result handling may differ slightly, but the explicit `H`-gate construction remains correct and stable.

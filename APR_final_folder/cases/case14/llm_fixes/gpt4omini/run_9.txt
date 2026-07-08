@@ -1,0 +1,39 @@
+1. **Root cause**  
+The primary issue in the provided code is that the `StateFn(state)` is not properly defined as a valid quantum state for the operator to act upon. The `StateFn` needs to represent the quantum state of the circuit after the operations are performed, which isn't correctly achieved by directly using `StateFn(state)`. Instead, a measurement is needed after constructing the circuit to derive the proper quantum state.
+
+2. **Reasoning**  
+The `StateFn` class in the Qiskit `opflow` module expects a quantum state that can be represented in terms of a valid operation. The quantum circuit created needs to be executed or simulated to obtain the state vector, which can then be used to create a `StateFn`. The operator `obs` is then applied to this state. By using the `QuantumCircuit` directly as a `StateFn`, we are not providing it in the correct form, leading to potential evaluation errors.
+
+3. **Corrected solution**  
+```python
+from qiskit import Aer, QuantumCircuit
+from qiskit.opflow import CircuitSampler, StateFn, Z, Y, I
+from qiskit.utils import QuantumInstance
+from qiskit.quantum_info import Statevector
+
+# Define the quantum circuit
+state = QuantumCircuit(2)
+state.h(1)
+state.sdg(1)
+state.cz(0, 1)
+state.h(1)
+
+# Get the state vector after the circuit operations
+state_vector = Statevector.from_dict(state)
+
+# Define the observable
+obs = (Z ^ I) - 1j * (Y ^ I)
+
+# Create a StateFn from the state vector
+state_fn = StateFn(state_vector)
+
+# Evaluate the expectation value
+exp_val = ~state_fn @ StateFn(obs)
+
+print('Eval ', exp_val.eval())  # Expected output should be a valid complex number
+print('Qasm ', CircuitSampler(QuantumInstance(Aer.get_backend('qasm_simulator'),
+                               shots=100000)).convert(exp_val).eval())  # = 0 (up to shot noise)
+```
+
+4. **Version-specific notes**  
+This code is compatible with Qiskit versions after 0.23.0, where the `Statevector` class was improved to allow creation from a quantum circuit and the `QuantumInstance` was introduced. Ensure that the appropriate Qiskit libraries are installed and up-to-date to avoid compatibility issues.

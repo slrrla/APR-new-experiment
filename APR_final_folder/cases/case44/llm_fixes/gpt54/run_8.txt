@@ -1,0 +1,75 @@
+1. **Root cause**
+
+The code uses **obsolete Qiskit APIs** and an **old simulator-specific noise configuration** that no longer exists in modern Qiskit:
+
+- `qiskit.wrapper` was removed.
+- Backend names like `'local_qasm_simulator_cpp'` are deprecated/removed.
+- Passing `config={"noise_params": ...}` to `execute(...)` is from very old Qiskit/Aer versions and is unsupported now.
+
+2. **Reasoning**
+
+This code was written against a much older Qiskit interface where:
+
+- backends were accessed via `qiskit.wrapper.get_backend`
+- execution could be done with `qiskit.wrapper.execute`
+- simulator noise could be injected through a `config` dictionary
+
+In current Qiskit, simulation is typically done with `qiskit_aer.AerSimulator`, and noise must be defined using Aer’s `NoiseModel` APIs. Also, execution is done via `backend.run(...)` or `transpile(...); backend.run(...)`.
+
+So the failure is not in the circuit itself—the circuit is valid—but in the **execution stack and noise specification**.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, transpile
+from qiskit_aer import AerSimulator
+from qiskit_aer.noise import NoiseModel, depolarizing_error, pauli_error
+
+# Registers and circuit
+q = QuantumRegister(2, name='q')
+c = ClassicalRegister(2, name='c')
+qc = QuantumCircuit(q, c)
+
+qc.h(q[0])
+qc.h(q[1])
+qc.cx(q[0], q[1])
+qc.measure(q, c)
+
+# Build a modern Aer noise model
+noise_model = NoiseModel()
+
+# Approximate the old single-qubit "U" noise using supported error channels.
+# Old code used:
+#   p_depol = 0.001
+#   p_pauli = [0, 0, 0.01]   -> Z error with probability 0.01
+#
+# In modern Aer, attach errors to basis gates such as 'u1', 'u2', 'u3'
+depol_err = depolarizing_error(0.001, 1)
+pauli_z_err = pauli_error([('Z', 0.01), ('I', 0.99)])
+
+combined_1q_error = depol_err.compose(pauli_z_err)
+
+for gate in ['u1', 'u2', 'u3']:
+    noise_model.add_all_qubit_quantum_error(combined_1q_error, gate)
+
+# Simulator
+simulator = AerSimulator(noise_model=noise_model)
+
+# Transpile for simulator basis gates
+tqc = transpile(qc, simulator)
+
+# Run
+job = simulator.run(tqc, shots=1024)
+result = job.result()
+
+print(result.get_counts())
+```
+
+4. **Version-specific notes**
+
+- In **modern Qiskit**, use:
+  - `from qiskit_aer import AerSimulator`
+  - `backend.run(...)` instead of `qiskit.wrapper.execute`
+- `qiskit.wrapper`, `available_backends`, `get_backend`, and backend names like `'local_qasm_simulator_cpp'` are from **legacy Qiskit** and should not be used.
+- The old `noise_params`/`config` mechanism is obsolete. Use `qiskit_aer.noise.NoiseModel`.
+- If you specifically need custom coherent gate errors similar to the old `U_error` matrix, that should be modeled with Aer noise primitives such as `coherent_unitary_error`, depending on your installed Aer version.

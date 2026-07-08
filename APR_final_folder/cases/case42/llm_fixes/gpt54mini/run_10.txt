@@ -1,0 +1,105 @@
+1. **Root cause**
+
+The code mixes several Qiskit API issues and a logic bug in the shot loop:
+
+- **Deprecated/removed gate APIs**: `u1`, `cu1`, and `cu3` are legacy names in newer Qiskit versions.
+- **Circuit reuse without proper reset of classical bits / measurement handling**: the same circuit is measured inside the loop, then reused and reset only on qubits, which is error-prone.
+- **Counts access is incorrect/fragile**: `result.get_data("solve_linear_sys")['counts']` is not the standard way to read counts from a `qasm_simulator` result.
+- **Division by zero risk**: `p = n0 / n1` will fail if `n1 == 0`.
+- **Algorithmic issue**: the loop appends the same gates repeatedly to the same circuit object, so each iteration does not run the same experiment from a fresh circuit unless the circuit is rebuilt or carefully reset.
+
+2. **Reasoning**
+
+- In Qiskit, circuits are **mutable**. Appending gates in a `for` loop to the same `qc` accumulates operations across iterations. If the intent is to run the same experiment 10 times, you should either:
+  - build a fresh circuit each iteration, or
+  - construct once and execute once with sufficient shots.
+- Measurement should usually be added **after** all unitary operations, and if you need repeated trials, the clean approach is to execute the full circuit once with many shots.
+- `result.get_counts()` is the canonical way to retrieve counts from a `qasm_simulator` job.
+- The code assumes bitstrings like `'1000'` and `'1100'` exist exactly; robust code should use `counts.get(key, 0)`.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, transpile
+from qiskit_aer import AerSimulator
+from qiskit.visualization import plot_histogram
+from math import pi
+
+# Backend
+backend = AerSimulator()
+
+# Registers
+qr = QuantumRegister(4, name="qr")
+cr = ClassicalRegister(4, name="cr")
+
+# Build ONE circuit
+qc = QuantumCircuit(qr, cr, name="solve_linear_sys")
+
+# Set the input |b> state
+qc.x(qr[2])
+
+# Phase estimation circuit
+qc.h(qr[0])
+qc.h(qr[1])
+qc.p(pi, qr[0])
+qc.p(pi / 2, qr[1])
+qc.cx(qr[1], qr[2])
+
+# Inverse Fourier transform
+qc.h(qr[0])
+qc.cp(-pi / 2, qr[0], qr[1])
+qc.h(qr[1])
+
+# R(lambda^-1) rotation
+qc.x(qr[1])
+qc.mcp(pi / 16, [qr[0]], qr[3])
+qc.mcp(pi / 8, [qr[1]], qr[3])
+
+# Uncomputation
+qc.x(qr[1])
+qc.h(qr[1])
+qc.cp(pi / 2, qr[0], qr[1])
+qc.h(qr[0])
+
+qc.cx(qr[1], qr[2])
+qc.p(-pi / 2, qr[1])
+qc.p(-pi, qr[0])
+
+qc.h(qr[1])
+qc.h(qr[0])
+
+# Measure once at the end
+qc.measure(qr, cr)
+
+# Execute
+shots = 8192
+tqc = transpile(qc, backend)
+job = backend.run(tqc, shots=shots)
+result = job.result()
+counts = result.get_counts()
+
+# Extract counts safely
+n0 = counts.get("1000", 0)
+n1 = counts.get("1100", 0)
+
+print("Counts:", counts)
+print("1000:", n0)
+print("1100:", n1)
+
+if n1 != 0:
+    p = n0 / n1
+    print("p =", p)
+else:
+    print("p is undefined because n1 = 0")
+
+plot_histogram(counts)
+```
+
+4. **Version-specific notes**
+
+- In **modern Qiskit**, use:
+  - `AerSimulator()` from `qiskit_aer`
+  - `p`, `cp`, and `mcp` instead of legacy `u1`, `cu1`, `cu3`
+- If you are on an older Qiskit version, the legacy gates may still work, but they are deprecated and may emit warnings.
+- `backend.run(...)` with `AerSimulator` is preferred over older `execute(...)` patterns in current Qiskit workflows.
+- If your Qiskit version does not support `mcp`, you may need to decompose the multi-controlled phase rotation into simpler controlled gates or use a different construction.

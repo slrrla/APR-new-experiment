@@ -1,0 +1,14 @@
+
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, Aer, execute
+
+qr = QuantumRegister(1, "q")
+cr = ClassicalRegister(1, "c")            # single classical bit
+qc = QuantumCircuit(qr, cr)
+
+qc.x(qr[0])                               # prepare |1>
+qc.measure(qr[0], cr[0])                  # measure into cr[0]
+qc.x(qr[0]).c_if(cr, 1)                   # apply X if the measured bit == 1
+
+backend = Aer.get_backend('qasm_simulator')
+counts = execute(qc, backend, shots=1024).result().get_counts()
+print(counts)

@@ -1,0 +1,30 @@
+1. **Root cause**  
+The issue in the code arises from the attempt to retrieve the state vector from the result using `sim_result.get_statevector(0)`. The method `get_statevector()` does not take any arguments and should be called without the index.
+
+2. **Reasoning**  
+In Qiskit, the method `get_statevector()` returns the state vector of the circuit execution as a NumPy array. Calling it with an argument results in a TypeError since the method does not expect any parameters. Instead, it should simply be called as `get_statevector()` to retrieve the state vector of the executed circuit.
+
+3. **Corrected solution**  
+```python
+from qiskit import *
+
+qr = QuantumRegister(5, 'qr')
+cr = ClassicalRegister(5, 'cr')
+ghz = QuantumCircuit(qr, cr)
+
+ghz.h(qr[0])
+ghz.cx(qr[0], qr[1])
+ghz.cx(qr[1], qr[2])
+ghz.cx(qr[2], qr[3])
+ghz.cx(qr[3], qr[4])
+ghz.barrier(qr)
+ghz.measure(qr, cr)
+ghz.draw()
+
+sim_backend = BasicAer.get_backend('statevector_simulator')
+sim_result = execute(ghz, sim_backend).result()
+print(sim_result.get_statevector())
+```
+
+4. **Version-specific notes if relevant**  
+This fix is applicable for Qiskit versions up to 0.29.0, where `get_statevector()` does not accept parameters. Always refer to the specific version of the Qiskit documentation for any changes or updates in method signatures in future releases.

@@ -1,0 +1,24 @@
+1. **Root cause**  
+The main issue with the given code is that the `pulse.build` context does not automatically create an instruction to be executed. The `ShiftPhase` pulse is defined, but it does not get added to the schedule because it lacks a proper duration or a call to `schedule`.
+
+2. **Reasoning**  
+In Qiskit's pulse module, when building a schedule, you need to define the duration of the pulse and specify its placement in the schedule. The `ShiftPhase` instruction needs to be added to the schedule explicitly with a duration and a specific time, otherwise, the `phase_test_sched.instructions` will return an empty tuple.
+
+3. **Corrected solution**  
+Here is the corrected code that includes a duration and time for the `ShiftPhase`:
+
+```python
+from qiskit.circuit import Parameter
+from qiskit import pulse
+from qiskit.test.mock.backends.almaden import *
+
+phase = Parameter('phase')
+
+with pulse.build(FakeAlmaden()) as phase_test_sched:
+    pulse.ShiftPhase(phase, pulse.drive_channel(0), duration=100, time=0)
+
+print(phase_test_sched.instructions)  # This should now show the instructions
+```
+
+4. **Version-specific notes if relevant**  
+Make sure you are using Qiskit version 0.23.0 or later, as earlier versions may not support the latest features of the pulse module, or the API may have slight differences. Adjust the duration as necessary based on your specific requirements and the hardware constraints of the backend being used.

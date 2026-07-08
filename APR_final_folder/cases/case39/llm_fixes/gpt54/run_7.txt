@@ -1,0 +1,85 @@
+1. **Root cause**
+
+The main bug is the wrong `plot_histogram` import:
+
+```python
+from qiskit_ibm_runtime.visualization import plot_histogram
+```
+
+`plot_histogram` is typically provided by Qiskit’s visualization module, not `qiskit_ibm_runtime.visualization` in standard setups. This causes an import/runtime failure depending on installed package versions.
+
+There is also a compatibility issue with simulator usage across Qiskit versions: `execute(...)` is deprecated/removed in newer versions, so backend `.run(...)` is the correct modern approach.
+
+---
+
+2. **Reasoning**
+
+- The circuit itself is syntactically valid.
+- `Aer.get_backend('qasm_simulator').run(qc, shots=1024)` is acceptable in modern `qiskit-aer`.
+- The likely failure point is the histogram import path.
+- In most Qiskit environments, the correct import is:
+
+```python
+from qiskit.visualization import plot_histogram
+```
+
+- Also, `from qiskit import *` is discouraged because it can hide import issues and is less stable across versions.
+- A cleaner fix is to import only what is needed and transpile before running for backend compatibility.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit.visualization import plot_histogram
+from qiskit_aer import Aer
+import matplotlib.pyplot as plt
+
+# Create circuit
+qc = QuantumCircuit(4, 4)
+qc.cx(3, 1)
+qc.cx(1, 0)
+qc.cx(0, 1)
+qc.ccx(3, 2, 1)
+qc.cx(1, 2)
+qc.cx(3, 2)
+
+# Measurements
+qc.measure([0, 1, 2, 3], [0, 1, 2, 3])
+
+# Simulator backend
+backend = Aer.get_backend("qasm_simulator")
+
+# Transpile for backend compatibility
+tqc = transpile(qc, backend)
+
+# Run job
+job = backend.run(tqc, shots=1024)
+result = job.result()
+counts = result.get_counts()
+
+# Plot results
+plot_histogram(counts)
+plt.show()
+```
+
+---
+
+4. **Version-specific notes**
+
+- **Qiskit >= 1.0**:
+  - `execute(...)` is no longer the preferred API and may be unavailable.
+  - Use `transpile(...)` + `backend.run(...)`.
+- **Visualization**:
+  - Use:
+    ```python
+    from qiskit.visualization import plot_histogram
+    ```
+  - Do not import `plot_histogram` from `qiskit_ibm_runtime.visualization` unless you specifically know that module/version provides it.
+- **Aer import**:
+  - For modern environments:
+    ```python
+    from qiskit_aer import Aer
+    ```
+  - In older setups, users sometimes used `from qiskit import Aer`, but that is less reliable now.

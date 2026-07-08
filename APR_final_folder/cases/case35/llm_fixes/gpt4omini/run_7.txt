@@ -1,0 +1,30 @@
+1. **Root cause**  
+The error arises from the fact that the `initial_layout` argument in the `qk.compiler.transpile` function expects a mapping from qubit indices (0, 1, 2, ...) to physical qubit indices on the device, but the layout provided in the code does not use the correct format for the `meas_calibs` circuit. The `meas_calibs` circuits are constructed with respect to the qubits in `qreg`, and the layout must reflect that.
+
+2. **Reasoning**  
+When using `initial_layout`, you need to ensure that the mapping provided corresponds to the qubits being used in the circuit. The indices in `layout` should map the logical qubit indices to their respective physical qubit indices, and they must correspond to the qubits that are actually present in the `meas_calibs` circuits. In this case, the qubit labels in `meas_calibs` are based on their order in the `qreg` and not on the keys used in the layout.
+
+3. **Corrected solution**  
+Here's the corrected code with an appropriate layout for the `meas_calibs` circuits:
+
+```python
+import qiskit as qk
+from qiskit.ignis.mitigation import complete_meas_cal
+
+qreg = qk.QuantumRegister(7)
+layout = {0: 12, 
+          1: 11,
+          2: 13}  # Corrected to match the logical qubit indices
+
+########## error mitigation ##########
+
+meas_calibs, state_labels = complete_meas_cal(
+    qubit_list=[0, 1, 2], qr=qreg, circlabel='mcal') 
+print(meas_calibs[0])
+
+# Transpilation with corrected initial layout
+transpiled_meas_calibs = qk.compiler.transpile(meas_calibs, initial_layout=layout)
+```
+
+4. **Version-specific notes if relevant**  
+Make sure you are using a compatible version of Qiskit, especially since there may have been updates to how measurement calibration circuits are handled. As of Qiskit version 0.25.0, the structure of the `complete_meas_cal` function and the transpile method may have slight changes, so ensure that your local version matches the expected API usage outlined here.

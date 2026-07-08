@@ -1,0 +1,59 @@
+1. **Root cause**: The primary issue in the provided code is that the `cu1` gates are deprecated in the latest versions of Qiskit. Instead, the `cu1` operation should be replaced with `cu`, which has a more general form that allows for the same functionality.
+
+2. **Reasoning**: The `cu1` gate is an older version of the controlled-U gate that specifically handles a phase shift. In current Qiskit versions, using `cu1` will raise an error or warning, indicating that it is no longer supported, and the operation should be replaced with `cu` where the angle is passed directly as a parameter. 
+
+3. **Corrected solution**:
+```python
+from qiskit import *
+import math
+
+def qft_dagger(circ, q, n):
+    """n-qubit inverse QFT on q in circ."""
+    for i in range(n-1, -1, -1):
+        for m in range(n-i, 1, -1):
+            circ.cu(-2*math.pi/2**m, q[i+m-1], q[i])  # Replaced cu1 with cu
+        circ.h(q[i])
+        circ.barrier()
+
+def n_hadamard(circ, q, n):
+    "apply n qubits hadamard in circ on q"
+    for i in range(n):
+        circ.h(q[i])
+
+def build_state_vector(circ, inp, s):
+    "build state vector in circ from inp a binary string"
+    for i, e in enumerate(inp):
+        if e == '1':
+            circ.x(s[i])
+
+nancilla = 3
+theta = 0.78
+q = QuantumRegister(nancilla, 'q')
+s = QuantumRegister(1, 's')
+c = ClassicalRegister(nancilla, 'c')
+
+qpe = QuantumCircuit(q, s, c)
+
+build_state_vector(qpe, '1', s)
+
+# Applying hadamard on ancilla
+n_hadamard(qpe, q, nancilla)
+
+for i in range(nancilla):
+    # Applying U^(2^(n-j)) on qubit j 
+    qpe.cu(2*math.pi*theta*2**(nancilla-i-1), q[i], s[0])  # Replaced cu1 with cu
+
+# Applying inverse QFT
+qft_dagger(qpe, q, nancilla)
+
+for i in range(nancilla):
+    qpe.measure(q[i], c[i])
+
+backend = BasicAer.get_backend('qasm_simulator')
+shots = 2**17
+results = execute(qpe, backend, shots=1000).result()
+answer = results.get_counts()   
+print(answer)
+```
+
+4. **Version-specific notes**: This solution is compatible with Qiskit version 0.24.0 and later, where `cu1` has been deprecated. Ensure to use the updated `cu` gate for all controlled phase operations to avoid issues in execution.

@@ -1,0 +1,36 @@
+1. **Root cause**  
+The code attempts to save the statevector at multiple points in the circuit but does not correctly handle the saving mechanism. The `save_statevector()` method is used to add a save operation to the circuit, but it does not automatically provide the statevector in the result when executed. Instead, it creates a new statevector output that needs to be retrieved differently after the circuit execution.
+
+2. **Reasoning**  
+In Qiskit, when you use `save_statevector()`, it saves the statevector during the execution of the circuit, but to retrieve those saved statevectors, you need to ensure that you can access them from the job's result. The original code does not specify how to extract the saved statevectors from the job result, which leads to an error when trying to call `get_statevector()`.
+
+3. **Corrected solution**  
+To fix the code, we will add a proper way to retrieve the saved statevectors. We will use `get_memory()` to access the saved statevectors instead of `get_statevector()`.
+
+```python
+from qiskit import *
+from qiskit.providers.aer import Aer
+
+# Create a Quantum Circuit with 2 qubits
+q1 = QuantumCircuit(2)
+
+# Save initial state
+q1.save_statevector('initial_state')
+q1.h(0)  # Apply Hadamard gate to qubit 0
+q1.save_statevector('after_hadamard')  # Save state after Hadamard
+q1.cx(0, 1)  # Apply CNOT gate
+q1.save_statevector('final_state')  # Save final state
+
+# Execute the circuit on the Aer simulator
+job = execute(q1, backend=Aer.get_backend('aer_simulator'), shots=1024)
+
+# Retrieve the saved statevectors
+result = job.result()
+statevectors = result.get_memory()
+
+# Print the saved statevectors
+print(statevectors)
+```
+
+4. **Version-specific notes**  
+This correction is based on the Qiskit framework as of October 2023. The method to retrieve the saved statevectors may vary in future versions, so it is advisable to check the latest Qiskit documentation for any updates or changes in the method of accessing saved states in results.

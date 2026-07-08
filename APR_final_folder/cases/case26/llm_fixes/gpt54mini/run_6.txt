@@ -1,0 +1,50 @@
+1. **Root cause**
+
+`get_counts(circuit)` is using the **circuit object** as the lookup key, but the simulator result is tied to the **transpiled circuit actually executed**. Also, `measure_all()` adds a classical register, so the measured bitstring order can be confusing if you expect a specific output format.
+
+2. **Reasoning**
+
+- `backend.run(transpile(circuit, backend), shots=1024)` executes the **transpiled** circuit, not the original `circuit`.
+- `result_sim.get_counts(...)` should be called with:
+  - no argument, or
+  - the exact circuit object used in execution.
+- In modern Qiskit/Aer workflows, the safest pattern is:
+  1. build circuit
+  2. transpile it for the backend
+  3. run it
+  4. read counts from the returned result without passing the original circuit
+
+For this Bell-state circuit, the expected counts are mostly `00` and `11`.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import QasmSimulator
+
+# Create Bell state circuit
+circuit = QuantumCircuit(2)
+circuit.h(0)
+circuit.cx(0, 1)
+circuit.measure_all()
+
+backend = QasmSimulator()
+
+# Transpile for the backend and run
+transpiled_circuit = transpile(circuit, backend)
+job_sim = backend.run(transpiled_circuit, shots=1024)
+result_sim = job_sim.result()
+
+# Get counts from the executed circuit
+counts = result_sim.get_counts()
+print(counts)
+print(transpiled_circuit)
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, prefer explicit imports:
+  - `from qiskit import QuantumCircuit, transpile`
+  - `from qiskit_aer import QasmSimulator`
+- `result.get_counts()` without arguments is the most robust approach when you run a single circuit.
+- If you execute a list of circuits, you must index results appropriately or pass the exact transpiled circuit object used in the job.

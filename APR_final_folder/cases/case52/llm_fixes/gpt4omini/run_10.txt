@@ -1,0 +1,21 @@
+1. **Root cause**: The problem arises from the use of `c.tensor(bell, inplace=True)`. This operation does not correctly handle the ancilla qubits when the `bell` circuit is tensor-producted into the `c` circuit. The `inplace=True` parameter causes the ancilla qubits to be duplicated rather than properly integrated, resulting in the unexpected output.
+
+2. **Reasoning**: When performing tensor operations in quantum circuits, we need to ensure that the existing qubits (including ancillas) are not unintentionally duplicated. The `tensor` method should be used with care, particularly when dealing with multiple registers. Instead of using `inplace=True`, we can create a new circuit that combines both circuits without causing duplication of ancilla qubits.
+
+3. **Corrected solution**:
+```python
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, AncillaRegister
+
+bell = QuantumCircuit(2)
+bell.h(0)
+bell.cx(0, 1)
+
+c = QuantumCircuit(QuantumRegister(2), ClassicalRegister(2), AncillaRegister(2))
+
+# Instead of using tensor with inplace=True, we create a new circuit
+combined_circuit = c.compose(bell, inplace=False)
+
+print(combined_circuit.ancillas)  # This will now properly show the ancillas without duplication
+```
+
+4. **Version-specific notes**: The behavior observed with `tensor` and `inplace` is specific to Qiskit Terra version 0.19.1. Future versions may have improved handling of circuit compositions, so always check the release notes for behavioral changes in quantum circuit operations.

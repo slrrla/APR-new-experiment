@@ -1,0 +1,50 @@
+1. **Root cause**
+
+`qiskit.opflow` and especially `Suzuki`/`convert` are from the deprecated Opflow stack and are not a reliable path in Qiskit Terra 0.36.0. The expression `Suzuki(1, order=1).convert(...)` is the wrong API for building a time-evolution circuit from an operator in this version, and parameter binding on the resulting object is also incompatible with the intended usage.
+
+2. **Reasoning**
+
+- `X`, `Z`, and `Suzuki` from `qiskit.opflow` belong to the legacy operator-flow framework.
+- In Terra 0.36, Opflow is deprecated and many workflows around operator evolution are brittle or removed.
+- For Hamiltonian evolution, the supported approach is to use the circuit-library evolution tools, e.g. `PauliEvolutionGate` with an appropriate synthesis strategy.
+- If the Hamiltonian contains a symbolic parameter, bind it at the `QuantumCircuit` level after constructing the evolution gate, rather than trying to bind inside an Opflow-generated object.
+
+3. **Corrected solution**
+
+```python
+from qiskit.circuit import QuantumCircuit, Parameter
+from qiskit.quantum_info import SparsePauliOp
+from qiskit.circuit.library import PauliEvolutionGate
+from qiskit.synthesis import SuzukiTrotter
+
+time = 11.0
+t = Parameter("t")
+
+# H = X⊗X⊗X + Z⊗Z⊗Z
+# Qiskit Pauli labels are ordered right-to-left with respect to qubit indices.
+H = SparsePauliOp.from_list([
+    ("XXX", 1.0),
+    ("ZZZ", 1.0),
+])
+
+# Numeric time evolution
+evo_num = PauliEvolutionGate(H, time=time, synthesis=SuzukiTrotter(reps=1, order=1))
+qc_num = QuantumCircuit(3)
+qc_num.append(evo_num, [0, 1, 2])
+print(qc_num)
+
+# Parameterized time evolution
+evo_param = PauliEvolutionGate(H, time=t, synthesis=SuzukiTrotter(reps=1, order=1))
+qc_param = QuantumCircuit(3)
+qc_param.append(evo_param, [0, 1, 2])
+
+# Bind the parameter on the circuit
+qc_bound = qc_param.assign_parameters({t: time})
+print(qc_bound)
+```
+
+4. **Version-specific notes**
+
+- In **Qiskit Terra 0.36.0**, `qiskit.opflow` is deprecated; prefer `qiskit.quantum_info.SparsePauliOp` and `qiskit.circuit.library.PauliEvolutionGate`.
+- `SuzukiTrotter` is the modern synthesis class; `Suzuki` from Opflow should not be used here.
+- If you only need a circuit representation of evolution, use `QuantumCircuit.assign_parameters(...)` for parameter binding rather than Opflow binding methods.

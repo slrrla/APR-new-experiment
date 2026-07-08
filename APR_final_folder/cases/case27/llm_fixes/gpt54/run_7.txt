@@ -1,0 +1,109 @@
+1. **Root cause**
+
+The bug is in the controlled-phase application inside `IQFT`:
+
+```python
+circuit.cp(-pi / pow(2, j - i), j, i)
+```
+
+`cp` expects **qubit objects or qubit indices tied to the circuit**, but here `j` and `i` are just loop integers, not the intended qubits from `qin`. This makes the code fragile/wrong and can apply gates to unintended wires.
+
+There is also a logic issue in the inverse QFT ordering: controlled phase rotations should be applied **before** the Hadamard on each target qubit for a standard IQFT decomposition.
+
+---
+
+2. **Reasoning**
+
+- In Qiskit, `QuantumCircuit.cp(theta, control, target)` should receive qubits such as:
+  ```python
+  circuit.cp(theta, qin[j], qin[i])
+  ```
+  not raw loop variables unless you intentionally want circuit-wide integer indexing. Since the function is written to operate on `qin`, the correct operands are `qin[j]` and `qin[i]`.
+
+- The current IQFT structure is:
+  ```python
+  h(qin[i])
+  for j in ...
+      cp(...)
+  ```
+  but the usual IQFT decomposition is:
+  1. optional bit-reversal swaps
+  2. for each qubit `i`:
+     - apply inverse controlled phases from higher-index qubits onto `i`
+     - then apply `H` to `i`
+
+- Using `pow` from `math` is unnecessary here; `2 ** (j - i)` is clearer.
+
+- `circuit.h(qin)` is valid in modern Qiskit and applies H to all qubits, so that part is fine.
+
+---
+
+3. **Corrected solution**
+
+```python
+from math import pi
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+from qiskit_aer import AerSimulator
+
+
+def iqft(circuit, qin, n):
+    # Reverse qubit order
+    for i in range(n // 2):
+        circuit.swap(qin[i], qin[n - 1 - i])
+
+    # Apply inverse QFT
+    for i in range(n):
+        for j in range(i + 1, n):
+            circuit.cp(-pi / (2 ** (j - i)), qin[j], qin[i])
+        circuit.h(qin[i])
+
+
+n = 3
+qin = QuantumRegister(n, "q")
+cr = ClassicalRegister(n, "c")
+circuit = QuantumCircuit(qin, cr, name="Inverse_Quantum_Fourier_Transform")
+
+# State preparation
+circuit.h(qin)
+circuit.z(qin[2])
+circuit.s(qin[1])
+circuit.z(qin[0])
+circuit.t(qin[0])
+
+# IQFT
+iqft(circuit, qin, n)
+
+# Measurement
+circuit.measure(qin, cr)
+
+# Simulate
+backend = AerSimulator()
+result = backend.run(circuit, shots=500).result()
+counts = result.get_counts(circuit)
+
+print(counts)
+```
+
+---
+
+4. **Version-specific notes**
+
+- **Qiskit 1.x / recent versions**:
+  - `cu1` is deprecated/removed; `cp` is the correct replacement.
+  - `BasicAer` and `execute` usage is outdated in many setups; using:
+    ```python
+    backend = AerSimulator()
+    result = backend.run(circuit, shots=500).result()
+    ```
+    is appropriate.
+
+- If you want maximum compatibility across versions, always pass explicit qubits:
+  ```python
+  qin[j], qin[i]
+  ```
+  rather than relying on integer wire positions.
+
+- If your environment does not include Aer by default, install it separately:
+  ```bash
+  pip install qiskit-aer
+  ```

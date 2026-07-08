@@ -1,0 +1,53 @@
+1. **Root cause**
+
+`qc.measure_all()` adds a **new classical register automatically**, even though the circuit already has `cr = ClassicalRegister(2, 'creg')`. This creates a circuit with extra classical bits/registers, so the measurement mapping and returned count keys are not what the code likely intends.
+
+2. **Reasoning**
+
+- The circuit is created with:
+  - 2 qubits in `qreg`
+  - 2 classical bits in `creg`
+- `qc.h(qr)` is valid: it applies `H` to both qubits.
+- The bug is in using `measure_all()` after already defining a classical register.
+  - `measure_all()` does **not** measure into the existing `creg` by default in the way this code implies.
+  - Instead, it appends measurements and may add a new classical register for them.
+- If you want the 2 qubits measured into the existing 2 classical bits, use:
+  - `qc.measure(qr, cr)`
+
+Also, using `backend.run(qc)` is fine with modern Qiskit/Aer, but some versions work more reliably if you transpile first.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit, transpile
+from qiskit_aer import Aer
+
+# Create registers
+qr = QuantumRegister(2, name='qreg')
+cr = ClassicalRegister(2, name='creg')
+qc = QuantumCircuit(qr, cr)
+
+# Apply gates
+qc.h(qr)
+
+# Measure explicitly into the existing classical register
+qc.measure(qr, cr)
+
+# Run on simulator
+backend = Aer.get_backend('qasm_simulator')
+tqc = transpile(qc, backend)
+result = backend.run(tqc, shots=1024).result()
+
+print(result.get_counts())
+```
+
+4. **Version-specific notes**
+
+- **Qiskit Aer / modern Qiskit**:
+  - `from qiskit_aer import Aer` is correct.
+  - `backend.run(...)` is the preferred execution style.
+- **Older Qiskit versions**:
+  - `execute(qc, backend=backend)` may still work, but is less preferred in newer APIs.
+- **Measurement behavior**:
+  - `measure_all()` is convenient when the circuit has no classical register yet.
+  - If you already created classical bits and want precise control, use `qc.measure(qr, cr)`.

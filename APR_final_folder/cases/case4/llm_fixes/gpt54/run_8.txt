@@ -1,0 +1,69 @@
+1. **Root cause**
+
+The code composes 8-qubit circuits `p` and `q` into a `CDKMRippleCarryAdder(8)` using invalid qubit indices. The adder circuit does **not** have qubits indexed up to 16. `CDKMRippleCarryAdder(8)` has a specific internal qubit layout, and the indices passed to `compose()` must match that circuit’s actual qubit count and register structure.
+
+2. **Reasoning**
+
+`p` and `q` are each 8-qubit circuits. The code tries to place them onto these qubit ranges:
+
+- `p` → `[1,2,3,4,5,6,7,8]`
+- `q` → `[9,10,11,12,13,14,15,16]`
+
+This assumes the adder has at least 17 qubits, which is false.
+
+For `CDKMRippleCarryAdder(8)`, the circuit contains registers for:
+
+- one 8-qubit input register `a`
+- one 8-qubit input/output register `b`
+- carry/helper qubits depending on configuration
+
+So the correct way is to inspect or use the adder’s register ordering directly, then compose `p` and `q` onto the actual `a` and `b` qubits. Also, if the goal is to simulate and inspect the result, the statevector should be explicitly retrieved.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import CDKMRippleCarryAdder
+from qiskit_aer import Aer
+
+# Prepare two 8-qubit input circuits
+p = QuantumCircuit(8)
+p.x(0)  # |00000001>
+
+q = QuantumCircuit(8)
+q.x(0)  # |00000001>
+
+# Create the 8-bit ripple-carry adder
+adder = CDKMRippleCarryAdder(8)
+
+# Inspect register layout if needed:
+# print(adder.qregs)
+# Typical layout includes registers for a, b, and carry/helper qubits.
+
+# Map p and q onto the actual adder input registers.
+# For CDKMRippleCarryAdder(8), the first 8 qubits are typically one input register,
+# and the next 8 qubits are the other input register.
+adder.compose(p, qubits=list(range(0, 8)), inplace=True, front=True)
+adder.compose(q, qubits=list(range(8, 16)), inplace=True, front=True)
+
+# Simulate
+backend = Aer.get_backend("statevector_simulator")
+job = backend.run(adder)
+result = job.result()
+statevector = result.get_statevector(adder)
+
+print(adder)
+print(statevector)
+```
+
+4. **Version-specific notes**
+
+- In newer Qiskit versions, `Aer` is not imported via `from qiskit import *`; importing it from `qiskit_aer` is correct.
+- The exact qubit/register ordering of `CDKMRippleCarryAdder` can vary by version or configuration. If you want a robust solution, inspect:
+  ```python
+  print(adder.qregs)
+  print(adder.qubits)
+  print(adder.num_qubits)
+  ```
+  and map `p` and `q` to the correct register slices accordingly.
+- If you want classical-readable output instead of a raw statevector, add measurements and use a shot-based simulator such as `aer_simulator`.

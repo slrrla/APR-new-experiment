@@ -1,0 +1,45 @@
+1. **Root cause**
+
+`pulse.build()` is creating a schedule on a backend whose configuration does **not support pulse** in the way this code expects. `FakeArmonk` is a backend with a very limited / different pulse model than the old Almaden mock backend, so the `ShiftPhase` instruction is not being accepted into the built schedule, resulting in an empty `instructions` list.
+
+2. **Reasoning**
+
+- `pulse.ShiftPhase(phase, pulse.drive_channel(0))` is a valid pulse instruction only when the backend exposes the required pulse channels and supports phase-shift operations.
+- `FakeArmonk` is not a good substitute for `FakeAlmaden` here because its pulse configuration is not equivalent.
+- The symptom `phase_test_sched.instructions == ()` indicates the builder context did not record the instruction, which usually means the backend/channel combination is unsupported or incompatible.
+- For this kind of test, use a backend that actually supports pulse channels compatible with the instruction, or avoid binding the schedule to a fake backend if backend-specific validation is not needed.
+
+3. **Fixed solution**
+
+```python
+from qiskit.circuit import Parameter
+from qiskit import pulse
+from qiskit.providers.fake_provider import FakeAlmaden
+
+phase = Parameter("phase")
+
+with pulse.build(FakeAlmaden()) as phase_test_sched:
+    pulse.ShiftPhase(phase, pulse.drive_channel(0))
+
+print(phase_test_sched.instructions)
+```
+
+If you specifically need a backend-agnostic pulse example, you can instead build without a backend and use an explicit channel object:
+
+```python
+from qiskit.circuit import Parameter
+from qiskit import pulse
+
+phase = Parameter("phase")
+
+with pulse.build() as phase_test_sched:
+    pulse.ShiftPhase(phase, pulse.DriveChannel(0))
+
+print(phase_test_sched.instructions)
+```
+
+4. **Version-specific notes**
+
+- In Qiskit Terra `0.45+`, the fake backend and pulse APIs changed enough that older examples using `FakeAlmaden` from deprecated mock modules may break.
+- `FakeArmonk` is not a drop-in replacement for `FakeAlmaden` for pulse scheduling tests.
+- If you are on modern Qiskit versions, prefer `qiskit.providers.fake_provider` and verify that the chosen backend exposes the pulse channels you need.

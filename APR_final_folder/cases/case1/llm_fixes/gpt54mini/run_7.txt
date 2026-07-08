@@ -1,0 +1,55 @@
+1. **Root cause**
+
+`QuantumCircuit.cx()` and `QuantumCircuit.ccx()` do **not** accept `label` or `ctrl_state` as keyword arguments in this form.  
+Also, `ctrl_state` is only meaningful for controlled operations that support configurable control states; for `cx`/`ccx`, the standard circuit methods use fixed control behavior unless you explicitly build controlled gates.
+
+2. **Reasoning**
+
+- `cx(0, 1)` is already a controlled-X gate with one control and one target. There is no `ctrl_state` parameter in the `QuantumCircuit.cx` convenience method.
+- `ccx(0, 1, 2)` is the Toffoli gate and likewise does not take `ctrl_state` in the direct `QuantumCircuit.ccx` method.
+- If you want a labeled gate, the label is typically applied to the **gate object**, not passed into these circuit helper methods.
+- If you need a non-default control state, you must create a controlled gate object and set its control state explicitly, or use an equivalent decomposition.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+
+qc = QuantumCircuit(3)
+
+# Standard CX and CCX gates
+qc.cx(0, 1)
+qc.ccx(0, 1, 2)
+
+print(qc)
+```
+
+If you want labeled gate instances, you can append gate objects instead:
+
+```python
+from qiskit import QuantumCircuit
+
+qc = QuantumCircuit(3)
+
+cx_gate = QuantumCircuit(2, name="Label").cx(0, 1)
+```
+
+A more practical labeled version is:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import CXGate, CCXGate
+
+qc = QuantumCircuit(3)
+
+qc.append(CXGate(), [0, 1])
+qc.append(CCXGate(), [0, 1, 2])
+
+print(qc)
+```
+
+4. **Version-specific notes**
+
+- In modern Qiskit, `QuantumCircuit.cx()` and `QuantumCircuit.ccx()` are convenience methods with fixed signatures; extra keywords like `label` and `ctrl_state` will raise errors.
+- If you need control-state customization, use gate objects from `qiskit.circuit.library` and manipulate the underlying controlled gate, not the circuit helper methods.
+- API details can vary slightly across Qiskit versions, but the direct fix is the same: remove unsupported keywords from `cx`/`ccx` calls.

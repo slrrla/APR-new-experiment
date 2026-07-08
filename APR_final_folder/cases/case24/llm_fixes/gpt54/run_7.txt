@@ -1,0 +1,56 @@
+1. **Root cause**
+
+`qr(0)` is invalid syntax for indexing a `QuantumRegister`. In Qiskit, qubits in a register must be accessed with square brackets, e.g. `qr[0]`, not function-call syntax.
+
+---
+
+2. **Reasoning**
+
+- `QuantumRegister(2)` creates a register containing 2 qubits.
+- `circuit.h(...)` expects a valid qubit argument.
+- `qr(0)` attempts to call the register like a function, which raises a `TypeError` such as:
+  - `'QuantumRegister' object is not callable`
+- The correct way to reference the first qubit is `qr[0]`.
+
+Also:
+- `circuit.draw(output='mpl')` requires Matplotlib support. If Matplotlib is not installed or the environment is non-graphical, this may fail or not display anything, but it is not the primary bug.
+- `from qiskit import *` is discouraged; explicit imports are clearer and more robust.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+
+qr = QuantumRegister(2, "q")
+cr = ClassicalRegister(2, "c")
+circuit = QuantumCircuit(qr, cr)
+
+circuit.h(qr[0])
+circuit.draw(output="text")
+print(circuit)
+```
+
+If you want measurement as well:
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+
+qr = QuantumRegister(2, "q")
+cr = ClassicalRegister(2, "c")
+circuit = QuantumCircuit(qr, cr)
+
+circuit.h(qr[0])
+circuit.measure(qr, cr)
+
+print(circuit.draw(output="text"))
+```
+
+---
+
+4. **Version-specific notes**
+
+- In modern Qiskit versions, `from qiskit import *` is still poor practice; prefer explicit imports.
+- `IBMQ` import paths changed significantly across Qiskit versions. If you need IBM Quantum access, use the current provider package/API appropriate to your installed version rather than `from qiskit import IBMQ`.
+- `draw(output="mpl")` requires Matplotlib and, in notebook environments, proper display support. `output="text"` is the most version-stable option for simple debugging.

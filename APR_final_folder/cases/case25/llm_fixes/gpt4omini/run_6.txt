@@ -1,0 +1,55 @@
+1. **Root cause:** The issue arises because the quantum circuit is being executed twice (once on the statevector simulator and once on the qasm simulator) without resetting or reinitializing the circuit between executions. Additionally, the `assemble` function is being called on a circuit that has already been run, which will lead to an error since the circuit cannot be executed again without being recompiled.
+
+2. **Reasoning:** Once a quantum circuit is executed, its measurements effectively collapse its state, making it invalid for further execution unless it is redefined or reconstructed. The `assemble` function creates a circuit object that is intended to be run on the backend, and after the first run, the circuit cannot be reused directly. To fix the code, we need to create a fresh circuit for the second execution and avoid using the same assembled circuit twice.
+
+3. **Fixed solution:**
+```python
+from qiskit import QuantumCircuit, assemble
+from qiskit import Aer, execute
+from qiskit.tools.visualization import plot_histogram
+
+bit = 3
+bit_lst = list(range(bit))
+
+# Create the quantum circuit
+circuit = QuantumCircuit(bit, bit)
+circuit.reset(0)
+circuit.reset(1)
+circuit.reset(2)
+circuit.x(0)
+circuit.x(1)    
+circuit.ccx(0, 1, 2)
+circuit.barrier()
+circuit.measure(bit_lst, bit_lst)
+circuit.draw(output='mpl')
+
+# Execute on statevector simulator
+backend = Aer.get_backend('statevector_simulator')
+statevector = backend.run(assemble(circuit)).result().get_statevector()
+print(statevector)
+
+# Create a new circuit for the qasm simulator
+circuit_qasm = QuantumCircuit(bit, bit)
+circuit_qasm.reset(0)
+circuit_qasm.reset(1)
+circuit_qasm.reset(2)
+circuit_qasm.x(0)
+circuit_qasm.x(1)    
+circuit_qasm.ccx(0, 1, 2)
+circuit_qasm.barrier()
+circuit_qasm.measure(bit_lst, bit_lst)
+
+# Execute on qasm simulator
+backend = Aer.get_backend('qasm_simulator')
+counts1 = backend.run(assemble(circuit_qasm)).result().get_counts()
+print(counts1)
+
+# Save results to file
+with open('result.txt', 'a') as f:
+    print(f'011 - {statevector} - {counts1}', file=f)
+
+# Plot histogram
+plot_histogram([counts1], legend=['Simulator'])
+```
+
+4. **Version-specific notes:** This solution is compatible with Qiskit versions up to October 2023. The use of `assemble` is standard, but ensure you have the latest version of Qiskit for optimal performance and functionality. The reset and measurement functions are handled correctly as per current conventions in Qiskit.

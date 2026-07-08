@@ -1,0 +1,29 @@
+1. **Root cause**  
+The issue arises because `qi.Operator.from_label('CX')` is trying to create an operator for the CX gate, but 'CX' is not a valid single-qubit operator label. The `from_label` method is primarily designed for creating operators from single-qubit labels (like 'I', 'X', 'Y', 'Z', 'H', etc.) or multi-qubit labels that follow specific conventions.
+
+2. **Reasoning**  
+The `CX` gate is a two-qubit gate (controlled-X), and it cannot be represented as a single label in the same manner as single-qubit gates. To create a CX operator, we need to construct it using the gate directly rather than attempting to use the `from_label` method.
+
+3. **Corrected solution**  
+We can create the CX operator using the `Operator` class directly with the gate object:
+
+```python
+from qiskit import *
+from qiskit.extensions import HGate, CXGate
+import qiskit.quantum_info as qi
+
+qc = QuantumCircuit(2)
+qc.h(0)
+qc.cx(0, 1)
+
+qc.draw('mpl')
+
+# no issues with the below line
+qi.Operator.from_label('HI')
+
+# correct way to create the CX operator
+cx_operator = qi.Operator(CXGate())
+```
+
+4. **Version-specific notes**  
+This solution is applicable to Qiskit versions up to and including 0.38.0, where `Operator` and the gate classes like `CXGate` are already properly defined and accessible. If a newer version introduces changes in the API for handling gates or operators, adjustments may be necessary according to the updated documentation.

@@ -1,0 +1,61 @@
+1. **Root cause**
+
+`EvolvedOp.to_instruction()` fails in **Qiskit Terra 0.19.1** for this operator because the opflow evolution object is not reliably convertible into a circuit instruction in that version. This triggers an `ExtensionError` during instruction construction.
+
+2. **Reasoning**
+
+- `X` from `qiskit.opflow` is a Pauli operator.
+- `EvolvedOp(0.5 * X)` represents the time-evolution operator \(e^{-i 0.5 X}\).
+- In principle, this is a valid 1-qubit unitary and should map to a circuit/instruction.
+- However, in Terra 0.19.1, `EvolvedOp.to_instruction()` has version-specific conversion issues for opflow evolution objects.
+- A robust workaround is to explicitly build the equivalent circuit using a native gate or convert through a matrix/unitary path rather than relying on `EvolvedOp.to_instruction()`.
+
+For \(e^{-i t X}\), the equivalent Qiskit gate is:
+
+\[
+R_x(2t) = e^{-i t X}
+\]
+
+So for `t = 0.5`, the correct gate is `rx(1.0)`.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+
+# EvolvedOp(0.5 * X) corresponds to exp(-i * 0.5 * X) = RX(1.0)
+qc = QuantumCircuit(1)
+qc.rx(1.0, 0)
+
+inst = qc.to_instruction()
+print(inst)
+```
+
+If you specifically need a unitary instruction object:
+
+```python
+from qiskit.circuit.library import UnitaryGate
+from qiskit.quantum_info import Operator
+from qiskit import QuantumCircuit
+import numpy as np
+
+# Explicit matrix for exp(-i * 0.5 * X)
+x = np.array([[0, 1], [1, 0]], dtype=complex)
+u = np.cos(0.5) * np.eye(2) - 1j * np.sin(0.5) * x
+
+gate = UnitaryGate(Operator(u), label="exp(-i 0.5 X)")
+
+qc = QuantumCircuit(1)
+qc.append(gate, [0])
+
+inst = qc.to_instruction()
+print(inst)
+```
+
+4. **Version-specific notes**
+
+- This is specific to older **Qiskit Terra 0.19.1** behavior.
+- `qiskit.opflow` has since been deprecated in newer Qiskit versions, so avoiding `opflow` for circuit construction is recommended.
+- For modern Qiskit, prefer:
+  - direct circuit synthesis with standard gates (`rx`, `ry`, `rz`, etc.), or
+  - `quantum_info` / `circuit.library` tools for unitary construction.

@@ -1,0 +1,58 @@
+1. **Root cause**
+
+`QuantumCircuit.qasm()` in Qiskit Terra 0.19.0 does **not** accept a `filename` keyword argument. It returns the OpenQASM string instead. Calling:
+
+```python
+qc.qasm(filename="qpe.qasm")
+```
+
+raises a `TypeError` because `filename` is not a valid parameter for that version.
+
+2. **Reasoning**
+
+The circuit construction is broadly fine:
+
+- `CPhase()` builds a 1-qubit phase gate with `p(angle * exponent, 0)`.
+- `qc.to_gate().control(1)` creates a controlled version of that gate.
+- `qc.append(cu, [j, 3])` correctly applies the controlled gate using qubit `j` as control and qubit `3` as target.
+
+The failure happens only at export time. In Terra 0.19.0:
+
+- `qc.qasm()` returns a string containing the circuit in OpenQASM 2 format.
+- It does not write directly to a file.
+- To save it, you must manually write the returned string to disk.
+
+Also, `Pgate` is unused, so it can be dropped unless you need the base gate for debugging or inspection.
+
+3. **Corrected solution**
+
+```python
+import math
+from qiskit import QuantumCircuit
+
+def CPhase(angle, exponent):
+    qc = QuantumCircuit(1, name=f"U^{exponent}")
+    qc.p(angle * exponent, 0)
+    phase_gate = qc.to_gate().control(1)
+    phase_gate.name = f"controlled_phase_{angle}_{exponent}"
+    return phase_gate
+
+qc = QuantumCircuit(4)
+repetition = 1
+
+for j in range(3):
+    cu = CPhase(2 * math.pi * (1 / 8), repetition)
+    qc.append(cu, [j, 3])
+    repetition *= 2
+
+# Export QASM in Terra 0.19.0
+qasm_str = qc.qasm()
+with open("qpe.qasm", "w", encoding="utf-8") as f:
+    f.write(qasm_str)
+```
+
+4. **Version-specific notes**
+
+- **Qiskit Terra 0.19.0**: `QuantumCircuit.qasm()` returns a string; it does not take `filename=...`.
+- In newer Qiskit versions, OpenQASM export APIs have changed significantly, and `qasm()` behavior may differ or be deprecated depending on the exact release.
+- If targeting newer versions, check the current QASM export method for that release rather than assuming `qc.qasm()` is still the correct interface.

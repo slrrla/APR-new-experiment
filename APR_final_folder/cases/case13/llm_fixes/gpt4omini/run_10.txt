@@ -1,0 +1,30 @@
+1. **Root cause**  
+The issue arises from attempting to use the `control()` method on a `QuantumCircuit` object (`outer_level`) in a way that is not compatible with how controlled gates are defined in Qiskit. The `control()` method is intended to be used on gate operations, not directly on a `QuantumCircuit`.
+
+2. **Reasoning**  
+In Qiskit, `control()` is designed to create a controlled version of a gate, but in this case, we are trying to apply a controlled version of an entire circuit (`outer_level`). Instead, we should use the `append()` method directly with a controlled version of the specific gates within the circuit, or use the `append()` method to add the entire circuit to the parent circuit without the control method.
+
+3. **Corrected solution**  
+```python
+from qiskit import QuantumCircuit
+
+# Create the main circuit
+qc = QuantumCircuit(3)
+
+# Define the outer and inner circuits
+inner_level = QuantumCircuit(2, name='inner')
+inner_level.x(0)  # Apply an X gate to the first qubit
+
+outer_level = QuantumCircuit(2, name='outer')
+outer_level.append(inner_level, [0, 1])  # Append the inner circuit
+
+# Now, instead of controlling the outer_level circuit, we need to apply it directly
+qc.append(outer_level, [1, 2])  # Append the outer circuit to qubits 1 and 2
+qc = qc.control(2)  # Make the entire circuit controlled by qubit 0
+
+# Draw the circuit for visualization (optional)
+print(qc.draw())
+```
+
+4. **Version-specific notes if relevant**  
+This solution is valid for Qiskit versions up to and including the latest release as of October 2023. Ensure you have the latest version of Qiskit installed to avoid compatibility issues with the `QuantumCircuit` and its methods.

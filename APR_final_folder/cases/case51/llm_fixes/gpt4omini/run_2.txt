@@ -1,0 +1,45 @@
+1. **Root cause**  
+The issue arises from the incorrect usage of the `MaximumLikelihoodAmplitudeEstimation` estimator with the `EstimationProblem`. In Qiskit, `MaximumLikelihoodAmplitudeEstimation` expects the `EstimationProblem` to be constructed differently than `AmplitudeEstimation`. Specifically, the `MaximumLikelihoodAmplitudeEstimation` requires that the measurement register be set properly, and it also needs the observable to be defined correctly.
+
+2. **Reasoning**  
+The `MaximumLikelihoodAmplitudeEstimation` class has specific requirements for the `EstimationProblem` that differ from those of `AmplitudeEstimation`. The `grover_operator` argument may not be utilized correctly, or additional parameters might be needed for the `MaximumLikelihoodAmplitudeEstimation` to operate properly with the given problem. Additionally, the measurement qubits must be specified properly during the construction of the `EstimationProblem`.
+
+3. **Fixed solution**  
+Here is the corrected code that ensures the proper construction of the `EstimationProblem` for use with `MaximumLikelihoodAmplitudeEstimation`:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.algorithms import EstimationProblem
+from qiskit.circuit.library import PhaseOracle, GroverOperator
+from qiskit.algorithms import (AmplitudeEstimation, MaximumLikelihoodAmplitudeEstimation)
+from qiskit.providers.aer import QasmSimulator
+
+backend = QasmSimulator()
+n = 3
+
+# Create state preparation operator
+state_prep = QuantumCircuit(n)
+state_prep.h(range(n))
+
+# Create Grover operator from problem file
+oracle = PhaseOracle.from_dimacs_file("examples/3sat.dimacs")
+grover_op = GroverOperator(oracle)
+
+# Correctly setup the EstimationProblem
+problem = EstimationProblem(state_prep=state_prep, 
+                             objective_qubits=[*range(n)], 
+                             grover_operator=grover_op)
+
+# Amplitude Estimation
+estimator = AmplitudeEstimation(7, quantum_instance=backend)
+result = estimator.estimate(problem)
+print(result.estimation)
+
+# Maximum Likelihood Amplitude Estimation
+estimator_ml = MaximumLikelihoodAmplitudeEstimation(quantum_instance=backend)
+result_ml = estimator_ml.estimate(problem)
+print(result_ml.estimation)
+```
+
+4. **Version-specific notes if relevant**  
+This correction is applicable for Qiskit version 0.18.3, as the APIs and function signatures may change in later versions. Always ensure to check the latest Qiskit documentation for any updates or changes to function usage and class constructors.

@@ -1,0 +1,71 @@
+1. **Root cause**
+
+The code uses **deprecated/removed Qiskit APIs**:
+
+- `from qiskit.extensions.simulator import *` and `circuit.wait(...)` are from old Qiskit versions and are no longer supported in modern Qiskit.
+- `execute` / `BasicAer` / older import patterns may also be version-dependent.
+- `wait` is not a standard circuit instruction for current Qiskit backends; if you want a delay, use `delay` with a specified time unit and a backend that supports it.
+
+2. **Reasoning**
+
+Your circuit is intended to:
+
+1. initialize one qubit in `|0⟩`,
+2. apply `X` to get `|1⟩`,
+3. wait briefly,
+4. apply an `RX(π)` rotation,
+5. simulate the final statevector.
+
+The bug is not in the quantum logic itself, but in the **API usage**. In current Qiskit versions:
+
+- `wait` is obsolete; the supported instruction is `delay`.
+- `delay` requires a duration and a unit such as `"dt"` or `"s"`.
+- If you only want the final statevector, delays do not affect the ideal statevector simulator unless you are modeling timing-dependent noise or scheduling.
+- The modern way to get the statevector is via `Statevector.from_instruction(...)` or `AerSimulator(method="statevector")`.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import Statevector
+
+# Build circuit
+qc = QuantumCircuit(1)
+qc.x(0)
+
+# Use delay instead of deprecated wait
+qc.delay(1, 0, unit="dt")
+
+qc.rx(3.1416, 0)
+
+# Get final statevector directly
+state = Statevector.from_instruction(qc)
+print(state)
+```
+
+If you specifically want to simulate with Aer:
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import AerSimulator
+
+qc = QuantumCircuit(1)
+qc.x(0)
+qc.delay(1, 0, unit="dt")
+qc.rx(3.1416, 0)
+
+backend = AerSimulator(method="statevector")
+tqc = transpile(qc, backend)
+result = backend.run(tqc).result()
+state = result.get_statevector(tqc)
+print(state)
+```
+
+4. **Version-specific notes**
+
+- **Old Qiskit versions** may still accept `wait` and `execute`, but these are deprecated or removed in newer releases.
+- In **modern Qiskit**, prefer:
+  - `QuantumCircuit.delay(...)` instead of `wait`
+  - `Statevector.from_instruction(...)` for ideal statevector evaluation
+  - `qiskit_aer.AerSimulator` instead of older Aer import patterns
+- If you need timing-aware simulation, delays only matter when combined with scheduling or noise models; they do not change an ideal statevector by themselves.

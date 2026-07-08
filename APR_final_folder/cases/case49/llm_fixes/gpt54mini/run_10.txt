@@ -1,0 +1,47 @@
+1. **Root cause**
+
+`execute()` is being called with a `qobj_header` argument, but that header is **not propagated to the circuit result header** in this Qiskit Terra version. The code then tries to read `test_job.result().header`, but the result object does not expose the injected header there in the expected way. In short: the header is attached at the **Qobj/job level**, not as `result().header` for this usage.
+
+2. **Reasoning**
+
+- `random_circuit(3, 3)` returns a circuit that may include non-measurement operations; for simulator execution, it is fine, but the main issue is not the circuit itself.
+- `execute(..., qobj_header=...)` is an old Terra-era API detail.
+- The returned `Result` object contains per-experiment results, and metadata/header access should be done through the experiment data, not `result().header`.
+- In Terra 0.18.3, the `header` you pass via `qobj_header` is not retrieved from `test_job.result().header.to_dict()` as written, causing a logical/API misuse.
+
+3. **Corrected solution**
+
+```python
+from qiskit import IBMQ, QuantumCircuit, execute
+from qiskit.circuit.random import random_circuit
+
+# Load account and backend
+provider = IBMQ.load_account()
+backend = provider.get_backend('ibmq_qasm_simulator')
+
+# Build a circuit and ensure it is measurable for execution
+qc = random_circuit(3, 3)
+qc.measure_all()
+
+# Execute with a qobj header
+test_job = execute(
+    qc,
+    backend=backend,
+    qobj_header={'test_header': 'test'}
+)
+
+result = test_job.result()
+
+# Access experiment header from the first experiment result
+experiment_header = result.results[0].header.to_dict()
+print(experiment_header)
+
+# If you need to inspect the overall result object:
+print(result.get_counts())
+```
+
+4. **Version-specific notes if relevant**
+
+- In **Qiskit Terra 0.18.3**, `execute()` and `qobj_header` are legacy patterns. Header handling is not always exposed where users expect it.
+- `IBMQ.load_account()` and `provider.get_backend('ibmq_qasm_simulator')` are also from the older IBMQ provider stack; newer Qiskit versions use `qiskit-ibm-provider` / `QiskitRuntimeService`.
+- If you only need custom metadata, a more robust approach in older Qiskit is to inspect `result.results[0].header`, not `result.header`.

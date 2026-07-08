@@ -1,0 +1,92 @@
+1. **Root cause**
+
+`ProcessTomography.run(..., analysis=True)` returns an `ExperimentData` object whose analysis may fail because the tomography experiment is configured with the **wrong basis objects** and, in some Qiskit versions, the **wrong constructor keyword names**.
+
+The main functional bug is here:
+
+```python
+preparation_basis=PauliMeasurementBasis()
+```
+
+For process tomography, the **preparation basis must be a preparation basis** (e.g. `PauliPreparationBasis`), not a measurement basis. Using the wrong basis can produce invalid tomography circuits or analysis failures.
+
+---
+
+2. **Reasoning**
+
+Process tomography reconstructs a quantum channel from:
+
+- **state preparations** on the input,
+- **measurements** on the output.
+
+So the bases must match their roles:
+
+- `preparation_basis` → `PauliPreparationBasis()`
+- `measurement_basis` → `PauliMeasurementBasis()`
+
+In your code, the preparation basis is incorrectly set to `PauliMeasurementBasis()`. That may still allow circuit generation in some cases, but the analysis step can fail because the generated data do not correspond to a valid preparation model for process tomography.
+
+Also, the constructor argument names for tomography experiments changed across Qiskit Experiments versions. Newer versions use `physical_qubits`, while older ones used `qubits` / `measurement_qubits` / `preparation_qubits`. If the wrong names are used for the installed version, the experiment may be misconfigured or fail at runtime.
+
+---
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_aer import AerSimulator
+from qiskit_ibm_runtime.fake_provider import FakeParisV2 as FakeParis
+
+from qiskit_experiments.library import ProcessTomography
+from qiskit_experiments.library.tomography.basis.pauli_basis import (
+    PauliMeasurementBasis,
+    PauliPreparationBasis,
+)
+
+# Simulator from a fake backend
+backend = AerSimulator.from_backend(FakeParis())
+
+# Circuit to characterize
+circ = QuantumCircuit(1)
+circ.x(0)
+
+# Process tomography: correct basis types
+tomo = ProcessTomography(
+    circuit=circ,
+    measurement_basis=PauliMeasurementBasis(),
+    preparation_basis=PauliPreparationBasis(),
+    physical_qubits=[0],
+)
+
+print(f"There are {len(tomo.circuits())} circuits to run")
+
+# Run without analysis
+data = tomo.run(analysis=False, backend=backend).block_for_results()
+print("Raw experiment data collected successfully.")
+
+# Run with analysis
+data = tomo.run(analysis=True, backend=backend).block_for_results()
+print("Analysis complete.")
+print(data.analysis_results())
+```
+
+---
+
+4. **Version-specific notes**
+
+- In newer `qiskit-experiments` versions, `ProcessTomography` typically expects:
+  - `physical_qubits=[...]`
+  - `preparation_basis=PauliPreparationBasis()`
+  - `measurement_basis=PauliMeasurementBasis()`
+
+- In older versions, the equivalent API may use names like:
+  - `qubits`
+  - `preparation_qubits`
+  - `measurement_qubits`
+  - `basis_indices`
+
+- If you still see analysis errors after fixing the bases, verify:
+  1. the experiment qubit list matches the circuit width,
+  2. the backend supports the circuit instructions after transpilation,
+  3. your installed `qiskit-experiments` version matches the constructor signature you are using.
+

@@ -1,0 +1,91 @@
+1. **Root cause**
+
+`DynamicalDecoupling` is being applied to a circuit that contains non-idle timing windows on qubits involved in the added `h(0)` path, and in Terra `0.18.3` this can trigger a `TranspilerError` during DD insertion/scheduling. The pass is sensitive to scheduled timing structure and gate alignment constraints. In this code, the combination of:
+
+- transpiling with `scheduling_method="alap"`,
+- then running `ALAPSchedule` again manually,
+- and applying `DynamicalDecoupling` to a circuit with measurements and a nontrivial dependency pattern
+
+causes the DD pass to encounter intervals where the requested DD sequence cannot be validly inserted.
+
+There is also an API usage issue: `execute`/`IBMQ` are legacy-style APIs and make this pattern more brittle on newer Qiskit versions.
+
+2. **Reasoning**
+
+- `DynamicalDecoupling` only works on *scheduled* circuits and inserts pulses/gates into idle periods.
+- The circuit is already transpiled with `scheduling_method="alap"`, so applying `ALAPSchedule` again is unnecessary and can produce problematic scheduling interactions.
+- Adding `h(0)` changes the timing/dependencies enough that some idle windows no longer satisfy the DD pass constraints for the chosen sequence `[X, X]`.
+- In older Terra versions, DD insertion had edge cases that produced `TranspilerError` instead of simply skipping invalid intervals.
+- Passing `spacing=None` is fine because the pass computes balanced spacing automatically, but only when a valid idle interval exists.
+- A robust fix is:
+  - transpile without scheduling first,
+  - build durations from backend,
+  - schedule once in the pass manager,
+  - apply DD only to qubits/intervals where it is valid,
+  - avoid `execute`; use `backend.run()` on the final transpiled/scheduled circuit.
+
+3. **Corrected solution**
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit.circuit.library import XGate
+from qiskit.transpiler import PassManager, InstructionDurations
+from qiskit.transpiler.passes import ALAPSchedule, DynamicalDecoupling
+
+# Legacy provider API for the stated Terra version
+from qiskit import IBMQ
+
+# Load backend
+IBMQ.load_account()
+provider = IBMQ.get_provider(hub='ibm-q-internal', group='performance', project='demos')
+backend = provider.get_backend('ibmq_mumbai')
+
+# Build circuit
+circ = QuantumCircuit(4, 4)
+circ.cx(0, 1)
+circ.cx(2, 3)
+circ.h(0)
+circ.cx(1, 2)
+circ.measure(range(4), range(4))
+
+# Transpile WITHOUT scheduling first
+circ_t = transpile(
+    circ,
+    backend=backend,
+    scheduling_method=None,
+    optimization_level=1
+)
+
+# Backend timing information
+durations = InstructionDurations.from_backend(backend)
+
+# DD sequence
+dd_sequence = [XGate(), XGate()]
+
+# Schedule once, then apply DD
+pm = PassManager([
+    ALAPSchedule(durations),
+    DynamicalDecoupling(
+        durations=durations,
+        dd_sequence=dd_sequence,
+        qubits=[0, 1, 2, 3]
+    )
+])
+
+circ_dd = pm.run(circ_t)
+
+# Submit job directly
+job = backend.run(circ_dd, shots=10)
+result = job.result()
+print(result.get_counts())
+```
+
+4. **Version-specific notes**
+
+- **Terra 0.18.3** had known fragility around scheduling/DD passes in some circuit timing patterns.
+- In that version:
+  - avoid double scheduling (`transpile(..., scheduling_method="alap")` plus `ALAPSchedule(...)` again),
+  - prefer `backend.run()` over `execute()` when working with explicitly transpiled/scheduled circuits.
+- On newer Qiskit versions:
+  - `IBMQ` is replaced by `qiskit_ibm_provider` / `qiskit_ibm_runtime`,
+  - scheduling/DD APIs may differ,
+  - some old edge-case `TranspilerError`s are resolved or behavior has changed.

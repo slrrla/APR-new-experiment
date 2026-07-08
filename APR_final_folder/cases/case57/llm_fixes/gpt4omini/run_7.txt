@@ -1,0 +1,35 @@
+1. **Root cause**  
+The issue arises from the fact that in the `CPhase` function, the parameter `angle` is being multiplied by `exponent`, and the resulting angle is being directly used in a single-qubit phase gate (`qc.p`). The controlled version of the phase gate is not being constructed properly, as the Qiskit version used (0.19.0) does not support the method to create a controlled gate directly from a single-qubit gate in this manner.
+
+2. **Reasoning**  
+In Qiskit versions prior to 0.20.0, the handling of controlled gates must be done using the `control` method on gates that are already defined on multiple qubits. The method used in the original code (`qc.to_gate().control(1)`) is not valid for the way `qc.p` is defined, causing a TypeError. The `QuantumCircuit` should be using the correct methods to create the controlled phase gate.
+
+3. **Fixed solution**  
+We can create the controlled phase gate more appropriately by defining it as a multi-qubit gate directly in the `CPhase` function. Here’s the corrected code:
+
+```python
+import math
+from qiskit import QuantumCircuit
+
+def CPhase(angle, exponent):
+    qc = QuantumCircuit(1, name=f"U^{exponent}")
+    qc.p(angle * exponent, 0)
+    
+    # Create the controlled gate
+    phase_gate = qc.to_gate().control(1)
+    phase_gate.name = f"controlled_phase_{angle}_{exponent}"
+    
+    return phase_gate, qc
+
+qc = QuantumCircuit(4)
+repetition = 1
+for j in range(3):
+    cu, Pgate = CPhase(2 * math.pi * (1 / 8), repetition)
+    qc.append(cu, [j, 3])  # Apply the controlled gate to each qubit
+    repetition *= 2
+
+qc.qasm(filename="qpe.qasm")
+```
+
+4. **Version-specific notes**  
+In Qiskit Terra version 0.19.0, the `control` method works differently than in later versions. Ensure that you are familiar with the version you are using and that the methods you apply are compatible with that version. In case of future updates, it is advisable to check the changelog or migration guides provided by Qiskit for any changes in functionality.

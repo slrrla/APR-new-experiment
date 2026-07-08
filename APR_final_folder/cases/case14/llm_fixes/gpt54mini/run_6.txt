@@ -1,0 +1,68 @@
+1. **Root cause**
+
+The code uses **deprecated/removed Qiskit Opflow and `QuantumInstance` APIs**:
+
+- `qiskit.opflow` is no longer available in modern Qiskit versions.
+- `qiskit.utils.QuantumInstance` is also deprecated/removed in newer releases.
+- `Aer` import location and execution patterns have changed across Qiskit versions.
+- The expression `CircuitSampler(...).convert(exp_val).eval()` is tied to the old Opflow workflow and will break on current installations.
+
+2. **Reasoning**
+
+The quantum circuit itself is fine. The failure is not in the circuit construction, but in the **measurement/evaluation stack**.
+
+Old code used:
+
+- `StateFn`, `Z`, `Y`, `I` from Opflow to build observables
+- `CircuitSampler` + `QuantumInstance` to sample expectation values on a backend
+
+In current Qiskit, the preferred approach is:
+
+- use `SparsePauliOp` for observables
+- use `Estimator` / `StatevectorEstimator` for expectation values
+- use `AerSimulator` or statevector-based primitives instead of Opflow sampling
+
+For the observable  
+\[
+(Z \otimes I) - i (Y \otimes I)
+\]
+we can directly express it as a `SparsePauliOp` and evaluate it with an estimator.
+
+3. **Fixed solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import SparsePauliOp
+from qiskit_aer.primitives import Estimator
+
+# Build the state
+state = QuantumCircuit(2)
+state.h(1)
+state.sdg(1)
+state.cz(0, 1)
+state.h(1)
+
+print(state)
+
+# Observable: (Z ⊗ I) - i (Y ⊗ I)
+# Qiskit Pauli labels are little-endian: "ZI" means Z on qubit 1, I on qubit 0
+# If you intend Z/Y on qubit 0 instead, use "IZ" / "IY".
+obs = SparsePauliOp.from_list([
+    ("ZI", 1.0),
+    ("YI", -1.0j),
+])
+
+# Exact expectation value via Aer Estimator
+estimator = Estimator()
+job = estimator.run([(state, obs)])
+result = job.result()
+
+print("Expectation value:", result.values[0])
+```
+
+4. **Version-specific notes**
+
+- If you are on **Qiskit 0.45 or earlier**, the Opflow code may still run, but it is deprecated.
+- On **Qiskit 1.0+**, `qiskit.opflow` and `QuantumInstance` are not part of the recommended workflow and may be unavailable.
+- If you want a **shot-based** estimate instead of an exact value, use `AerSimulator` with a primitive-based workflow rather than `CircuitSampler`.
+- Be careful with **Pauli label ordering** in Qiskit: labels are interpreted in reverse qubit order relative to circuit wire indices.

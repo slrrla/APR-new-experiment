@@ -1,0 +1,149 @@
+1. **Root cause**
+
+The circuit prepares the wrong state because `cz(0, 1)` is applied while qubit 0 is still in `|0⟩`. A controlled-Z only adds a phase when both qubits are `|1⟩`, so here it has no effect. As a result, the expectation value of  
+\[
+(Z \otimes I) - i(Y \otimes I)
+\]
+is evaluated on qubit 0 in `|0⟩`, giving `1`, not the intended imaginary value.
+
+A secondary issue is that the code relies on `qiskit.opflow` and `QuantumInstance`, which are deprecated/removed in newer Qiskit versions.
+
+---
+
+2. **Reasoning**
+
+Let’s inspect the circuit:
+
+```python
+state = QuantumCircuit(2)
+state.h(1)
+state.sdg(1)
+state.cz(0, 1)
+state.h(1)
+```
+
+- Qubit 0 is never modified, so it remains `|0⟩`.
+- `cz(0, 1)` does nothing because the control qubit is 0.
+- The observable is:
+
+```python
+obs = (Z ^ I) - 1j * (Y ^ I)
+```
+
+This acts only on qubit 0. Since qubit 0 is still `|0⟩`:
+
+- \(\langle Z \rangle = 1\)
+- \(\langle Y \rangle = 0\)
+
+So the expectation is:
+
+\[
+\langle Z - iY \rangle = 1 - i \cdot 0 = 1
+\]
+
+That explains why the symbolic/statevector evaluation does not match the comment `= 0+1j`.
+
+If the intended state on qubit 0 is \(|+i\rangle\), then:
+
+- \(\langle Z \rangle = 0\)
+- \(\langle Y \rangle = 1\)
+
+and therefore:
+
+\[
+\langle Z - iY \rangle = 0 - i = -i
+\]
+
+If the intended result is `+1j`, then the state should be \(|-i\rangle\), for which \(\langle Y \rangle = -1\), giving:
+
+\[
+\langle Z - iY \rangle = 0 - i(-1) = i
+\]
+
+So the fix is to prepare the correct state on the qubit that the observable acts on, and use a modern expectation-value workflow.
+
+---
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import Statevector, SparsePauliOp
+from qiskit_aer import AerSimulator
+
+# Prepare |-i> on qubit 0 so that:
+# <Z> = 0, <Y> = -1  =>  <Z - iY> = i
+qc = QuantumCircuit(2)
+qc.h(0)
+qc.sdg(0)
+
+print(qc)
+
+# Observable: (Z ^ I) - 1j * (Y ^ I)
+# In Pauli-string notation for 2 qubits:
+# "ZI" means Z on qubit 1? No: for qiskit.quantum_info Pauli labels are ordered
+# left-to-right as q_{n-1}...q_0, so to act on qubit 0 use "IZ" and "IY".
+obs = SparsePauliOp(["IZ", "IY"], coeffs=[1.0, -1j])
+
+# Exact expectation value from statevector
+sv = Statevector.from_instruction(qc)
+exact = sv.expectation_value(obs)
+print("Exact:", exact)
+
+# Shot-based estimate using AerSimulator
+sim = AerSimulator()
+shots = 100000
+
+# Measure Z on qubit 0
+qc_z = qc.copy()
+qc_z.measure_all()
+
+result_z = sim.run(qc_z, shots=shots).result()
+counts_z = result_z.get_counts()
+
+# Expectation of Z on qubit 0 from counts
+# Bitstrings are ordered c1c0 for a 2-qubit measure_all circuit.
+exp_z = 0.0
+for bitstring, count in counts_z.items():
+    q0 = int(bitstring[-1])
+    exp_z += (1 if q0 == 0 else -1) * count / shots
+
+# Measure Y on qubit 0 by rotating Y-basis to Z-basis: Sdg then H
+qc_y = qc.copy()
+qc_y.sdg(0)
+qc_y.h(0)
+qc_y.measure_all()
+
+result_y = sim.run(qc_y, shots=shots).result()
+counts_y = result_y.get_counts()
+
+exp_y = 0.0
+for bitstring, count in counts_y.items():
+    q0 = int(bitstring[-1])
+    exp_y += (1 if q0 == 0 else -1) * count / shots
+
+sampled = exp_z - 1j * exp_y
+
+print("Sampled:", sampled)
+```
+
+---
+
+4. **Version-specific notes**
+
+- **`qiskit.opflow`** is deprecated and removed in newer Qiskit releases. Prefer:
+  - `qiskit.quantum_info.Statevector`
+  - `qiskit.quantum_info.SparsePauliOp`
+  - primitives such as `StatevectorEstimator` / `Estimator` where available
+- **`QuantumInstance`** is also deprecated/removed in modern Qiskit.
+- In **Qiskit 1.x**, `Aer` is typically imported from:
+  ```python
+  from qiskit_aer import AerSimulator
+  ```
+  or
+  ```python
+  from qiskit_aer import Aer
+  ```
+- Be careful with **Pauli label ordering** in `SparsePauliOp`: labels are written in order `q_{n-1} ... q_0`. For a 2-qubit system, acting on qubit 0 uses `"I?"`, not `"?I"`.
+
+If you want, I can also provide a minimal fix that keeps the old `opflow` style for older Qiskit versions.

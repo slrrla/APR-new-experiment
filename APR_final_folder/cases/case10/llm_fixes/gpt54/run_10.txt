@@ -1,0 +1,37 @@
+1. **Root cause**
+
+`qc.decompose()` does not break down the `p` gate further in this context because `p` is already a basis-level instruction in modern Qiskit. So the code is not actually failing due to `qc.p(...)`; the likely issue is an incorrect expectation that `decompose()` will expand it the same way older `u1` behavior sometimes appeared.
+
+2. **Reasoning**
+
+- `u1` was deprecated and replaced by `p` in newer Qiskit versions.
+- `qc.p(0.24, 0)` is the correct modern equivalent of `qc.u1(0.24, 0)`.
+- `decompose()` only expands composite instructions. A `p` gate is typically treated as a primitive gate, so `print(qc.decompose())` may show essentially the same circuit.
+- If the goal is just to inspect the circuit, print `qc`.
+- If the goal is to see a lower-level form, use transpilation to a chosen basis set.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+
+qc = QuantumCircuit(1)
+
+# Modern replacement for deprecated u1
+qc.p(0.24, 0)
+
+# Print the circuit directly
+print("Original circuit:")
+print(qc)
+
+# If you want to express it in a specific basis, transpile it
+tqc = transpile(qc, basis_gates=["u", "cx"])
+print("\nTranspiled circuit:")
+print(tqc)
+```
+
+4. **Version-specific notes**
+
+- In older Qiskit versions, `u1` existed and was commonly used.
+- In newer Qiskit versions, `u1` is deprecated/removed in favor of `p`.
+- `decompose()` behavior depends on whether an instruction is composite; `p` usually will not decompose further unless converted through transpilation into another basis.

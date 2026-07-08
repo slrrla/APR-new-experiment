@@ -1,0 +1,70 @@
+1. **Root cause**
+
+The main issue is the call:
+
+```python
+counts = result_sim.get_counts(circuit)
+```
+
+After transpilation, the executed circuit is the transpiled version, not necessarily the original `circuit` object. Passing the original circuit to `get_counts()` can fail or behave inconsistently depending on Qiskit version and how the job result stores experiment metadata.
+
+2. **Reasoning**
+
+- `backend.run(transpile(circuit, backend), shots=1024)` executes the transpiled circuit.
+- The result object is tied to the submitted experiment(s), which are the transpiled circuits.
+- In many Qiskit versions, `result.get_counts()` works best with:
+  - no argument, if only one circuit was run, or
+  - the exact transpiled circuit object that was submitted.
+- Using `from qiskit import *` is also poor practice and can cause namespace ambiguity, though it is not the primary bug here.
+- The circuit itself is valid:
+  - `H` on qubit 0 and 1 creates `|+>|+>`
+  - `CX(0,1)` leaves this state unchanged in amplitudes relevant to measurement distribution
+  - measurement should produce roughly uniform counts over `00, 01, 10, 11`
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import QasmSimulator
+
+# Build circuit
+circuit = QuantumCircuit(2, 2)
+circuit.h(0)
+circuit.h(1)
+circuit.cx(0, 1)
+circuit.measure([0, 1], [0, 1])
+
+# Backend
+backend = QasmSimulator()
+
+# Transpile and run
+tcircuit = transpile(circuit, backend)
+job = backend.run(tcircuit, shots=1024)
+result = job.result()
+
+# For a single circuit, get_counts() without arguments is safest
+counts = result.get_counts()
+
+print(counts)
+print(circuit)
+```
+
+4. **Version-specific notes**
+
+- **Qiskit Aer import**
+  - Modern versions typically use:
+    ```python
+    from qiskit_aer import QasmSimulator
+    ```
+  - Older versions sometimes used:
+    ```python
+    from qiskit.providers.aer import QasmSimulator
+    ```
+
+- **`get_counts()` behavior**
+  - In many versions, `result.get_counts()` is the most robust choice when only one circuit was executed.
+  - If multiple circuits are run, use the correct experiment index or the exact submitted circuit object.
+
+- **Measurement style**
+  - `measure_all()` works, but it auto-adds classical bits.
+  - Explicit classical registers via `QuantumCircuit(2, 2)` and `measure([0,1], [0,1])` are often clearer and more portable across examples.

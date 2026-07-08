@@ -1,0 +1,54 @@
+1. **Root cause**
+
+`qr(0)` is invalid syntax for indexing a `QuantumRegister`. In Qiskit, register elements must be accessed with square brackets, e.g. `qr[0]`, not function-call syntax.
+
+2. **Reasoning**
+
+`QuantumRegister` is subscriptable, not callable.  
+So this line:
+
+```python
+circuit.h(qr(0))
+```
+
+tries to call `qr` like a function, which raises a `TypeError` similar to:
+
+```python
+TypeError: 'QuantumRegister' object is not callable
+```
+
+The intended operation is to apply a Hadamard gate to qubit 0 in the register, which should be:
+
+```python
+circuit.h(qr[0])
+```
+
+Also, `circuit.draw(output='mpl')` requires the Matplotlib drawer dependencies to be installed. If they are not installed, use `print(circuit.draw())` instead.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumRegister, ClassicalRegister, QuantumCircuit
+
+qr = QuantumRegister(2, "q")
+cr = ClassicalRegister(2, "c")
+circuit = QuantumCircuit(qr, cr)
+
+# Apply Hadamard to the first qubit
+circuit.h(qr[0])
+
+# Optional measurement
+circuit.measure(qr, cr)
+
+# Safe text drawing
+print(circuit.draw())
+
+# If matplotlib is installed, this also works:
+# circuit.draw(output="mpl")
+```
+
+4. **Version-specific notes**
+
+- **Qiskit 1.x**: `from qiskit import *` is discouraged; explicit imports are more robust.
+- **`IBMQ` import**: older code using `from qiskit import IBMQ` may fail in newer versions because provider access changed. It is unrelated to this bug, but your commented line reflects a real compatibility issue.
+- **Drawing with `output='mpl'`**: requires Matplotlib and related visualization dependencies. If unavailable, use the default text drawer.

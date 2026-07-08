@@ -1,0 +1,40 @@
+1. **Root cause**
+
+`Diagonal` is being appended with a phase vector that is not a valid diagonal unitary in the way it is interpreted by Qiskit’s circuit library / Aer path for this version. In Terra 0.21.2, this can trigger a `QiskitError` during synthesis or simulation because the instruction is not being handled correctly by the `unitary_simulator` workflow.
+
+2. **Reasoning**
+
+- `Diagonal` expects a list of diagonal entries representing a unitary matrix, typically complex phases of magnitude 1.
+- Although the provided list contains only `±1`, the issue here is not the values themselves but the interaction between:
+  - `Diagonal` as a circuit library object,
+  - the older Terra/Aer integration,
+  - and the `unitary_simulator` backend path used to extract the unitary.
+- In Qiskit Terra 0.21.2, `Diagonal` support in simulation and decomposition was still brittle in some cases, and directly appending it could fail.
+- A reliable workaround is to either:
+  - build the diagonal unitary via `UnitaryGate` from an explicit matrix, or
+  - use `Operator(qc).data` / `Statevector` tools instead of relying on the unitary simulator path for this specific instruction.
+
+3. **Corrected solution**
+
+```python
+import numpy as np
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import Operator
+from qiskit.circuit.library import UnitaryGate
+
+# Explicit 8x8 diagonal unitary
+diag = np.diag([1, 1, -1, 1, 1, 1, 1, 1])
+
+qc = QuantumCircuit(3)
+qc.append(UnitaryGate(diag), [0, 1, 2])
+
+# Get the unitary directly from the circuit
+u = Operator(qc).data
+print(np.round(u, 3))
+```
+
+4. **Version-specific notes**
+
+- This is most relevant for **Qiskit Terra 0.21.2** / older Aer integrations, where `Diagonal` could be problematic in simulation workflows.
+- In newer Qiskit versions, `Diagonal` support is generally improved, but using `Operator(qc)` or `UnitaryGate` remains the most robust way to obtain the unitary for this kind of circuit.
+- If you specifically need Aer’s unitary simulator, you can still use it after converting the diagonal to a more broadly supported gate form.

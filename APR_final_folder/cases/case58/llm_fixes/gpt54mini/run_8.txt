@@ -1,0 +1,50 @@
+1. **Root cause**
+
+`Diagonal` is a **non-unitary circuit instruction until it is decomposed/transpiled**, and the `unitary_simulator` backend cannot directly execute it as an abstract circuit-library object in this Qiskit Terra version. The circuit must be **transpiled into basis gates** first, or the unitary should be constructed from the operator representation instead of running the raw `Diagonal` instruction on the simulator.
+
+2. **Reasoning**
+
+`Diagonal([1,1,-1,1,1,1,1,1])` is mathematically unitary, but in Terra 0.21.2 the `unitary_simulator` does not reliably handle the high-level `Diagonal` instruction directly in all paths. The backend expects a circuit made of supported gates or a transpiled equivalent. Without transpilation, `backend.run(qc)` can raise a `QiskitError` because the instruction is not lowered into the backend’s supported gate set.
+
+The fix is to:
+- transpile the circuit for the target backend before execution, or
+- use `Operator(qc).data` if the goal is simply to obtain the unitary matrix.
+
+3. **Corrected solution**
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import Aer
+from qiskit.circuit.library import Diagonal
+
+qc = QuantumCircuit(3)
+qc.append(Diagonal([1, 1, -1, 1, 1, 1, 1, 1]), [0, 1, 2])
+
+backend = Aer.get_backend("unitary_simulator")
+
+# Transpile to supported basis gates before simulation
+tqc = transpile(qc, backend)
+
+job = backend.run(tqc)
+unitary = job.result().get_unitary(tqc, decimals=3)
+print(unitary)
+```
+
+If you only want the matrix and not a backend run:
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.circuit.library import Diagonal
+from qiskit.quantum_info import Operator
+
+qc = QuantumCircuit(3)
+qc.append(Diagonal([1, 1, -1, 1, 1, 1, 1, 1]), [0, 1, 2])
+
+print(Operator(qc).data)
+```
+
+4. **Version-specific notes**
+
+- In **Qiskit Terra 0.21.2**, `Diagonal` handling with Aer backends is more fragile and often requires explicit transpilation.
+- `from qiskit import Aer` may depend on the installed Qiskit packaging layout; in newer setups, `from qiskit_aer import Aer` is preferred.
+- If you upgrade Qiskit, the transpilation path is still the safest and most portable approach for backend execution.

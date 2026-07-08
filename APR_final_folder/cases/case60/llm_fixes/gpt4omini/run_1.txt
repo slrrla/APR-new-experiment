@@ -1,0 +1,29 @@
+1. **Root cause**  
+The issue arises from the fact that the `transpile` function is called with a `CouplingMap`, but the `QuantumCircuit` does not explicitly specify a layout or the necessary qubit mapping to match the coupling map. The layout is crucial for the transpiler to understand how to map the logical qubits to the physical qubits in the specified coupling map.
+
+2. **Reasoning**  
+The `transpile` function attempts to optimize the circuit based on the provided coupling map. However, if there is no layout provided, the transpiler cannot determine how to map the qubits of the circuit to the qubits in the hardware. As a result, the final layout remains `None`, which indicates that the transpilation process did not successfully assign a layout to the circuit.
+
+3. **Corrected solution**  
+To correct this issue, we need to explicitly specify a layout when calling the `transpile` function. We can set the layout by using the `initial_layout` parameter.
+
+```python
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import Operator
+from qiskit.transpiler import CouplingMap, Layout
+from qiskit import transpile
+
+c1 = QuantumCircuit(3)
+c1.cnot(0, 2)
+coupling_map = CouplingMap([[0, 1], [1, 2]])
+
+# Define the initial layout to map logical qubits to physical qubits according to the coupling map
+initial_layout = Layout({0: 0, 1: 1, 2: 2})
+
+# Transpile with the coupling map and the initial layout
+c2 = transpile(c1, coupling_map=coupling_map, initial_layout=initial_layout)
+print(c2.layout.final_layout is None)  # Should now print False
+```
+
+4. **Version-specific notes if relevant**  
+This code correction is based on Qiskit version 0.23.0 and later, where the `initial_layout` parameter was added to provide flexibility in qubit mapping. If using an earlier version of Qiskit, ensure compatibility with the `transpile` function's parameters as they may differ.

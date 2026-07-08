@@ -1,0 +1,51 @@
+1. **Root cause**  
+The issue arises from executing the circuit on both the `statevector_simulator` and `qasm_simulator` backends without properly resetting the circuit state between runs. The circuit is modified after the first run, which affects the second run's results. Additionally, the `measure` method is being called after the `barrier`, which is unnecessary and does not impact the circuit but could lead to confusion.
+
+2. **Reasoning**  
+The `QuantumCircuit` object retains its state between executions. When you run the circuit on the `statevector_simulator`, it modifies the circuit's quantum state. When you attempt to run the same circuit on the `qasm_simulator`, it executes the already modified circuit rather than the original one. To fix this, we need to either create a new instance of the circuit for each backend or use the `circuit.copy()` method to get a fresh copy of the circuit for the second execution. Also, removing the `barrier` before measurement is good practice for clarity but not strictly necessary.
+
+3. **Fixed solution**  
+```python
+from qiskit import QuantumCircuit, assemble
+from qiskit import Aer, execute
+from qiskit.tools.visualization import plot_histogram
+
+bit = 3
+bit_lst = list(range(bit))
+
+# Create the circuit
+circuit = QuantumCircuit(bit, bit)
+circuit.reset(0)
+circuit.reset(1)
+circuit.reset(2)
+circuit.x(0)
+circuit.x(1)
+circuit.ccx(0, 1, 2)
+circuit.measure(bit_lst, bit_lst)
+
+# Draw the circuit
+circuit.draw(output='mpl')
+
+# Run on the statevector simulator
+backend_sv = Aer.get_backend('statevector_simulator')
+statevector = backend_sv.run(assemble(circuit)).result().get_statevector()
+print(statevector)
+
+# Create a new circuit for the qasm simulator
+circuit_qasm = circuit.copy()
+
+# Run on the qasm simulator
+backend_qasm = Aer.get_backend('qasm_simulator')
+counts1 = backend_qasm.run(assemble(circuit_qasm)).result().get_counts()
+print(counts1)
+
+# Write results to file
+with open('result.txt', 'a') as f:
+    print(f'011 - {statevector} - {counts1}', file=f)
+
+# Plot histogram
+plot_histogram([counts1], legend=['Simulator'])
+```
+
+4. **Version-specific notes**  
+This code is compatible with Qiskit version 0.29 and later, where the `QuantumCircuit.copy()` method is available for creating a new circuit instance. If using an earlier version, ensure that simulating multiple runs doesn't affect the circuit's state by recreating the circuit each time.
